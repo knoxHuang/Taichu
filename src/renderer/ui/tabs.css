@@ -42,8 +42,8 @@
   --button: 22px;
   --icon: 13px;
 }
-.projectTab:has(> button[aria-pressed]:focus-visible) {
-  outline: 1.5px solid var(--accent);
+.projectTab:has(> button[aria-pressed]:focus-visible:not([data-pointer-focus])) {
+  outline: 1.5px solid var(--sub);
   outline-offset: -1px;
 }
 .projectTab > button[aria-pressed]:focus-visible {

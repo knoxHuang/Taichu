@@ -41,9 +41,6 @@
 .popup .lucide-check {
   color: var(--accent);
 }
-.modelPicker button:focus-visible {
-  outline-color: var(--sub);
-}
 .modelPicker > button:has(.lucide-chevron-right) svg:last-child {
   margin-left: auto;
 }

@@ -1,6 +1,13 @@
 import { flushSync } from 'react-dom'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
+// Shift alone can turn on :focus-visible in Chromium, even on a dialog's
+// auto-focused close button. Keep the indication chosen when focus arrived.
+document.addEventListener('focusin', ({ target }) => {
+  if (target instanceof HTMLButtonElement)
+    target.toggleAttribute('data-pointer-focus', !target.matches(':focus-visible'))
+})
+
 // Native popovers remain in the DOM when closed.
 export function overlayOpen() {
   return !!document.querySelector('dialog[open],.popup:not([inert]):not([popover]),:popover-open')

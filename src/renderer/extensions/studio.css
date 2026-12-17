@@ -300,7 +300,7 @@
 }
 .ask:focus-within,
 .search:focus-within {
-  border-color: var(--accent);
+  border-color: var(--sub);
 }
 .details select {
   min-height: 26px;

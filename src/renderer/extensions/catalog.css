@@ -19,12 +19,6 @@
   --icon: 15px;
   font-size: var(--caption);
 }
-.catalog .search:focus-within {
-  border-color: var(--accent);
-}
-.catalog .search input:focus {
-  outline: none;
-}
 .catalog .empty {
   padding: 15vh 0;
 }
