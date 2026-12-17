@@ -1,3 +1,4 @@
+import type { ChatResult } from '../../desktop/bridge.ts'
 import type { ActiveEditor } from '../ui/activeEditor.ts'
 import { supportsTools, canvasId } from '../../shared/chatContext.ts'
 import { useMemo, useState, useRef, useReducer, useLayoutEffect } from 'react'
@@ -10,6 +11,7 @@ type Input = {
   files: File[]
   picks: DraftPick[]
   error?: string
+  settings?: ChatResult['settings']
   retry?: boolean
   plan?: boolean
 }
@@ -42,7 +44,6 @@ type Pending = {
   review: (offer: Offer, text: string) => void
   stopping?: boolean
 }
-type ChatResult = { error?: string; offer?: Offer; deferred?: true }
 type Batch = {
   key: string
   target: { directory: string; workspaceId: string }
@@ -155,8 +156,8 @@ export function useChat(
       return edit(input.text, input.files, '请选择最多 5 个文本文件，合计不超过 8 KB。')
     edit(input.text, next)
   }
-  function recover(queue: Batch, jobs: Pending[], error: string) {
-    const items = jobs.map((job) => ({ ...job.input, error, retry: true }))
+  function recover(queue: Batch, jobs: Pending[], error: string, settings?: ChatResult['settings']) {
+    const items = jobs.map((job) => ({ ...job.input, error, settings, retry: true }))
     if (!items.length) return
     if (!hasDraft(drafts.current[queue.key] ?? empty)) put(queue.key, items.shift()!)
     if (items.length)
@@ -246,7 +247,7 @@ export function useChat(
         const second = q.extra ? await q.extra.result : undefined
         q.extra = undefined
         if (result.error) {
-          recover(q, q.jobs, result.error)
+          recover(q, q.jobs, result.error, result.settings)
           break
         }
         q.parent = first.id
@@ -263,7 +264,7 @@ export function useChat(
         }
         if (second && !second.deferred) {
           if (second.error) {
-            recover(q, q.jobs, second.error)
+            recover(q, q.jobs, second.error, second.settings)
             break
           }
           const next = q.jobs.shift()!

@@ -17,7 +17,7 @@ import { pathToFileURL } from 'node:url'
 import { createScratch, open, request } from '../shared/client.ts'
 import { codeOf, errors, fail } from '../shared/protocol.ts'
 import type { ChatRequest, StopChat, ThreadChange } from '../shared/protocol.ts'
-import type { ArchiveGroup, Destination, Workspace } from './bridge.ts'
+import type { ArchiveGroup, ChatResult, Destination, Workspace } from './bridge.ts'
 
 // Keep the real renderer painting for Playwright without activating the native window.
 const backgroundTest =
@@ -370,7 +370,7 @@ app
         choosing = false
       }
     })
-    ipcMain.handle('chat', async (event, target: Workspace, x: ChatRequest | StopChat) => {
+    ipcMain.handle('chat', async (event, target: Workspace, x: ChatRequest | StopChat): Promise<ChatResult> => {
       const s = link.snapshot
       if (
         !trusted(event) ||
@@ -419,11 +419,14 @@ app
         if (sameModel() && (code === 'PI_FAILED' || code === 'TIMEOUT')) {
           models.connection(false)
           const reason = relayFailure?.()
-          if (reason) return { error: reason }
-          if (code === 'TIMEOUT') return { error: '模型响应超时，请重试或切换模型。' }
+          if (reason) return { error: reason, settings: 'models' }
+          if (code === 'TIMEOUT')
+            return { error: '模型响应超时，请重试或切换模型。', settings: 'models' }
           if (s.agent?.name === 'Codex')
-            return { error: 'Codex 未返回有效结果，请检查 Magpie 和 Codex CLI。' }
-          if (relayFailure) return { error: '模型未返回有效回复，请检查服务或切换模型。' }
+            return { error: 'Codex 未返回有效结果，请检查 Magpie 和 Codex CLI。', settings: 'agents' }
+          if (relayFailure)
+            return { error: '模型未返回有效回复，请检查服务或切换模型。', settings: 'models' }
+          return { error: errors[code], settings: 'agents' }
         }
         return { error: code === 'CANCELLED' ? '已停止回复' : errors[code] }
       } finally {

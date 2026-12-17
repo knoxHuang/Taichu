@@ -189,7 +189,7 @@ export function Composer({
           ))}
         </div>
       )}
-      <ChatError chat={chat} online={canChat} />
+      <ChatError chat={chat} online={canChat} models={models} agents={agents} />
       <div className="composeBlock">
         <div className="composer">
           {!!picks.length && (
@@ -550,12 +550,23 @@ export function Composer({
   )
 }
 
-function ChatError({ chat, online }: { chat: Chat; online: boolean }) {
+function ChatError({
+  chat,
+  online,
+  models,
+  agents,
+}: Pick<Props, 'chat' | 'models' | 'agents'> & { online: boolean }) {
   if (!chat.input.error || chat.pending) return null
   const stopped = chat.input.error === '已停止回复'
   return (
     <div className="line chatError" role={stopped ? 'status' : 'alert'}>
-      <span>{chat.input.error}</span>
+      <span className="grow">{chat.input.error}</span>
+      {chat.input.settings && (
+        <button onClick={chat.input.settings === 'agents' ? agents : models}>
+          <Settings />
+          {chat.input.settings === 'agents' ? 'Agent 设置' : '模型设置'}
+        </button>
+      )}
       {chat.input.retry && online && (
         <button onClick={() => void chat.send()}>
           <RotateCcw />

@@ -267,6 +267,12 @@ test(
           assert.equal(await chat.inputValue(), question)
           assert.equal(payloads.length, before)
           await shot('chat-failure')
+          await hit('模型设置')
+          await page.getByRole('heading', { name: '模型', exact: true }).waitFor()
+          await page.getByText('当前使用 codex/two').waitFor()
+          await hit('返回工作台')
+          assert.equal(await chat.inputValue(), question)
+          assert.equal(payloads.length, before)
           gatewayUp = true
           await hit('重试')
           await page.getByText('2 轮', { exact: true }).waitFor()

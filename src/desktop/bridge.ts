@@ -99,6 +99,13 @@ export type DesktopAction = { workspaceId: string } & (
   | (ProviderAction & { generation: string })
 )
 
+export type ChatResult = {
+  error?: string
+  settings?: 'models' | 'agents'
+  offer?: Offer
+  deferred?: true
+}
+
 export interface Desktop {
   studio(
     scope: import('../shared/studio.ts').StudioScope,
@@ -121,7 +128,7 @@ export interface Desktop {
     request: ChatRequest | StopChat,
     stream?: (delta: string) => void,
     view?: (edit: EditorRequest, live: () => boolean) => Promise<EditorResult>,
-  ): Promise<{ error?: string; offer?: Offer; deferred?: true }>
+  ): Promise<ChatResult>
   dirty(value: boolean): void
   refresh(): Promise<void>
   extension(data: DesktopAction): Promise<{
