@@ -17,11 +17,6 @@
   z-index: 30;
 }
 
-.popup.modelPicker {
-  position-area: top span-left;
-  justify-self: end;
-  width: min(360px, 100% - 8px);
-}
 .popup small {
   display: block;
   margin: 4px 8px;
@@ -45,6 +40,9 @@
 }
 .popup .lucide-check {
   color: var(--accent);
+}
+.modelPicker button:focus-visible {
+  outline-color: var(--sub);
 }
 .modelPicker button:last-child svg:last-child {
   margin-left: auto;

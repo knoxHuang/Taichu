@@ -88,7 +88,7 @@
 .homeinput .hint {
   text-align: center;
   font-size: var(--caption);
-  margin-bottom: 5px;
+  margin-top: 8px;
 }
 .assistant {
   display: flex;
@@ -245,8 +245,8 @@ article:not(:hover, :focus-within) .retry {
     0 2px 5px #0002;
   transition: border-color var(--speed);
 }
-.composer:focus-within {
-  border-color: color-mix(in srgb, var(--tint) 76%, var(--rim));
+.composer:has(textarea:focus) {
+  border-color: color-mix(in srgb, var(--sub) 40%, var(--rim));
 }
 .composer textarea {
   width: 100%;
@@ -307,6 +307,11 @@ article:not(:hover, :focus-within) .retry {
   max-width: 100%;
   padding-inline: 6px;
   --icon: 13px;
+}
+.engine:is(:focus-visible, [aria-expanded='true']) {
+  outline: none;
+  background-color: var(--hover);
+  color: var(--ink);
 }
 .editing .model button {
   gap: 5px;

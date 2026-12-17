@@ -992,32 +992,28 @@ function App() {
                             </button>
                           </div>
                         )}
-                      {welcome && (
-                        <>
-                          {(project || (!persistent && !hidden)) && (
-                            <div className="homeMeta">
-                              {!persistent && !hidden && picker('home')}
-                              <div className="grow" />
-                              {project && (
-                                <button
-                                  aria-label="项目工作空间"
-                                  onClick={() => chooseProvider(target)}
-                                >
-                                  <Monitor />
-                                  项目工作空间
-                                  <ArrowUpRight />
-                                </button>
-                              )}
-                            </div>
+                      {welcome && (project || (!persistent && !hidden)) && (
+                        <div className="homeMeta">
+                          {!persistent && !hidden && picker('home')}
+                          <div className="grow" />
+                          {project && (
+                            <button
+                              aria-label="项目工作空间"
+                              onClick={() => chooseProvider(target)}
+                            >
+                              <Monitor />
+                              项目工作空间
+                              <ArrowUpRight />
+                            </button>
                           )}
-                          {state.temporary && (
-                            <p className="hint">
-                              临时对话 · 退出后清除。选择工作区可保留之后的对话。
-                            </p>
-                          )}
-                        </>
+                        </div>
                       )}
                       {composer}
+                      {welcome && state.temporary && (
+                        <p className="hint">
+                          临时对话 · 退出后清除。选择工作区可保留之后的对话。
+                        </p>
+                      )}
                     </div>
                   </ConversationSurface>
                 )}
