@@ -14,6 +14,8 @@ import type { DesktopState } from '../../desktop/bridge.ts'
 import {
   agentNames,
   compatible,
+  inferenceLabel,
+  modelSource,
   type AgentId,
   type ModelAction,
   type Runner,
@@ -27,7 +29,7 @@ const glyphs = {
   gemini: Sparkles,
 }
 const description = {
-  pi: '通过太初连接本地模型、Magpie 和兼容服务。',
+  pi: '支持本地模型、Magpie 和兼容服务。',
   codex: '使用 Magpie 中的 codex/ 模型，仅支持文本对话。',
   claude: 'Anthropic 的编程助手',
   gemini: 'Google 的终端编程助手',
@@ -69,7 +71,9 @@ export function Agents({
     }
   }
   function group(installed: boolean) {
-    const rows = agents.filter((a) => a.installed === installed)
+    const rows = agents
+      .filter((a) => a.installed === installed)
+      .sort((a, b) => Number(!!a.issue) - Number(!!b.issue))
     if (!rows.length) return null
     return (
       <>
@@ -80,7 +84,8 @@ export function Agents({
           {rows.map(({ id, version, issue, count }) => {
             const Icon = glyphs[id]
             const using = !!active && runner === id
-            const ready = installed && !issue && (id === 'pi' || id === 'codex')
+            const supported = id === 'pi' || id === 'codex'
+            const ready = installed && !issue && supported
             return (
               <div key={id}>
                 <div className="line listline agentRow">
@@ -95,10 +100,13 @@ export function Agents({
                     </small>
                     <p className={'hint ' + (issue ? 'incompatible' : '')}>
                       {issue || description[id]}
+                      {!supported && !installed && (
+                        <span className="supportNote">暂不支持调用</span>
+                      )}
                     </p>
                   </div>
                   {installed ? (
-                    using ? (
+                    using && ready ? (
                       <span className="using">
                         <Check />
                         使用中
@@ -112,8 +120,13 @@ export function Agents({
                       >
                         选择模型
                       </button>
+                    ) : supported ? (
+                      <button className="outline" disabled={busy} onClick={() => download(id)}>
+                        安装说明
+                        <ExternalLink />
+                      </button>
                     ) : (
-                      <small>{id === 'pi' || id === 'codex' ? '不可用' : '待接入'}</small>
+                      <small>待接入</small>
                     )
                   ) : (
                     <button
@@ -123,11 +136,16 @@ export function Agents({
                       onClick={() => download(id)}
                     >
                       <Download />
-                      下载
+                      {supported ? '安装说明' : '下载'}
                       <ExternalLink />
                     </button>
                   )}
                 </div>
+                {id === 'pi' && !ready && (
+                  <p className="hint installPath">
+                    请将 Pi 1.10.0 安装在 ~/.taichu/local-ai/pi。单独安装终端命令无法启用。
+                  </p>
+                )}
                 {ready && pick === id && (
                   <div className="choices">
                     {entries
@@ -135,18 +153,18 @@ export function Agents({
                       .map((m) => (
                         <button
                           key={m.id}
-                          disabled={busy || !state.online || !state.snapshot}
+                          disabled={busy || (!!state.snapshot && !state.online)}
                           onClick={() =>
                             run(
-                              { op: 'use', id: m.id, agent: id },
+                              { op: 'use', id: m.id, agent: id, temporary: !state.snapshot },
                               '已切换到 ' + agentNames[id] + ' · ' + m.name,
                             )
                           }
                         >
                           <span className="grow cut">{m.name}</span>
                           <small>
-                            {m.provider}
-                            {m.remote ? ' · 远程' : ''}
+                            {modelSource(m)} · {inferenceLabel(m)}
+                            {!state.snapshot ? ' · 试用' : ''}
                           </small>
                         </button>
                       ))}
@@ -155,7 +173,9 @@ export function Agents({
                         {id === 'codex' ? '请先连接 Magpie 并添加 codex/ 模型。' : '请先添加模型。'}
                       </p>
                     )}
-                    <button onClick={models}>管理模型</button>
+                    <button onClick={models} disabled={busy}>
+                      管理模型
+                    </button>
                   </div>
                 )}
               </div>
@@ -187,12 +207,10 @@ export function Agents({
           {message}
         </p>
       )}
-      {!state.snapshot && <p>打开工作区后可切换 Agent。</p>}
+      {!state.snapshot && <p className="hint">选择模型将开启临时对话，退出后清除。</p>}
       {group(true)}
       {group(false)}
-      <p className="hint downloadHint">
-        下载将打开官方网站。只有已接入太初且通过兼容检查的 Agent 才能使用。
-      </p>
+      <p className="hint downloadHint">安装说明和官网会在浏览器中打开。安装后请重新扫描。</p>
     </section>
   )
 }

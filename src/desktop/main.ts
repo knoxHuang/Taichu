@@ -119,7 +119,7 @@ function saveRecent() {
 }
 let recent: Workspace[] = []
 let scratch: string | undefined
-async function temporary() {
+async function scratchDirectory() {
   if (!scratch) {
     const created = await createScratch(app.getPath('temp'))
     if (win.isDestroyed()) {
@@ -129,7 +129,11 @@ async function temporary() {
     scratch = created.directory
     win.once('closed', created.release)
   }
-  return await attach(scratch)
+  return scratch
+}
+async function temporary() {
+  const directory = await scratchDirectory()
+  if (directory) return await attach(directory)
 }
 // Keep only summaries for other workspaces opened in this window. Do not scan the disk.
 const archives = new Map<string, ArchiveGroup>()
@@ -253,6 +257,8 @@ app
       }
       changingModel = true
       try {
+        const trial = action?.op === 'use' && action.temporary === true
+        if (trial && link.snapshot) fail('CHANGED')
         const result = await models.action(
           action,
           async (endpoint, apply) => {
@@ -262,8 +268,9 @@ app
                 ? await createScratch(app.getPath('temp'))
                 : undefined
             try {
-              const s = probe ? await open(probe.directory) : link.snapshot
-              if (!s || (!probe && !link.online)) fail('OFFLINE')
+              const directory = trial ? await scratchDirectory() : probe?.directory
+              const s = directory ? await open(directory) : link.snapshot
+              if (!s || (!directory && !link.online)) fail('OFFLINE')
               await request(s.directory, {
                 op: 'model',
                 workspaceId: s.workspaceId,
@@ -272,7 +279,7 @@ app
                 apply,
                 rebind: apply && action.op !== 'check',
               })
-              if (apply) await refresh()
+              if (apply && !trial) await refresh()
             } finally {
               probe?.release()
             }
@@ -299,6 +306,7 @@ app
             if (!pick.canceled && pick.filePaths[0]) return fs.realpathSync(pick.filePaths[0])
           },
         )
+        if (trial && !result.error && !result.cancelled && !(await temporary())) fail('OFFLINE')
         return result
       } catch (e) {
         const code = codeOf(e)
@@ -419,14 +427,15 @@ app
         if (sameModel() && (code === 'PI_FAILED' || code === 'TIMEOUT')) {
           models.connection(false)
           const reason = relayFailure?.()
-          if (reason) return { error: reason, settings: 'models' }
+          const settings = { page: 'models' as const, id: models.settings.active }
+          if (reason) return { error: reason, settings }
           if (code === 'TIMEOUT')
-            return { error: '模型响应超时，请重试或切换模型。', settings: 'models' }
+            return { error: '模型响应超时，请重试或切换模型。', settings }
           if (s.agent?.name === 'Codex')
-            return { error: 'Codex 未返回有效结果，请检查 Magpie 和 Codex CLI。', settings: 'agents' }
+            return { error: 'Codex 未返回有效结果，请检查 Magpie 和 Codex CLI。', settings: { page: 'agents' } }
           if (relayFailure)
-            return { error: '模型未返回有效回复，请检查服务或切换模型。', settings: 'models' }
-          return { error: errors[code], settings: 'agents' }
+            return { error: '模型未返回有效回复，请检查服务或切换模型。', settings }
+          return { error: errors[code], settings: { page: 'agents' } }
         }
         return { error: code === 'CANCELLED' ? '已停止回复' : errors[code] }
       } finally {

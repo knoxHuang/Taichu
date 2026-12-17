@@ -25,13 +25,20 @@ export type ModelEntry = {
   imported?: boolean
   serviceId?: string
 }
-export type ModelDraft = Profile & { key?: string; clearKey?: boolean; selected?: string[] }
+export type ModelDraft = Profile & {
+  key?: string
+  clearKey?: boolean
+  selected?: string[]
+  aliases?: Record<string, string>
+}
 export type ModelAction =
   | { op: 'folder' | 'scan' | 'discover' }
   | { op: 'download'; agent: AgentId }
-  | { op: 'save' | 'list' | 'probe'; draft: ModelDraft }
+  | { op: 'save'; draft: ModelDraft }
+  | { op: 'list'; draft: ModelDraft }
+  | { op: 'probe'; draft: ModelDraft; agent?: Runner }
   | { op: 'remove' | 'check'; id: string }
-  | { op: 'use'; id: string; agent?: Runner }
+  | { op: 'use'; id: string; agent?: Runner; temporary?: boolean }
 export type ModelResult = {
   magpie?: string
   cancelled?: boolean
@@ -91,4 +98,36 @@ export function modelLabel(id: string) {
           (_, suffix: string) => ' ' + suffix[0].toUpperCase() + suffix.slice(1),
         )
     : id
+}
+
+export function runnersFor(
+  agents: AgentInstall[],
+  model: Pick<ModelEntry, 'provider' | 'modelId'>,
+  preferred: Runner,
+) {
+  const order: Runner[] = preferred === 'codex' ? ['codex', 'pi'] : ['pi', 'codex']
+  return order.filter(
+    (id) => compatible(id, model) && agents.some((a) => a.id === id && a.installed && !a.issue),
+  )
+}
+
+// The connection address identifies only the first hop. Only a managed
+// weight directory provides evidence that inference runs on this device.
+export function inferenceLabel(entry?: ModelEntry, remote = false) {
+  if (entry?.provider === 'MLX') return '本机推理'
+  if (entry?.provider === 'Magpie') return '网关转发'
+  return entry?.remote || remote ? '远程服务' : '上游未知'
+}
+export function modelSource(entry: ModelEntry) {
+  if (entry.provider === 'Magpie') return 'Magpie · ' + entry.modelId.split('/')[0]
+  if (entry.baseUrl) return new URL(entry.baseUrl).host
+  return entry.provider
+}
+export function matchesModelQuery(query: string, ...fields: string[]) {
+  const key = fields.join(' ').toLowerCase()
+  return query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => key.includes(word))
 }

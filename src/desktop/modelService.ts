@@ -7,8 +7,8 @@ const headers = (key: string): Record<string, string> =>
   key ? { Authorization: 'Bearer ' + key } : {}
 export function serviceFailure(status: number) {
   if (status === 401 || status === 403) return '服务拒绝访问，请检查 API Key 和权限。'
-  if (status === 404) return '未找到接口或模型，请核对 Base URL 和模型 ID。'
-  if (status === 429) return '请求过于频繁或额度不足。'
+  if (status === 404) return '未找到接口或模型，请核对服务地址并刷新模型列表。'
+  if (status === 429) return '请求过于频繁或额度不足，请稍后重试或检查用量。'
   return '服务请求失败（HTTP ' + status + '）。'
 }
 export async function listModels(base: string, key: string) {
@@ -17,6 +17,7 @@ export async function listModels(base: string, key: string) {
     redirect: 'error',
     signal: AbortSignal.timeout(12000),
   })
+  if (response.status === 404) return { error: '未找到模型列表接口，请核对 Base URL。' }
   if (!response.ok) return { error: serviceFailure(response.status) }
   const data = (await response.json()) as { data?: { id?: unknown }[] }
   const ids = Array.isArray(data?.data)

@@ -9,7 +9,7 @@ import { _electron } from 'playwright-core'
 import { relay } from '../src/desktop/modelService.ts'
 import { fixture } from './support.ts'
 import { workspace } from '../src/core/store.ts'
-import { compatible, serviceURL } from '../src/shared/models.ts'
+import { compatible, inferenceLabel, runnersFor, serviceURL } from '../src/shared/models.ts'
 import { validEndpoint } from '../src/shared/protocol.ts'
 
 const root = join(homedir(), '.taichu/local-ai')
@@ -32,6 +32,21 @@ test('Models: validate local ports, multilingual names and HTTPS service address
   assert.equal(validEndpoint({ ...codex, relayToken: undefined }), false)
   assert.equal(compatible('codex', { provider: 'OpenAI', modelId: codex.modelId }), false)
   assert.equal(compatible('codex', { provider: 'Magpie', modelId: codex.modelId }), true)
+  const gateway = { provider: 'Magpie', modelId: codex.modelId }
+  const cli = { id: 'codex', installed: true } as const
+  assert.deepEqual(runnersFor([cli], gateway, 'pi'), ['codex'])
+  assert.deepEqual(runnersFor([cli], { ...gateway, provider: 'OpenAI 兼容' }, 'pi'), [])
+  assert.deepEqual(runnersFor([cli, { id: 'pi', installed: true }], gateway, 'pi'), ['pi', 'codex'])
+  const entry = {
+    id: 'local',
+    name: 'test',
+    modelId: 'test',
+    remote: false,
+    baseUrl: 'http://127.0.0.1:3425/v1',
+  }
+  assert.equal(inferenceLabel({ ...entry, provider: 'OpenAI 兼容' }), '上游未知')
+  assert.equal(inferenceLabel({ ...entry, provider: 'Magpie' }), '网关转发')
+  assert.equal(inferenceLabel({ ...entry, provider: 'MLX' }), '本机推理')
   for (const base of [
     'http://cloud.example',
     'https://user:key@cloud.example',
@@ -71,6 +86,7 @@ test(
     const payloads: string[] = []
     let failing = true
     let gatewayUp = true
+    let omitSecond = false
     const seen: string[] = []
     const token = 'mock-key-' + crypto.randomUUID()
     const server = createServer(async (req, res) => {
@@ -81,7 +97,9 @@ test(
         const ids =
           req.headers.authorization === 'Bearer magpie-taichu'
             ? ['codex/one', 'codex/two']
-            : ['custom-model', 'second-model']
+            : omitSecond
+              ? ['custom-model']
+              : ['custom-model', 'second-model']
         return res.end(JSON.stringify({ data: ids.map((id) => ({ id })) }))
       }
       let body = ''
@@ -116,6 +134,46 @@ test(
       server.closeAllConnections()
       server.close()
     })
+    // No weights, active model or workspace. Trying a new service must not
+    // send a probe or lose the offline draft.
+    const clean = join(f.home, 'clean')
+    const local = join(clean, '.taichu/local-ai')
+    fs.mkdirSync(local, { recursive: true, mode: 0o700 })
+    fs.symlinkSync(join(root, 'pi'), join(local, 'pi'))
+    const trial = await _electron.launch({
+      args: ['dist/desktop/main.js', '--user-data-dir=' + join(clean, 'profile')],
+      env: { ...f.env, HOME: clean } as Record<string, string>,
+    })
+    try {
+      const page = await trial.firstWindow()
+      page.setDefaultTimeout(9000)
+      const hit = (name: string) => page.getByRole('button', { name, exact: true }).click()
+      const field = page.getByLabel('对话消息')
+      await field.fill('保留离线草稿')
+      await hit('选择模型')
+      await hit('添加模型')
+      const addr = server.address()
+      assert(addr && typeof addr !== 'string')
+      await page.getByLabel('Base URL').fill('http://127.0.0.1:' + addr.port + '/v1')
+      await hit('获取列表')
+      await page.getByRole('checkbox', { name: 'custom-model' }).check()
+      await page.getByRole('checkbox', { name: 'second-model' }).check()
+      await page.getByLabel('显示名称 custom-model').fill('提纲')
+      await page.getByLabel('显示名称 second-model').fill('分镜')
+      await page.getByLabel('测试模型').selectOption('second-model')
+      await hit('保存并试用')
+      await page.locator('.engine').getByText(/分镜/).waitFor()
+      assert.equal(await field.inputValue(), '保留离线草稿')
+      assert.equal(payloads.slice().length, 0)
+      await field.fill('')
+      await page.locator('.engine').click()
+      await page.locator('.modelPicker').getByText('提纲').waitFor()
+    } finally {
+      await trial.evaluate(({ dialog }) => {
+        dialog.showMessageBoxSync = () => 1
+      })
+      await trial.close()
+    }
     const dir = join(f.home, 'profile')
     for (const reopen of [false, true]) {
       const app = await _electron.launch({
@@ -148,9 +206,17 @@ test(
           assert.equal(payloads.length, prior)
           const activeState = await f.cli('open', f.dir)
           assert.equal(activeState.agent.remote, false)
+          assert.match(await page.locator('.engine').innerText(), /上游未知/)
           assert.equal(activeState.nativeTools, undefined)
           assert.ok(seen.includes('/v1/chat/completions'))
           const chat = page.getByRole('textbox', { name: '对话消息' })
+          await chat.fill('/context')
+          await chat.press('Enter')
+          await page
+            .locator('.shortcutInfo')
+            .getByText(/无法确认推理位置/)
+            .waitFor()
+          await page.keyboard.press('Escape')
           await chat.fill('测试自定义服务的消息')
           await chat.press('Enter')
           await page.getByText('1 轮', { exact: true }).waitFor()
@@ -177,9 +243,27 @@ test(
           await hit('保存并应用')
           await page.getByText(/当前使用 写作模型/).waitFor()
           await hit('编辑 写作模型')
-          await page.getByLabel('API Key').fill(token)
           await hit('获取列表')
-          await page.getByRole('checkbox', { name: 'custom-model' }).check()
+          await page.getByRole('checkbox', { name: 'second-model' }).check()
+          await page.getByLabel('显示名称 second-model').fill('校对助手')
+          await hit('保存并应用')
+          await row('校对助手').waitFor()
+          await hit('编辑 写作模型')
+          await page.getByLabel('API Key').fill(token + '-rotated')
+          await hit('获取列表')
+          await page.getByText(/已恢复 2 个原有选择/).waitFor()
+          assert.equal(await page.locator('.choices input:checked').count(), 2)
+          await hit('保存并应用')
+          await page.getByRole('dialog').waitFor({ state: 'hidden' })
+          await row('校对助手').waitFor()
+          await hit('编辑 写作模型')
+          await page.getByLabel('API Key').fill(token)
+          omitSecond = true
+          await hit('获取列表')
+          await page.getByText(/已恢复 1 个原有选择/).waitFor()
+          assert(await page.getByRole('button', { name: '保存并应用' }).isDisabled())
+          await page.getByRole('checkbox', { name: /确认保存后移除 second-model/ }).check()
+          omitSecond = false
           await hit('保存并应用')
           await page.getByRole('dialog').waitFor({ state: 'hidden' })
           assert.equal(payloads.length, prior + 1)
@@ -252,7 +336,15 @@ test(
           await shot('gateway-settings')
           await hit('返回工作台')
           await page.locator('.engine').click()
-          await page.locator('.modelPicker').getByText('codex/two', { exact: true }).first().click()
+          const filter = page.getByLabel('搜索模型或 Agent')
+          await filter.fill('Pi magpie two')
+          assert.equal(await page.locator('.modelOptions button').count(), 1)
+          await filter.fill('magpie two')
+          assert.equal(await page.locator('.modelOptions').getByText('codex/one').count(), 0)
+          await page
+            .locator('.modelPicker')
+            .getByRole('button', { name: /^Pi · codex\/two/ })
+            .click()
           await page
             .locator('.engine')
             .getByText(/codex\/two/)
@@ -271,6 +363,7 @@ test(
           await hit('模型设置')
           await page.getByRole('heading', { name: '模型', exact: true }).waitFor()
           await page.getByText('当前使用 codex/two').waitFor()
+          await page.locator('.modelProblem').getByText('codex/two', { exact: true }).waitFor()
           await hit('返回工作台')
           assert.equal(await chat.inputValue(), question)
           assert.equal(payloads.length, before)
@@ -297,7 +390,11 @@ test(
             })
             const instructions = message('developer', 'only these instructions')
             const user = message('user', 'only this question')
-            const metadata = { type: 'additional_tools', role: 'developer', tools: ['private-tool'] }
+            const metadata = {
+              type: 'additional_tools',
+              role: 'developer',
+              tools: ['private-tool'],
+            }
             const forward = async (input: unknown[]) => {
               const { port, relayToken } = connection.endpoint
               const response = await fetch('http://127.0.0.1:' + port + '/v1/responses', {

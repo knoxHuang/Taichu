@@ -58,6 +58,7 @@ const hasDraft = (d: Input) => !!(d.text || d.files.length || d.picks.length || 
 
 export function useChat(
   s: Snapshot | undefined,
+  temporary: boolean,
   views: Map<string, CanvasState>,
   activeEditor: { current: ActiveEditor | undefined },
   homeTarget: string | undefined,
@@ -81,6 +82,20 @@ export function useChat(
     current.current = inputKey
     selectionVersion.current++
   }, [inputKey])
+  // Carry all offline drafts into the first temporary session, never a project.
+  useLayoutEffect(() => {
+    if (!temporary || selection[key] || !selection.temporary) return
+    const next = { ...drafts.current }
+    for (const [name, draft] of Object.entries(drafts.current)) {
+      const [owner, id] = JSON.parse(name)
+      if (owner !== 'temporary') continue
+      next[JSON.stringify([key, id])] = draft
+      delete next[name]
+    }
+    drafts.current = next
+    setInputs(next)
+    select(selection.temporary)
+  }, [key, temporary])
   const batch = batches.current.get(inputKey)
   const input = inputs[inputKey] ?? empty
   const turns = useMemo(
@@ -156,7 +171,12 @@ export function useChat(
       return edit(input.text, input.files, '请选择最多 5 个文本文件，合计不超过 8 KB。')
     edit(input.text, next)
   }
-  function recover(queue: Batch, jobs: Pending[], error: string, settings?: ChatResult['settings']) {
+  function recover(
+    queue: Batch,
+    jobs: Pending[],
+    error: string,
+    settings?: ChatResult['settings'],
+  ) {
     const items = jobs.map((job) => ({ ...job.input, error, settings, retry: true }))
     if (!items.length) return
     if (!hasDraft(drafts.current[queue.key] ?? empty)) put(queue.key, items.shift()!)

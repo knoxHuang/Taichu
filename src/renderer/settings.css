@@ -88,24 +88,19 @@
   font-weight: 600;
 }
 .checkModel {
-  padding: 0;
+  color: var(--sub);
+  font-size: var(--caption);
+  border: 1px solid var(--line);
 }
 .using svg,
 .planning svg {
   color: var(--accent);
 }
 .testConnection {
-  display: none;
-  gap: var(--gap);
-  align-items: center;
-  font-size: var(--caption);
-  margin-inline: 6px;
-}
-.checkModel:is(:hover, :focus-visible) .using {
-  display: none;
-}
-.checkModel:is(:hover, :focus-visible, .reconnect) .testConnection {
   display: inline-flex;
+  align-items: center;
+  gap: var(--gap);
+  font-size: var(--caption);
 }
 .reconnect {
   color: var(--warning);
@@ -188,7 +183,7 @@ dialog pre {
 }
 
 .modelDialog {
-  width: min(480px, 90%);
+  width: min(540px, 90%);
   max-height: 94vh;
 }
 .modelDialog .dialogBody {
@@ -238,8 +233,6 @@ dialog pre {
   opacity: 0.66;
 }
 .modelActions {
-  position: sticky;
-  bottom: -18px;
   padding: 12px 0 0;
   background: var(--raised);
   border-top: 1px solid var(--line);
@@ -261,16 +254,6 @@ dialog pre {
   .archiveGroup {
     margin-top: 10px;
     padding: 10px 13px;
-  }
-  .modelDialog .dialogBody {
-    padding: 14px 16px;
-    gap: 8px;
-  }
-  .modelForm {
-    gap: 8px;
-  }
-  .modelActions {
-    bottom: -14px;
   }
 }
 
@@ -353,6 +336,10 @@ dialog pre {
 .agentRow {
   min-height: 58px;
 }
+.supportNote {
+  margin-left: 8px;
+  color: var(--warning);
+}
 .agentRow.listline:last-child {
   padding: 10px 0;
 }
@@ -360,7 +347,7 @@ dialog pre {
   font-size: 12px;
   margin-top: 3px;
 }
-.agentRow .incompatible {
+.modelPage .incompatible {
   color: var(--warning);
 }
 .modelGroup:has(.agentRow) {
@@ -401,17 +388,132 @@ dialog pre {
 .modelPage .modelNotice {
   margin-top: 9px;
 }
+
 .modelPage .modelActions {
-  padding-bottom: 10px;
+  padding-bottom: 0;
+}
+.modelPage .modelForm .modelNotice {
+  margin: 0;
+  font-size: var(--caption);
+}
+.modelChoice + .modelChoice {
+  border-top: 1px solid var(--line);
+}
+.modelForm .choices label {
+  padding-block: 6px;
+}
+.modelForm .choices label span {
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.modelForm .choices input.alias {
+  width: 35%;
+  margin-right: 4px;
+  font-size: var(--caption);
+  padding: 4px 8px;
+  min-height: 28px;
+}
+.modelForm .choices input[type='checkbox'] {
+  flex: none;
+}
+.modelChoice:focus-within {
+  background: var(--hover);
+}
+.modelForm .probeRoute {
+  gap: 9px;
+  font-size: var(--caption);
+}
+.modelForm .probeRoute select {
+  width: auto;
+  min-height: 27px;
+  padding: 3px 10px;
+}
+.modelForm .probeRoute b {
+  color: var(--accent);
+}
+.modelProblem {
+  background: #efc28c0d;
+  border-radius: 7px;
+}
+.modelProblem .reconnect {
+  background: #efc28c13;
+}
+.modelRoute .grow small {
+  display: block;
+  margin-top: 3px;
+}
+.modelRoute button {
+  padding-inline: 6px;
+}
+.modelRoute > span.cut:not(.grow) {
+  max-width: 30%;
+}
+.installPath {
+  font-size: 12px;
+  padding: 0 0 10px 46px;
+}
+.modelGroup .modelRow .modelDescription strong:focus-visible,
+.modelGroup .modelRow:focus-within .modelDescription .cut {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.modelPage .modelRow {
+  gap: 9px;
+}
+.modelPage .modelGroup .modelRow button.icon {
+  width: 24px;
+}
+.modelPage .modelGroup .modelRow .using {
+  margin: 0;
+}
+.modelForm .choices {
+  min-height: 48px;
+}
+.modelForm label.clearKey span {
+  overflow-wrap: anywhere;
+  max-height: 55px;
+  overflow: auto;
 }
 @media (max-height: 650px) {
-  .modelForm .choices {
-    max-height: 126px;
+  .modelPage .modelHeading {
+    margin-top: 13px;
   }
-  .modelForm {
-    gap: 6px;
+  .agentRow.listline:last-child,
+  .agentRow.listline {
+    min-height: 48px;
+    padding-block: 5px;
   }
   .modelDialog .dialogBody {
-    gap: 6px;
+    gap: 5px;
+    padding: 10px 14px;
   }
+  .modelDialog .modelForm {
+    gap: 5px;
+  }
+  .modelDialog .modelForm label {
+    gap: 1px;
+  }
+  .modelDialog .modelForm :is(input:not([type='checkbox']), select) {
+    min-height: 27px;
+    padding: 4px 8px;
+  }
+  .modelDialog .modelActions {
+    padding: 7px 0 0;
+  }
+  .modelDialog .choices {
+    max-height: 100px;
+  }
+  .modelDialog .modelForm .choices label {
+    font-size: 12px;
+    gap: 7px;
+    padding-block: 5px;
+  }
+}
+
+.modelProblem .modelDescription small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.modelChoice .alias {
+  margin-block: 2px;
 }

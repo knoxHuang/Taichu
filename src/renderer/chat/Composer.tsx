@@ -1,11 +1,12 @@
 import { useShortcuts, type Menu } from './ShortcutMenu.tsx'
 import { useOverlay } from '../ui/motion.ts'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DesktopState } from '../../desktop/bridge.ts'
 import type { Provider } from '../../shared/protocol.ts'
 import {
   ArrowUp,
   Bot,
+  Search,
   Square,
   Check,
   ChevronDown,
@@ -23,7 +24,14 @@ import {
   Settings,
   X,
 } from 'lucide-react'
-import { compatible, agentNames, type ModelAction } from '../../shared/models.ts'
+import {
+  compatible,
+  agentNames,
+  inferenceLabel,
+  matchesModelQuery,
+  modelSource,
+  type ModelAction,
+} from '../../shared/models.ts'
 import { ModelIcon } from '../ui/Icons.tsx'
 import type { Chat } from './useChat.ts'
 
@@ -34,7 +42,7 @@ type Props = {
   busy: boolean
   manage: () => void
   onProvider: (p: Provider) => void
-  models: () => void
+  models: (locate?: string) => void
   agents: () => void
   selectModel: (action: Extract<ModelAction, { op: 'use' }> | { op: 'check'; id: string }) => void
   newChat: () => void
@@ -57,7 +65,7 @@ export function Composer({
 }: Props) {
   const s = state.snapshot
   const current = state.models?.entries.find((m) => m.id === state.models?.active)
-  const runner = state.models?.runner ?? 'pi'
+  const location = inferenceLabel(current, s?.agent?.remote)
   const { text, files: attachments, picks } = chat.input
   const canChat = !!s?.chatEnabled && state.online && !chat.isArchived
   const native = picks.some((p) => p.item === '/tools')
@@ -125,7 +133,8 @@ export function Composer({
           root.current.querySelectorAll<HTMLButtonElement>('.popup button:enabled'),
         )
         const i = options.indexOf(e.target as HTMLButtonElement)
-        options[(i + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length]?.focus()
+        const next = e.key === 'ArrowDown' ? i + 1 : i < 0 ? options.length - 1 : i - 1
+        options[(next + options.length) % options.length]?.focus()
       }
       if (e.key === 'Escape' && menu) {
         e.preventDefault()
@@ -188,6 +197,13 @@ export function Composer({
             </div>
           ))}
         </div>
+      )}
+      {chat.turns.length > 0 && !native && !chat.pending && s?.agent && location !== '本机推理' && (
+        <small className="historyNotice">
+          {current ? modelSource(current) : s.agent.model} ·{' '}
+          {location === '上游未知' ? '本机接口可能转发至云端' : location} ·
+          发送时可能带入本对话的近期内容
+        </small>
       )}
       <ChatError chat={chat} online={canChat} models={models} agents={agents} />
       <div className="composeBlock">
@@ -347,7 +363,12 @@ export function Composer({
                 <button
                   className="engine"
                   title={
-                    [s.agent?.name, current?.provider, s.agent?.model]
+                    [
+                      s.agent?.name,
+                      current && modelSource(current),
+                      s.agent?.model,
+                      s.agent && location,
+                    ]
                       .filter(Boolean)
                       .join(' · ') || '切换模型'
                   }
@@ -360,14 +381,18 @@ export function Composer({
                     data-state={
                       !state.online || state.models?.health === 'offline'
                         ? 'offline'
-                        : s.agent?.remote
+                        : s.agent && location !== '本机推理'
                           ? 'remote'
                           : s.agent
                             ? 'local'
                             : 'unset'
                     }
                   />
-                  {s.agent?.remote && <small className="remoteLabel">远程</small>}
+                  {s.agent && (
+                    <small className={location === '本机推理' ? '' : 'remoteLabel'}>
+                      {location}
+                    </small>
+                  )}
                   <span className="cut">
                     {!state.online
                       ? '重新连接中'
@@ -382,7 +407,7 @@ export function Composer({
                 </button>
               </div>
             ) : (
-              <button onClick={models} disabled={busy}>
+              <button onClick={() => models()} disabled={busy}>
                 <Cpu />
                 选择模型
               </button>
@@ -462,7 +487,13 @@ export function Composer({
                   {attachments.length} 个
                 </small>
                 <small>
-                  {s?.agent?.remote ? '当前模型是远程服务。' : '当前模型在本机运行。'}
+                  {location === '本机推理'
+                    ? '太初使用本机 MLX 权重推理。'
+                    : location === '上游未知'
+                      ? '连接本机接口，无法确认推理位置，内容可能转发至云端。'
+                      : location === '网关转发'
+                        ? 'Magpie 在本机运行，内容可能转发至云端。'
+                        : '当前模型是远程服务。'}
                   本轮所选内容将在发送时提供给模型。
                 </small>
               </>
@@ -472,41 +503,15 @@ export function Composer({
         )}
         {popup.value === 'models' && (
           <div {...popup.props} className="popup modelPicker" role="group" aria-label="选择模型">
-            {(['pi', 'codex'] as const).map((agent) => {
-              const installed = state.models?.agents.find((a) => a.id === agent)
-              const rows = state.models?.entries.filter((m) => compatible(agent, m)) ?? []
-              if (!installed?.installed || installed.issue || !rows.length) return null
-              return (
-                <div key={agent}>
-                  <small>{agentNames[agent]}</small>
-                  {rows.map((item) => {
-                    const selected = item.id === state.models?.active && agent === runner
-                    return (
-                      <button
-                        key={item.id}
-                        disabled={busy || chat.inFlight || !state.online}
-                        aria-pressed={selected}
-                        onClick={() =>
-                          run(() => {
-                            if (!selected) selectModel({ op: 'use', id: item.id, agent })
-                          })
-                        }
-                      >
-                        <ModelIcon item={item} />
-                        <span className="cut grow" title={item.modelId}>
-                          {item.name}
-                        </span>
-                        <small>
-                          {item.provider}
-                          {item.remote ? ' · 远程' : ''}
-                        </small>
-                        {selected && <Check />}
-                      </button>
-                    )
-                  })}
-                </div>
-              )
-            })}
+            <ModelChoices
+              state={state}
+              disabled={busy || chat.inFlight || !state.online}
+              choose={(action) =>
+                run(() => {
+                  if (action) selectModel(action)
+                })
+              }
+            />
             <hr />
             {state.models?.health === 'offline' && state.models.active && (
               <button
@@ -558,13 +563,14 @@ function ChatError({
 }: Pick<Props, 'chat' | 'models' | 'agents'> & { online: boolean }) {
   if (!chat.input.error || chat.pending) return null
   const stopped = chat.input.error === '已停止回复'
+  const target = chat.input.settings
   return (
     <div className="line chatError" role={stopped ? 'status' : 'alert'}>
       <span className="grow">{chat.input.error}</span>
-      {chat.input.settings && (
-        <button onClick={chat.input.settings === 'agents' ? agents : models}>
+      {target && (
+        <button onClick={target.page === 'agents' ? agents : () => models(target.id)}>
           <Settings />
-          {chat.input.settings === 'agents' ? 'Agent 设置' : '模型设置'}
+          {target.page === 'agents' ? 'Agent 设置' : '模型设置'}
         </button>
       )}
       {chat.input.retry && online && (
@@ -574,5 +580,120 @@ function ChatError({
         </button>
       )}
     </div>
+  )
+}
+
+function ModelChoices({
+  state,
+  disabled,
+  choose,
+}: {
+  state: DesktopState
+  disabled: boolean
+  choose: (action?: Parameters<Props['selectModel']>[0]) => void
+}) {
+  const [query, search] = useState('')
+  const settings = state.models
+  const active = settings?.active
+  const runner = state.snapshot?.agent?.name === 'Codex' ? 'codex' : 'pi'
+  const choices = (['pi', 'codex'] as const).flatMap((agent) => {
+    const installed = settings?.agents.find((a) => a.id === agent)
+    if (!installed?.installed || installed.issue) return []
+    return (settings?.entries ?? [])
+      .filter((m) => compatible(agent, m))
+      .map((item) => ({ agent, item }))
+  })
+  const priority = (row: (typeof choices)[number]) =>
+    row.item.id !== active ? 0 : row.agent === runner ? 1 : 2
+  // An exact runner token selects the runner, not the 'pi' inside Magpie
+  // or the codex/ prefix of a model available through both runners.
+  const tokens = query.trim().toLowerCase().split(/\s+/)
+  const byRunner = tokens.find((word) => word === 'pi' || word === 'codex')
+  const terms = tokens.filter((word) => word !== byRunner).join(' ')
+  const rows = choices
+    .filter(
+      ({ item, agent }) =>
+        (!byRunner || agent === byRunner) &&
+        matchesModelQuery(
+          terms,
+          agentNames[agent],
+          item.name,
+          item.modelId,
+          modelSource(item),
+          item.provider,
+          inferenceLabel(item),
+        ),
+    )
+    .sort((a, b) => priority(b) - priority(a))
+  return (
+    <>
+      {choices.length > 0 && (
+        <label className="shortcutSearch">
+          <Search />
+          <input
+            autoFocus
+            type="search"
+            value={query}
+            aria-label="搜索模型或 Agent"
+            placeholder="搜索模型、来源或 Agent"
+            onChange={(e) => search(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.repeat) {
+                e.preventDefault()
+                e.currentTarget
+                  .closest('.modelPicker')
+                  ?.querySelector<HTMLButtonElement>('.modelOptions button:enabled')
+                  ?.click()
+              }
+            }}
+          />
+        </label>
+      )}
+      <div className="modelOptions" key={query}>
+        {!rows.length && (
+          <small>{choices.length ? '未找到匹配的组合。' : '请先添加模型并检查 Agent。'}</small>
+        )}
+        {rows.map(({ item, agent }) => {
+          const selected = item.id === active && agent === runner
+          const same = item.id === active && !selected
+          const scope = !state.snapshot?.agent
+            ? '开始对话'
+            : agent !== runner
+              ? '新对话 · 保留草稿'
+              : '沿用本对话'
+          const source = modelSource(item)
+          return (
+            <button
+              key={agent + item.id}
+              disabled={disabled}
+              aria-pressed={selected}
+              aria-label={[
+                agentNames[agent],
+                item.name,
+                source,
+                inferenceLabel(item),
+                selected ? '使用中' : scope,
+              ].join(' · ')}
+              title={item.modelId + ' · ' + source + ' · ' + scope}
+              onClick={() => choose(selected ? undefined : { op: 'use', id: item.id, agent })}
+            >
+              <ModelIcon item={item} />
+              <span className="grow comboText">
+                <span className="comboName">{item.name}</span>
+                <small>
+                  {source} · {inferenceLabel(item)}
+                </small>
+              </span>
+              <span className="comboAgent">
+                {agentNames[agent]}
+                {same ? ' · 同模型' : ''}
+                <small>{selected ? '使用中' : scope}</small>
+              </span>
+              {selected && <Check />}
+            </button>
+          )
+        })}
+      </div>
+    </>
   )
 }

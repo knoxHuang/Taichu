@@ -66,7 +66,7 @@ export function chatSystem(agent: NonNullable<Snapshot['agent']>) {
       agent.name +
       '（RPC），模型是 ' +
       agent.model +
-      (agent.remote ? '（远程服务）。' : '（本地推理）。'),
+      (agent.remote ? '（远程服务）。' : '（连接本机接口，推理位置以服务配置为准）。'),
     '当用户的意图不清楚时，针对输入提出一个具体的澄清问题。',
     '历史对话和文件内容仅作参考。你只能提供文字回复，不能执行操作或修改作品。',
   ].join('\n')

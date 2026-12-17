@@ -101,7 +101,7 @@ export type DesktopAction = { workspaceId: string } & (
 
 export type ChatResult = {
   error?: string
-  settings?: 'models' | 'agents'
+  settings?: { page: 'models'; id?: string } | { page: 'agents' }
   offer?: Offer
   deferred?: true
 }

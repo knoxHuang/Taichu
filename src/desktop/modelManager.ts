@@ -8,6 +8,7 @@ import { validEndpoint, fail, type ModelEndpoint } from '../shared/protocol.ts'
 import type { ModelSettings } from './bridge.ts'
 import {
   compatible,
+  runnersFor,
   modelLabel,
   type Runner,
   type ModelDraft,
@@ -213,8 +214,8 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
       if (validEndpoint(initial)) active = 'env'
       return
     }
-    if (!available('pi') && library.runner !== 'codex')
-      warning = '未找到兼容的 Pi。请检查本机安装。'
+    if (!invalid && !available('pi') && !available('codex'))
+      warning = '尚无可用 Agent。请在 Agent 设置中检查安装。'
     process.env.TAICHU_PI_DIR = pi
     const selected = library.selected ?? (local.length ? 'mlx:' + local[0] : undefined)
     if (!selected) return
@@ -250,7 +251,7 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
       if (x.op === 'scan') {
         await refreshAgents()
         if (active && !available(runner)) health = 'offline'
-        if (available('pi') && !invalid && !active) warning = undefined
+        if ((available('pi') || available('codex')) && !invalid && !active) warning = undefined
         return {}
       }
 
@@ -359,6 +360,19 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
             !ids.every((id) => validModelId(id) && listed(id))
           )
             return { error: '请从服务列表中选择模型。' }
+          if (
+            d.aliases !== undefined &&
+            (!d.aliases ||
+              typeof d.aliases !== 'object' ||
+              Array.isArray(d.aliases) ||
+              Object.entries(d.aliases).some(
+                ([id, value]) =>
+                  !ids.includes(id) ||
+                  typeof value !== 'string' ||
+                  (value !== '' && !validName(value)),
+              ))
+          )
+            fail('INVALID_INPUT')
           if (keep) profile.encrypted = previous.encrypted
           else if (d.key) {
             if (!(await vault.isAsyncEncryptionAvailable()))
@@ -375,7 +389,12 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
               serviceId: group,
               id: item?.id ?? (!previous && id === modelId ? profile.id : randomUUID()),
               modelId: id,
-              name: id === modelId ? name : (item?.name ?? modelLabel(id)),
+              name:
+                d.aliases && Object.hasOwn(d.aliases, id)
+                  ? d.aliases[id].trim() || modelLabel(id)
+                  : id === modelId
+                    ? name
+                    : (item?.name ?? modelLabel(id)),
             }
           })
           const profiles = library.profiles.filter((p) => !old.includes(p)).concat(rows)
@@ -399,9 +418,12 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
           }
           return { saved: rows.find((p) => p.modelId === modelId)!.id }
         }
+        const supported = runnersFor(agents, profile, runner)
+        const probeRunner = x.agent ?? supported[0]
+        if (!probeRunner || !supported.includes(probeRunner))
+          return { error: '没有可用于测试的 Agent，请在 Agent 设置中检查安装。' }
         if ((url.remote || magpie) && !(await approve(url.base, 'probe')))
           return { error: '已取消请求。' }
-        const probeRunner = runner === 'codex' && compatible(runner, profile) ? runner : 'pi'
         candidate = await relay(profile, key, probeRunner)
         await connect(candidate.endpoint, false)
         return {}
@@ -409,7 +431,7 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
       if (x.op !== 'check' && x.op !== 'use') fail('INVALID_INPUT')
       const entry = entries().find((p) => p.id === x.id)
       if (!entry) fail('INVALID_INPUT')
-      const agent = x.op === 'use' ? (x.agent ?? 'pi') : runner
+      const agent = x.op === 'use' ? (x.agent ?? runnersFor(agents, entry, runner)[0]) : runner
       if ((agent !== 'pi' && agent !== 'codex') || !available(agent) || !compatible(agent, entry))
         return { error: '当前 Agent 不可用或不支持该模型。请重新扫描。' }
       if (x.op === 'check' && entry.remote && !(await approve(entry.baseUrl ?? entry.name, x.op)))
@@ -441,6 +463,8 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
       )
         health = 'offline'
       if (candidate?.failure?.()) return { error: candidate.failure() }
+      if (x.op === 'probe' && e instanceof Error && e.message === 'MODEL_FAILED')
+        return { error: '所选 Agent 未收到有效回复，请核对模型和接口兼容性。' }
       throw e
     } finally {
       if (candidate && candidate !== running) candidate.stop()

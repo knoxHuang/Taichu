@@ -1,6 +1,7 @@
 import { FolderOpen, History, Monitor, Puzzle, Cpu } from 'lucide-react'
 import type { DesktopState } from '../../desktop/bridge.ts'
 import type { useInstructions } from './useInstructions.ts'
+import { inferenceLabel } from '../../shared/models.ts'
 import { nameOf } from '../workspace.ts'
 
 export function GeneralPage({
@@ -142,7 +143,14 @@ export function GeneralPage({
             <b>{s?.agent?.model ?? '未配置模型'}</b>
             <p>
               {s?.agent
-                ? [s.agent.name, 'RPC', s.agent.remote ? '远程服务' : '本机服务'].join(' · ')
+                ? [
+                    s.agent.name,
+                    'RPC',
+                    inferenceLabel(
+                      state.models?.entries.find((m) => m.id === state.models?.active),
+                      s.agent.remote,
+                    ),
+                  ].join(' · ')
                 : '可离线写草稿、查阅已有对话。'}
             </p>
           </div>

@@ -250,3 +250,61 @@
   justify-content: center;
   background: var(--hover);
 }
+
+.modelPicker {
+  width: min(384px, 100% - 8px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modelPicker .modelOptions {
+  overflow-y: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scroll-padding: 4px;
+}
+.modelPicker .modelOptions button {
+  padding: 7px 9px;
+}
+.modelOptions button > svg:first-child {
+  color: var(--sub);
+}
+.modelOptions button[aria-pressed='true'] .comboName {
+  color: var(--accent);
+}
+.modelPicker button small {
+  font-size: 11.5px;
+  color: var(--sub);
+  margin: 2px 0 0;
+}
+.comboText,
+.comboAgent {
+  display: grid;
+  line-height: 1.4;
+}
+.comboText small,
+.comboName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.comboAgent {
+  text-align: right;
+  flex: none;
+  font-size: 12px;
+}
+.modelPicker .modelOptions button:focus-visible .comboText > * {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.modelPicker > hr {
+  flex: none;
+}
+.modelPicker .shortcutSearch input[type='search'] {
+  min-height: 22px;
+}
+.historyNotice {
+  display: block;
+  margin: 0 3px 7px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}

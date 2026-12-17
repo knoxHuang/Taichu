@@ -113,6 +113,10 @@ function App() {
   const [tab, go] = useState<Page>('home')
   const [search, find] = useState('')
   const previousTab = useRef<Page>('home')
+  const [modelTarget, locateModel] = useState<string>()
+  useEffect(() => {
+    if (tab !== 'models') locateModel(undefined)
+  }, [tab])
   const {
     active: activeModal,
     value: modal,
@@ -164,6 +168,7 @@ function App() {
   const activeEditor = useRef<ActiveEditor | undefined>(undefined)
   const chat = useChat(
     s,
+    !!state.temporary,
     views.current,
     activeEditor,
     tab === 'home' ? target : undefined,
@@ -466,7 +471,10 @@ function App() {
       settings={() => settings('general')}
       manage={manage}
       onProvider={(p) => chooseProvider(p.id)}
-      models={() => settings('models')}
+      models={(id) => {
+        locateModel(id)
+        settings('models')
+      }}
       agents={() => settings('agents')}
       selectModel={(action) =>
         run(async () => {
@@ -862,7 +870,14 @@ function App() {
             />
           )}
           {tab === 'models' && (
-            <Models state={state} busy={switching} lock={setBusy} agents={() => go('agents')} />
+            <Models
+              state={state}
+              busy={switching}
+              lock={setBusy}
+              agents={() => go('agents')}
+              workspace={choose}
+              locate={modelTarget}
+            />
           )}
           {tab === 'agents' && (
             <Agents state={state} busy={switching} lock={setBusy} models={() => go('models')} />
