@@ -17,6 +17,13 @@ import { codeOf, errors, fail } from '../shared/protocol.ts'
 import type { ChatRequest, StopChat, ThreadChange } from '../shared/protocol.ts'
 import type { ArchiveGroup, Destination, Workspace } from './bridge.ts'
 
+// Keep the real renderer painting for Playwright without activating the native window.
+const backgroundTest =
+  !app.isPackaged &&
+  process.env.TAICHU_TEST_WINDOW === 'hidden' &&
+  process.argv.some((arg) => arg.startsWith('--user-data-dir='))
+if (backgroundTest) app.dock?.hide()
+
 // Heavy local generation may starve the window compositor. Keep normal launches unchanged.
 if (process.env.TAICHU_CPU_COMPOSITING === '1')
   app.commandLine.appendSwitch('disable-gpu-compositing')
@@ -185,7 +192,7 @@ app
   .whenReady()
   .then(async () => {
     const icon = join(import.meta.dirname, '../ui/taichu.png')
-    app.dock?.setIcon(icon)
+    if (!backgroundTest) app.dock?.setIcon(icon)
     app.once('will-quit', () => models.stop())
     restoreRecent()
     await models.init()
@@ -193,6 +200,8 @@ app
       respond(false),
     )
     win = new BrowserWindow({
+      show: !backgroundTest,
+      focusable: !backgroundTest,
       width: 1280,
       height: 800,
       minWidth: 775,
@@ -203,6 +212,7 @@ app
       title: '太初 Taichu',
       icon,
       webPreferences: {
+        backgroundThrottling: !backgroundTest,
         preload: join(import.meta.dirname, 'preload.cjs'),
         sandbox: true,
         contextIsolation: true,

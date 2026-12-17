@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { repo, read, put, list } from './build.mjs'
 import { gzipSync, gunzipSync } from 'node:zlib'
 
-if (process.argv.length !== 3) throw Error('Supply video-return output')
+if (![3, 4].includes(process.argv.length)) throw Error('Supply video-return output [locked r1.tgz]')
 const input = resolve(process.argv[2])
 const root = fs.realpathSync(fs.mkdtempSync('/tmp/taichu-video-integrate-'))
 console.log(root)
@@ -81,7 +81,9 @@ assert.deepEqual(blank.diagnostics, [])
 write(join(empty, list), base)
 const lock = join(empty, 'integration/packs.lock.json')
 const initial = read(lock)
-const r1 = join(input, 'candidate/videopack-r1.tgz')
+// A rebuilt SDK changes package metadata even when the VideoPack sources are identical.
+const repacked = join(input, 'candidate/videopack-r1.tgz')
+const r1 = process.argv[3] ? resolve(process.argv[3]) : repacked
 const r2 = join(input, 'candidate/videopack-r2.tgz')
 const sha = (file) => digest(fs.readFileSync(file))
 const npm = (name, ...args) =>
@@ -110,6 +112,13 @@ function mutate(name, file, before, after) {
   return path
 }
 assert.equal(get(lock).videopack.active, 1)
+assert.equal(
+  sha(r1),
+  get(lock).videopack.releases.find((r) => r.release === 1)?.sha256,
+  'Supply the original locked videopack-r1.tgz after an SDK change',
+)
+if (sha(repacked) !== sha(r1))
+  reject('repacked-r1', 'lock', repacked, /同一发布号内容冲突/)
 npm('review-1', 'review', r1)
 const one = build('r1', 'integrate', r1)
 reject('not-active', 'integrate', r2, /当前锁定摘要/)

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { _electron } from 'playwright-core'
-import { fixture as workspaceFixture } from './support.ts'
+import { fixture as workspaceFixture, testWindow } from './support.ts'
 
 // Exercise the same workspace settings without a model service.
 function fixture(t: Parameters<typeof workspaceFixture>[0]) {
@@ -25,8 +25,13 @@ async function desktop(f: ReturnType<typeof fixture>, dir?: string) {
     timeout: 12000,
   })
   const page = await app.firstWindow({ timeout: 6000 })
-  // Keep hardware keystrokes out of the editor while Playwright drives it.
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setFocusable(false))
+  const initialWindow = await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    const initial = { visible: win.isVisible(), focused: win.isFocused(), focusable: win.isFocusable() }
+    // Keep hardware keystrokes out of the editor even during visible debugging.
+    win.setFocusable(false)
+    return initial
+  })
   page.setDefaultTimeout(6000)
   const goal = page.locator('textarea')
   const hit = (name: string) => page.getByRole('button', { name, exact: true }).click()
@@ -47,14 +52,19 @@ async function desktop(f: ReturnType<typeof fixture>, dir?: string) {
       .catch(() => {})
     await app.close()
   }
-  return { app, page, goal, shows, close, records }
+  return { app, page, goal, shows, close, records, initialWindow }
 }
 
 test('G1 desktop: create, save, refuse damaged workspace and preserve the session', async (t) => {
   const f = fixture(t)
   fs.mkdirSync(f.dir)
-  const { app, page, goal, shows, close } = await desktop(f)
+  const { app, page, goal, shows, close, initialWindow } = await desktop(f)
   try {
+    assert.equal(initialWindow.visible, testWindow === 'visible')
+    if (testWindow === 'hidden') {
+      assert.equal(initialWindow.focused, false)
+      assert.equal(initialWindow.focusable, false)
+    }
     const select = async (path: string) =>
       app.evaluate(({ dialog }, path) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })

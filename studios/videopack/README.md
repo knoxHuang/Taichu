@@ -1,6 +1,6 @@
 # VideoPack 独立开发
 
-以下命令在导出的 VideoPack 工程根目录运行。使用 macOS、Node 24.15+、npm 11、FFmpeg 和 ffprobe。首次安装依赖或启动 Electron 需要本机缓存或可访问的安装源。基础测试不需要模型。
+以下命令在导出的 VideoPack 工程根目录运行。使用 macOS、Node 24.15+、npm 11、FFmpeg 和 ffprobe。首次安装依赖或启动 Electron 需要本机缓存或可访问的安装源。基础测试不需要模型。桌面测试默认隐藏窗口，调试时用 `TAICHU_TEST_WINDOW=visible npm run test:desktop`。
 
 ```sh
 npm ci

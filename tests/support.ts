@@ -8,9 +8,16 @@ import type { TestContext } from 'node:test'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 
+export const testWindow = process.env.TAICHU_TEST_WINDOW === 'visible' ? 'visible' : 'hidden'
+
 export function fixture(t: TestContext) {
   const home = fs.mkdtempSync('/tmp/taichu-test-')
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, TAICHU_NODE: process.execPath }
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    HOME: home,
+    TAICHU_NODE: process.execPath,
+    TAICHU_TEST_WINDOW: testWindow,
+  }
   const dir = join(home, 'workspace')
   const file = join(dir, 'workspace.taichu.json')
   const services = new Set<ReturnType<typeof spawn>>()

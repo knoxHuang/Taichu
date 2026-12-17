@@ -198,7 +198,7 @@ npm start
 
 `npm test` 通过 [Node 汇总报告](scripts/test-budget.mjs)限制总量为 90 项，包含跳过项和动态生成项。超出上限即失败。单独运行文件用于定位问题，不能代替整套校验。视觉对照单独统计。
 
-按上文配置本机 Pi 和 MLX。完整回归设置 `TAICHU_PI_MODEL_NAME=Qwen3-4B-Instruct-2507-4bit`。桌面测试串行运行，避免窗口争用焦点。
+按上文配置本机 Pi 和 MLX。完整回归设置 `TAICHU_PI_MODEL_NAME=Qwen3-4B-Instruct-2507-4bit`。桌面测试串行运行。默认隐藏真实 Electron 窗口并保留后台绘制，仍需 macOS 图形会话。要观察界面，运行 `TAICHU_TEST_WINDOW=visible npm run test:visual`，也可在单测或 `npm run verify` 前设置同一变量。正常启动不受影响。用 `TAICHU_VISUAL_REF` 对比旧版时，旧版窗口可能仍会显示。
 
 配置上面的环境并启动模型后，`npm test` 会运行[模型切换与失败恢复](tests/models.test.ts)、[连续对话与附件隔离](tests/chat.test.ts)以及[提案联调和故障注入](tests/pi.test.ts)。未配置时跳过需要 Pi 的用例，仍检查上下文、输入与保存格式。故障注入使用本地固定回复，只验证协议和拦截行为。
 

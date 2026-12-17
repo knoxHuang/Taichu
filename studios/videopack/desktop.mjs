@@ -12,6 +12,7 @@ try {
       PATH: process.env.PATH,
       TAICHU_NODE: process.execPath,
       TAICHU_PI_DIR: 'disabled',
+      TAICHU_TEST_WINDOW: process.env.TAICHU_TEST_WINDOW === 'visible' ? 'visible' : 'hidden',
     },
   })
   try {

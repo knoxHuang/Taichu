@@ -6,7 +6,7 @@ import { _electron } from 'playwright-core'
 import { execFileSync, spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 
-import { actionHost } from './support.ts'
+import { actionHost, testWindow } from './support.ts'
 import { once } from 'node:events'
 
 // Capture the selected desktop against an isolated, test-only Core and the same input.
@@ -66,6 +66,7 @@ async function captureApp(root: string, expected?: string) {
       ...process.env,
       HOME: home,
       TAICHU_NODE: process.execPath,
+      TAICHU_TEST_WINDOW: testWindow,
     }
     for (const k of Object.keys(env)) if (k.startsWith('TAICHU_PI_')) delete env[k]
     // The selected desktop must speak to its matching Core even across protocol versions.
@@ -92,9 +93,13 @@ async function captureApp(root: string, expected?: string) {
       try {
         const p = await app.firstWindow()
         p.setDefaultTimeout(6000)
-        await app.evaluate(({ BrowserWindow }) =>
-          BrowserWindow.getAllWindows()[0].setFocusable(false),
-        )
+        const visible = await app.evaluate(({ BrowserWindow }) => {
+          const win = BrowserWindow.getAllWindows()[0]
+          win.setFocusable(false)
+          return win.isVisible()
+        })
+        // A historical reference may predate the test window option.
+        if (root === process.cwd()) assert.equal(visible, testWindow === 'visible')
         const cdp = await p.context().newCDPSession(p)
         await p.emulateMedia({ reducedMotion: 'reduce' })
         await p.locator('.online').waitFor()
