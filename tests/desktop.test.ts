@@ -1,0 +1,487 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { join } from 'node:path'
+import { spawn } from 'node:child_process'
+import { createInterface } from 'node:readline'
+import { _electron } from 'playwright-core'
+import { fixture as workspaceFixture } from './support.ts'
+
+// Exercise the same workspace settings without a model service.
+function fixture(t: Parameters<typeof workspaceFixture>[0]) {
+  const f = workspaceFixture(t)
+  delete f.env.TAICHU_PI_DIR
+  return f
+}
+
+async function desktop(f: ReturnType<typeof fixture>, dir?: string) {
+  const app = await _electron.launch({
+    args: [
+      'dist/desktop/main.js',
+      ...(dir ? [dir] : []),
+      '--user-data-dir=' + join(f.home, 'desktop'),
+    ],
+    env: f.env as Record<string, string>,
+    timeout: 12000,
+  })
+  const page = await app.firstWindow({ timeout: 6000 })
+  // Keep hardware keystrokes out of the editor while Playwright drives it.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setFocusable(false))
+  page.setDefaultTimeout(6000)
+  const goal = page.locator('textarea')
+  const hit = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  const records = () => hit('工作区记录')
+  if (dir) {
+    await page.locator('.online').waitFor()
+    await hit('设置')
+    await page.getByRole('textbox', { name: '工作区指令' }).waitFor()
+  }
+  async function shows(value: string) {
+    await page.waitForFunction((v) => document.querySelector('textarea')?.value === v, value)
+  }
+  async function close() {
+    await app
+      .evaluate(({ dialog }) => {
+        dialog.showMessageBoxSync = () => 1
+      })
+      .catch(() => {})
+    await app.close()
+  }
+  return { app, page, goal, shows, close, records }
+}
+
+test('G1 desktop: create, save, refuse damaged workspace and preserve the session', async (t) => {
+  const f = fixture(t)
+  fs.mkdirSync(f.dir)
+  const { app, page, goal, shows, close } = await desktop(f)
+  try {
+    const select = async (path: string) =>
+      app.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+      }, path)
+    await select(f.dir)
+    await page.getByRole('button', { name: '选择工作区' }).click()
+    await page
+      .getByRole('button', { name: /新建工作区/ })
+      .first()
+      .click()
+    await shows('')
+    await page.locator('.online').waitFor()
+    await page.getByRole('button', { name: '设置' }).click()
+    await goal.fill('桌面第一次保存')
+    await page.getByRole('button', { name: /保存指令/ }).click()
+    await page.getByText('修订 1', { exact: true }).waitFor()
+    assert.equal((await f.cli('open', f.dir)).goal.text, '桌面第一次保存')
+    const broken = join(f.home, 'damaged')
+    fs.mkdirSync(broken)
+    await select(broken)
+    for (const [raw, msg] of [
+      ['{', /清单损坏/],
+      ['{"version":9}', /版本不兼容/],
+    ] as const) {
+      fs.writeFileSync(join(broken, 'workspace.taichu.json'), raw)
+      await page.getByRole('button', { name: '返回工作台' }).click()
+      await page.getByRole('button', { name: '新建或打开工作区' }).click()
+      await page.getByRole('button', { name: '打开工作区', exact: true }).click()
+      await page.getByText(msg).waitFor()
+      assert.equal(fs.readFileSync(join(broken, 'workspace.taichu.json'), 'utf8'), raw)
+      await page.locator('.online').waitFor()
+      await page.getByRole('button', { name: '设置' }).click()
+      await shows('桌面第一次保存')
+    }
+    await f.cli('save', f.dir, '旧会话还能写')
+    await shows('旧会话还能写')
+  } finally {
+    await close()
+  }
+})
+
+test('G2 desktop: dirty editor, CLI conflict, bidirectional deliveries, Core death', async (t) => {
+  const f = fixture(t)
+  const core = f.core()
+  await core.ready
+  await f.cli('save', f.dir, '第一版')
+  const { page, goal, shows, close, records } = await desktop(f, f.dir)
+  try {
+    await shows('第一版')
+    await goal.fill('不丢掉我的输入')
+    // Keep the dirty draft, but don't leave it accepting keystrokes while the CLI starts.
+    await goal.blur()
+    await f.cli('save', f.dir, '命令行的版本')
+    await page.locator('.conflict').waitFor()
+    assert.equal(await goal.inputValue(), '不丢掉我的输入')
+    assert.equal(await page.locator('.conflict pre').innerText(), '命令行的版本')
+    await page.getByText('保留我的输入，继续编辑').click()
+    const watch = spawn(process.execPath, ['src/cli.ts', 'watch', f.dir], { env: f.env })
+    try {
+      const stream = createInterface({ input: watch.stdout })[Symbol.asyncIterator]()
+      assert.equal(JSON.parse((await stream.next()).value!).snapshot.revision, 2)
+      await page.getByRole('button', { name: /保存指令/ }).click()
+      const event = JSON.parse((await stream.next()).value!)
+      assert.equal(event.snapshot.goal.text, '不丢掉我的输入')
+      assert.equal(event.added.length, 1)
+    } finally {
+      watch.kill()
+    }
+    await page.getByText('修订 3', { exact: true }).waitFor()
+    core.child.kill('SIGKILL')
+    await core.exit
+    const next = f.core()
+    await next.ready
+    await f.cli('save', f.dir, '重连后只出现一次', '--id', 'reconnect', '--revision', '3')
+    await f.cli('save', f.dir, '重连后只出现一次', '--id', 'reconnect', '--revision', '3')
+    await shows('重连后只出现一次')
+    await records()
+    assert.equal(await page.locator('li').count(), 4)
+    assert.equal(await page.locator('code[title="reconnect"]').count(), 1)
+    if (process.env.TAICHU_SCREENSHOT)
+      await page.screenshot({ path: process.env.TAICHU_SCREENSHOT, scale: 'css' })
+    await close()
+    assert.equal((await f.cli('open', f.dir)).pid, next.child.pid)
+  } finally {
+    if (!page.isClosed()) await close()
+  }
+})
+
+test('G2 desktop: missing last event, focus reconciliation, duplicate and reordered snapshots', async (t) => {
+  const f = fixture(t)
+  await f.core(f.dir, 'delivery').ready
+  const { app, page, goal, shows, close, records } = await desktop(f, f.dir)
+  try {
+    await shows('')
+    await f.cli('save', f.dir, 'missed')
+    assert.equal(await goal.inputValue(), '')
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].emit('focus')
+    })
+    await shows('missed')
+    await f.cli('save', f.dir, 'newest')
+    await shows('newest')
+    await page.evaluate('window.taichu.refresh()')
+    assert.equal(await goal.inputValue(), 'newest')
+    await records()
+    assert.equal(await page.locator('li').count(), 2)
+  } finally {
+    await close()
+  }
+})
+
+test('G2 desktop: commit persisted before lost CLI reply, original ID after restart', async (t) => {
+  const f = fixture(t)
+  const first = f.core()
+  await first.ready
+  await f.cli('save', f.dir, 'initial')
+  first.child.kill()
+  await first.exit
+  const interrupted = f.core(f.dir, 'after')
+  await interrupted.ready
+  const { page, shows, close, records } = await desktop(f, f.dir)
+  try {
+    await shows('initial')
+    const args = ['save', f.dir, 'updated', '--id', 'save-2', '--revision', '1']
+    await f.rejects('OFFLINE', ...args)
+    assert.equal((await interrupted.exit).signal, 'SIGKILL')
+    const retry = await f.cli(...args)
+    assert.equal(retry.replayed, true)
+    await shows('updated')
+    await records()
+    assert.equal(await page.locator('li').count(), 2)
+    assert.equal(f.manifest().revision, 2)
+  } finally {
+    await close()
+  }
+})
+test('Workbench: empty launch, temporary drafts, scoped saves and workspace switching', async (t) => {
+  const f = fixture(t)
+  const { createScratch, subscribe } = await import('../src/shared/client.ts')
+  const home = process.env.HOME
+  process.env.HOME = f.home
+  try {
+    const scratch = await createScratch(f.home)
+    const other = await subscribe(scratch.directory, { change() {}, closed() {} })
+    scratch.release()
+    assert.equal((await f.cli('open', scratch.directory)).workspaceId, other.snapshot.workspaceId)
+    assert(fs.existsSync(join(scratch.directory, '.taichu.lock')))
+    other.close()
+    for (let n = 0; n < 200 && fs.existsSync(scratch.directory); n++)
+      await new Promise((r) => setTimeout(r, 10))
+    assert(!fs.existsSync(scratch.directory))
+  } finally {
+    process.env.HOME = home
+  }
+  const other = join(f.home, 'other')
+  fs.mkdirSync(f.dir)
+  fs.mkdirSync(other)
+  await f.cli('init', other)
+  await f.cli('save', other, '另一个目标')
+  const { app, page, goal, shows, close } = await desktop(f)
+  const hit = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  const select = (path: string) =>
+    app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({ canceled: !path, filePaths: path ? [path] : [] })
+    }, path)
+  const menu = () => page.locator('.where .workspace').click()
+  try {
+    await hit('收起侧栏')
+    await page.locator('aside').waitFor({ state: 'hidden' })
+    const main = await page.locator('main').boundingBox()
+    assert.equal(main?.width, await page.evaluate(() => window.innerWidth))
+    await hit('展开侧栏')
+    await hit('添加')
+    const popup = page.locator('.popup')
+    const bounds = await popup.boundingBox()
+    const entry = await page.locator('.entry').boundingBox()
+    assert(
+      bounds &&
+        entry &&
+        bounds.width === 336 &&
+        bounds.x === entry.x &&
+        bounds.y >= 0 &&
+        Math.abs(entry.y - bounds.y - bounds.height - 6) < 1,
+    )
+    assert.equal(await page.locator('canvas,.sessions button').count(), 0)
+    assert(await popup.getByText('计划模式').isDisabled())
+    await hit('管理能力')
+    await page.locator('.catalog').getByText('尚未接入能力包').waitFor()
+    await hit('首页')
+    await goal.fill('留在临时对话')
+    await hit('新对话')
+    await shows('')
+    assert.equal(await page.getByText('创作目标').count(), 0)
+    await goal.fill('临时消息')
+    await select('')
+    await menu()
+    await hit('新建工作区…')
+    await shows('临时消息')
+    assert(!fs.existsSync(f.file))
+    await select(f.dir)
+    await menu()
+    await hit('新建工作区…')
+    await page.locator('.online').waitFor()
+    await shows('')
+    assert.equal(await page.getByText('workspace', { exact: true }).count(), 1)
+    assert.equal(await page.locator('.top strong').count(), 0)
+    await hit('收起侧栏')
+    await page.locator('.top .workspace').getByText('workspace').waitFor()
+    await page.locator('.top').getByText('首页').waitFor()
+    await hit('展开侧栏')
+    const name = page.locator('.workspaceName')
+    await page.getByText('暂无对话或工程').waitFor()
+    assert.equal(await name.innerText(), 'workspace')
+    assert.equal(await name.getAttribute('aria-expanded'), null)
+    assert.equal(await name.locator('svg').count(), 0)
+    await hit('切换工作区')
+    await page.getByText('暂无其他工作区').waitFor()
+    assert.equal(await page.locator('.picker').getByText('workspace').count(), 0)
+    await page.keyboard.press('Escape')
+    await goal.fill('未发送消息')
+    const contents = page.locator('#workspaceContents')
+    await contents.getByText('未发送消息').waitFor()
+    await name.click()
+    assert.equal(await name.getAttribute('aria-expanded'), 'false')
+    assert(await contents.isHidden())
+    assert.equal(await page.locator('.picker:not([inert])').count(), 0)
+    await name.press('Enter')
+    await contents.getByText('未发送消息').waitFor()
+    assert.equal(await name.getAttribute('aria-expanded'), 'true')
+    await goal.fill('')
+    await page.getByText('暂无对话或工程').waitFor()
+    assert.equal(await name.getAttribute('aria-expanded'), null)
+    await goal.fill('未发送消息')
+    await goal.press('Enter')
+    await goal.press('Meta+s')
+    assert.equal(f.manifest().revision, 0)
+    assert.equal(f.manifest().goal.text, '')
+    await hit('设置')
+    await shows('')
+    await goal.fill('第一份指令')
+    await goal.press('Meta+s')
+    await page.getByText('修订 1', { exact: true }).waitFor()
+    const first = f.manifest()
+    assert.equal(first.goal.text, '第一份指令')
+    await goal.fill('工作区内未保存的输入')
+    await hit('返回工作台')
+    await select(other)
+    await hit('新建或打开工作区')
+    assert.deepEqual(await page.locator('.picker:not([inert]) button').allInnerTexts(), [
+      '新建工作区…',
+      '打开本地工作区…',
+    ])
+    await hit('打开工作区')
+    await page.locator('.workspaceRow').getByText('other').waitFor()
+    await shows('')
+    await hit('设置')
+    await shows('另一个目标')
+    const result = await page.evaluate(
+      ({ directory, workspaceId }) =>
+        window.taichu.save({ directory, workspaceId }, 'wrong', 1, '错误的工作区'),
+      { directory: f.dir, workspaceId: first.workspaceId },
+    )
+    assert(result.error)
+    assert.equal((await f.cli('open', other)).goal.text, '另一个目标')
+    assert.equal(f.manifest().revision, 1)
+    await f.cli('save', f.dir, '命令行更新')
+    await hit('返回工作台')
+    await hit('切换工作区')
+    assert.equal(await page.locator('.picker').getByText('other').count(), 0)
+    await page.locator('.picker input').fill('workspace')
+    await page.locator('.picker').getByText('workspace', { exact: true }).click()
+    await page.locator('.workspaceRow').getByText('workspace').waitFor()
+    assert.match(await goal.inputValue(), /未发送消息/)
+    await hit('设置')
+    await shows('工作区内未保存的输入')
+    await page.locator('.conflict').waitFor()
+    assert(await page.getByRole('button', { name: '保存指令' }).isDisabled())
+    await hit('采用新版本')
+    await shows('命令行更新')
+    await hit('返回工作台')
+    await hit('切换工作区')
+    await hit('临时对话')
+    await page.locator('.sessions').getByText('留在临时对话').click()
+    await shows('留在临时对话')
+    await hit('搜索')
+    await page.locator('dialog input').fill('other')
+    await page.locator('dialog .result').click()
+    await page.locator('.workspaceRow').getByText('other').waitFor()
+    await shows('')
+    await hit('新对话')
+    await goal.fill('另一份草稿')
+    await hit('添加')
+    await hit('放弃草稿…')
+    await hit('放弃草稿')
+    await shows('')
+    assert.equal((await f.cli('open', other)).goal.text, '另一个目标')
+    await hit('设置')
+    await shows('另一个目标')
+    await goal.fill('')
+    await hit('清空指令')
+    await page.getByRole('dialog', { name: '清空工作区指令' }).waitFor()
+    await page.locator('dialog[open]').getByText('取消').click()
+    assert.equal((await f.cli('open', other)).goal.text, '另一个目标')
+    await goal.fill('确认更新的目标')
+    await hit('保存指令')
+    await page.getByText('修订 2', { exact: true }).waitFor()
+    assert.equal((await f.cli('open', other)).goal.text, '确认更新的目标')
+    assert.equal(f.manifest().goal.text, '命令行更新')
+    // Inactive buffers still need close protection even after a successful save here.
+    const warned = await app.evaluate(({ dialog, BrowserWindow }) => {
+      let asked = false
+      dialog.showMessageBoxSync = () => {
+        asked = true
+        return 0
+      }
+      BrowserWindow.getAllWindows()[0].close()
+      return asked
+    })
+    assert.equal(warned, true)
+    await shows('确认更新的目标')
+  } finally {
+    await close()
+  }
+})
+
+test('Workbench: chat attachments stay separate from optional settings and never persist on save', async (t) => {
+  const f = fixture(t)
+  await f.cli('init', f.dir)
+  const first = await desktop(f, f.dir)
+  try {
+    await first.page.getByRole('button', { name: '返回工作台' }).click()
+    const { page, goal } = first
+    const reference = join(f.home, 'local-reference.txt')
+    fs.writeFileSync(reference, 'not part of the goal')
+    const [picker] = await Promise.all([page.waitForEvent('filechooser'), goal.press('Meta+u')])
+    await picker.setFiles(reference)
+    await page.locator('.refs').getByText('local-reference.txt').waitFor()
+    await page.getByRole('button', { name: '设置' }).click()
+    await goal.fill('第一行')
+    await goal.press('Shift+Enter')
+    await goal.pressSequentially('draft')
+    await goal.press('Meta+s')
+    await page.getByText('修订 1', { exact: true }).waitFor()
+    assert.equal(f.manifest().goal.text, '第一行\ndraft')
+    assert.doesNotMatch(fs.readFileSync(f.file, 'utf8'), /local-reference|not part of the goal/)
+  } finally {
+    await first.close()
+  }
+  const second = await desktop(f, f.dir)
+  try {
+    await second.shows('第一行\ndraft')
+    assert.equal(await second.page.locator('.refs').count(), 0)
+    await second.records()
+    assert.equal(await second.page.locator('dialog li').count(), 1)
+    await second.page.keyboard.press('Escape')
+    await second.goal.fill('')
+    await second.page.getByRole('button', { name: '清空指令' }).click()
+    await second.page.getByRole('button', { name: '确认清空' }).click()
+    await second.page.getByText('修订 2', { exact: true }).waitFor()
+    assert.equal(f.manifest().goal.text, '')
+    assert.equal(f.manifest().useGoalInChat, undefined)
+  } finally {
+    await second.close()
+  }
+})
+
+test('Workbench: reversible motion, inert exits and reduced motion', async (t) => {
+  const { page, close } = await desktop(fixture(t))
+  const hit = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  const settle = () =>
+    page.evaluate(async () => {
+      await Promise.allSettled(document.getAnimations().map((animation) => animation.finished))
+    })
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.locator('.welcome').waitFor()
+    const input = page.getByRole('textbox', { name: '对话消息' })
+    await input.fill('保留草稿')
+    // Start the reverse action inside the transition, independently of machine speed.
+    const middle = await page.evaluate(async () => {
+      const nav = document.querySelector('aside')!
+      const width = nav.getBoundingClientRect().width
+      nav.querySelector<HTMLButtonElement>('[aria-label="收起侧栏"]')!.click()
+      await Promise.resolve()
+      const slide = nav
+        .getAnimations()
+        .find((a) => a instanceof CSSTransition && a.transitionProperty === 'margin-left')!
+      slide.currentTime = Number(slide.effect!.getTiming().duration) / 2
+      const x = nav.getBoundingClientRect().left
+      document.querySelector<HTMLButtonElement>('[aria-label="展开侧栏"]')!.click()
+      return x < 0 && x > -width
+    })
+    assert.ok(middle)
+    await settle()
+    assert.equal((await page.locator('aside').boundingBox())?.x, 0)
+    await hit('添加')
+    await settle()
+    const prior = await page.evaluate(async () => {
+      const menu = document.querySelector<HTMLElement>('.popup')!
+      const trigger = document.querySelector<HTMLButtonElement>('[aria-label="添加"]')!
+      trigger.click()
+      await Promise.resolve()
+      const inert = menu.inert
+      const fade = menu
+        .getAnimations()
+        .find((a) => a instanceof CSSTransition && a.transitionProperty === 'opacity')!
+      fade.currentTime = Number(fade.effect!.getTiming().duration) / 2
+      const opacity = Number(getComputedStyle(menu).opacity)
+      trigger.click()
+      return { inert, opacity }
+    })
+    assert.ok(prior.inert && prior.opacity > 0 && prior.opacity < 1)
+    await settle()
+    await page.getByRole('group', { name: '添加菜单' }).waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('.popup').waitFor({ state: 'detached' })
+    assert.equal(await input.inputValue(), '保留草稿')
+    assert.equal(await input.evaluate((e) => e === document.activeElement), true)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await hit('搜索')
+    await page.getByRole('dialog').waitFor()
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0)
+    await page.keyboard.press('Escape')
+    await hit('收起侧栏')
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0)
+    assert.equal(await page.locator('main').evaluate((e) => e.clientWidth === innerWidth), true)
+  } finally {
+    await close()
+  }
+})

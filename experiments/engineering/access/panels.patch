@@ -1,0 +1,321 @@
+diff --git a/src/core/extensions.ts b/src/core/extensions.ts
+index 962d6be..67f4081 100644
+--- a/src/core/extensions.ts
++++ b/src/core/extensions.ts
+@@ -1,3 +1,4 @@
++import { panels } from './panels.ts'
+ import { conversations } from './chat.ts'
+ import { compatible, pixel } from '../shared/controls.ts'
+ import { randomUUID } from 'node:crypto'
+@@ -14,6 +15,7 @@ export function extensions(
+   store: ReturnType<typeof workspace>,
+   broadcast: (snapshot: Snapshot) => void,
+ ) {
++  const extra = panels(store, snapshot, changed)
+   const tickets = new Map<
+     string,
+     { intent: Intent; expires: number; proposal?: boolean; saved?: Snapshot['tool'] }
+@@ -35,6 +37,7 @@ export function extensions(
+       chatEnabled: !!info,
+       pi: !!info && providers.some((p) => p.kind === 'canvas'),
+       sequence,
++      panels: extra.list,
+       extensions: providers,
+       diagnostics,
+       running: Array.from(jobs.values(), (j) => j.intent),
+@@ -77,7 +80,8 @@ export function extensions(
+   })
+   const chat = conversations(store, publishSnapshot, agent)
+   const model = modelSession(snapshot, () => agent.busy() || chat.busy(), publishSnapshot)
+-  async function handle(x: ExtensionRequest | ModelRequest): Promise<Result> {
++  async function handle(x: ExtensionRequest | ModelRequest | import('../shared/protocol.ts').PanelRequest): Promise<Result> {
++    if (x.op === 'panel') return extra.handle(x)
+     if (x.op === 'model') return model(x)
+     if (x.op === 'preview' || x.op === 'toggle') return host.change(x)
+     if (x.op === 'sample') {
+diff --git a/src/core/panels.ts b/src/core/panels.ts
+new file mode 100644
+index 0000000..67ba610
+--- /dev/null
++++ b/src/core/panels.ts
+@@ -0,0 +1,71 @@
++import { randomUUID, createHash } from 'node:crypto'
++import { fail, validId, type PanelRequest, type Snapshot, type Result } from '../shared/protocol.ts'
++import type { workspace } from './store.ts'
++import sealed from './sealed.ts'
++import { askPi } from './pi.ts'
++
++// Trusted, statically linked lab functions. They are not a sandbox for third-party code.
++export type Pack = {
++  id: string
++  title: string
++  version: number
++  example: string
++  valid: (value: unknown) => boolean
++  run: (value: unknown) => Promise<string>
++  verify: (value: unknown, result: string) => boolean
++}
++export function panels(store: ReturnType<typeof workspace>, snapshot: () => Snapshot, changed: () => void) {
++  const packs: Pack[] = sealed
++  const list = packs.map(({ id, title, example, version }) => {
++    if (!validId(id) || version !== 1 || packs.filter(p => p.id === id).length !== 1) fail('INVALID')
++    return { id, title, version, example, generation: randomUUID() as string, enabled: true }
++  })
++  const running = new Set<string>()
++  async function handle(x: PanelRequest): Promise<Result> {
++    function check() {
++      const s = store.snapshot()
++      const p = list.find(p => p.id === x.id && p.generation === x.generation && p.enabled)
++      if (!p || x.epoch !== s.epoch || x.workspaceId !== s.workspaceId || s.revision !== x.base ||
++          !validId(x.command) || typeof x.input !== 'string' || x.input.length > 4000) fail('DENIED')
++      if (s.records?.some(r => r.command === x.command)) fail('ID_MISMATCH')
++      return p
++    }
++    const p = check()
++    if (x.mode === 'disable') {
++      p.enabled = false
++      p.generation = randomUUID()
++      changed()
++      return { snapshot: snapshot() }
++    }
++    const pack = packs.find(a => a.id === p.id)!
++    const decode = (text: string) => {
++      try {
++        const data: unknown = JSON.parse(text)
++        if (text.length <= 4000 && pack.valid(data)) return data
++      } catch {}
++      fail('BAD_OUTPUT')
++    }
++    if (x.mode === 'suggest') {
++      const suggestion = await askPi('只返回符合示例的 JSON。' + p.title + ' 示例 ' + p.example + ' 要求 ' + x.input, AbortSignal.timeout(3800))
++      check()
++      decode(suggestion)
++      return { suggestion, snapshot: snapshot() }
++    }
++    if (x.mode !== 'publish' || running.has(x.command)) fail('DENIED')
++    running.add(x.command)
++    try {
++      const data = decode(x.input)
++      const body = await pack.run(data)
++      if (!body || Buffer.byteLength(body) > 8192 || !pack.verify(decode(x.input), body)) fail('BAD_OUTPUT')
++      check()
++      const hash = (v: string) => createHash('sha256').update(v).digest('hex')
++      store.record({ id: randomUUID(), provider: p.id, version: p.version, command: x.command,
++        source: hash(x.input), sha: hash(body), body })
++      changed()
++      return { snapshot: snapshot() }
++    } finally {
++      running.delete(x.command)
++    }
++  }
++  return { list, handle }
++}
+diff --git a/src/core/sealed.ts b/src/core/sealed.ts
+new file mode 100644
+index 0000000..9859f07
+--- /dev/null
++++ b/src/core/sealed.ts
+@@ -0,0 +1 @@
++export default []
+diff --git a/src/core/store.ts b/src/core/store.ts
+index fd90ab6..5a9184e 100644
+--- a/src/core/store.ts
++++ b/src/core/store.ts
+@@ -146,5 +146,10 @@ export function workspace(directory: string, create: boolean) {
+     raw = persist(next, raw)
+     data = next
+   }
+-  return { snapshot, save, publish, setTool, appendTurn, recordOutcome, changeThread }
++  function record(item: import('../shared/protocol.ts').PanelRecord) {
++    const next = { ...data, records: [...(data.records ?? []), item] }
++    raw = persist(next, raw)
++    data = next
++  }
++  return { record, snapshot, save, publish, setTool, appendTurn, recordOutcome, changeThread }
+ }
+diff --git a/src/desktop/bridge.ts b/src/desktop/bridge.ts
+index a99957d..fa57a55 100644
+--- a/src/desktop/bridge.ts
++++ b/src/desktop/bridge.ts
+@@ -49,6 +49,7 @@ export type ExtensionOp =
+   | import('../shared/protocol.ts').AgentRequest['op']
+ 
+ export interface Desktop {
++  panel(data: import('../shared/protocol.ts').PanelRequest): Promise<{ error?:string; suggestion?:string }>
+   listen(fn: (v: DesktopState) => void): () => void
+   choose(target: Destination): Promise<Workspace | 'temporary' | undefined>
+   save(
+diff --git a/src/desktop/main.ts b/src/desktop/main.ts
+index 1fb402c..fd21715 100644
+--- a/src/desktop/main.ts
++++ b/src/desktop/main.ts
+@@ -347,6 +347,22 @@ app
+         emit()
+       }
+     })
++    ipcMain.handle('panel', async (event, x: import('../shared/protocol.ts').PanelRequest) => {
++      const s = snapshot, connection = activeConnection
++      const p = s?.panels?.find(p => p.enabled && p.generation === x?.generation && p.id === x.id)
++      if (!trusted(event) || !online || !s || !p || s.directory === scratch || x.op !== 'panel' ||
++          s.workspaceId !== x.workspaceId || s.epoch !== x.epoch || typeof x.input !== 'string') return { error: errors.DENIED }
++      try {
++        if (x.mode === 'publish') {
++          const result = await dialog.showMessageBox(win, { message: p.title + ' · 发布独立记录？',
++            detail: x.input, buttons: ['取消','授权发布'], defaultId:0, cancelId:0 })
++          if (result.response !== 1) fail('CANCELLED')
++        }
++        if (connection !== activeConnection || !trusted(event)) fail('DENIED')
++        const { suggestion } = await request(s.directory, x)
++        return { suggestion }
++      } catch (e) { return { error: errors[codeOf(e)] } }
++    })
+     ipcMain.handle('extension', (event, op, data, pixels) => {
+       if (!trusted(event) || !online || !snapshot) return { error: errors.DENIED }
+       const connection = activeConnection
+diff --git a/src/desktop/preload.cts b/src/desktop/preload.cts
+index 770eb49..c634401 100644
+--- a/src/desktop/preload.cts
++++ b/src/desktop/preload.cts
+@@ -1,5 +1,6 @@
+ const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron')
+ const desktop: import('./bridge.ts').Desktop = {
++  panel: (data) => ipcRenderer.invoke('panel', data),
+   model: (action) => ipcRenderer.invoke('model', action),
+   chat: async (target, request, stream) => {
+     const listener = (_: unknown, id: string, delta: string) => {
+diff --git a/src/renderer/chat/Composer.tsx b/src/renderer/chat/Composer.tsx
+index f69cdcb..1fc35d1 100644
+--- a/src/renderer/chat/Composer.tsx
++++ b/src/renderer/chat/Composer.tsx
+@@ -1,3 +1,5 @@
++import { Panel } from './Panel.tsx'
++import { useState } from 'react'
+ import { useOverlay } from '../ui/motion.ts'
+ import { useEffect, useLayoutEffect, useRef } from 'react'
+ import type { DesktopState } from '../../desktop/bridge.ts'
+@@ -67,6 +69,9 @@ export function Composer({
+       field.current?.focus({ preventScroll: true })
+     wasPending.current = !!chat.pending
+   }, [chat.pending, chat.input.retry])
++  const [selected, select] = useState('')
++  const panels = state.temporary ? [] : s?.panels?.filter(p => p.enabled) ?? []
++  const current = panels.find(p => p.generation === selected)
+   const available = (s?.extensions ?? []).filter((p) => p.enabled)
+   function run(action: () => void) {
+     setMenu(null)
+@@ -110,6 +115,7 @@ export function Composer({
+   const more = menu === 'more' || menu === 'files'
+   return (
+     <div className="entry" ref={root}>
++      {current && s && <Panel key={selected} s={s} pack={current} close={()=>{select('');field.current?.focus()}} />}
+       <ChatError chat={chat} online={canChat} />
+       <div className="composeBlock">
+         <div className="composer">
+@@ -323,6 +329,9 @@ export function Composer({
+                 放弃草稿…
+               </button>
+             )}
++            {panels.map(p => <button disabled={!state.online} key={p.id} onClick={()=>run(()=>select(p.generation))}>
++              <Puzzle /><span className="cut">{p.title}</span>
++            </button>)}
+             {!!available.length && (
+               <>
+                 <hr />
+diff --git a/src/renderer/chat/Panel.tsx b/src/renderer/chat/Panel.tsx
+new file mode 100644
+index 0000000..ff9596b
+--- /dev/null
++++ b/src/renderer/chat/Panel.tsx
+@@ -0,0 +1,35 @@
++import { useState, useLayoutEffect, useRef } from 'react'
++import type { Snapshot, PanelRequest, PanelInfo } from '../../shared/protocol.ts'
++export function Panel({ s, pack, close }: {s: Snapshot; pack: PanelInfo; close: () => void}) {
++  const [input, edit] = useState(pack.example)
++  const [goal, setGoal] = useState('')
++  const [busy, wait] = useState(false)
++  const [status, report] = useState('')
++  const ref = useRef<HTMLDialogElement>(null)
++  useLayoutEffect(() => { ref.current?.showModal() }, [])
++  async function act(mode: PanelRequest['mode']) {
++    wait(true)
++    try {
++      const result = await window.taichu.panel({op:'panel', id:pack.id, generation:pack.generation,
++        workspaceId:s.workspaceId, base:s.revision, epoch:s.epoch, command:crypto.randomUUID(),
++        mode, input:mode === 'suggest' ? goal : input})
++      if (result.suggestion) edit(result.suggestion)
++      report(result.error || (mode === 'suggest' ? '请核对参数' : '已发布'))
++    } finally { wait(false) }
++  }
++  return <dialog ref={ref} aria-label={pack.title} onClose={close}>
++    <div className="dialogBody">
++      <strong>{pack.title}</strong>
++      <input aria-label="操作要求" disabled={busy} value={goal} onChange={e=>setGoal(e.target.value)}/>
++      <button disabled={busy || !s.chatEnabled || !goal} onClick={()=>act('suggest')}>发送要求，生成参数</button>
++      <textarea rows={5} aria-label="结构化参数" disabled={busy} value={input} onChange={e=>edit(e.target.value)} />
++      <div role="status">{status}</div>
++      <div className="dialogActions">
++        <button disabled={busy} onClick={()=>act('disable')}>停用此包</button>
++        <button onClick={()=>ref.current?.close()}>关闭面板</button>
++        <button disabled={busy} className="primary" onClick={()=>act('publish')}>核对并发布</button>
++      </div>
++      <pre style={{overflow:'auto'}}>{s.records?.findLast(r=>r.provider===pack.id)?.body}</pre>
++    </div>
++  </dialog>
++}
+diff --git a/src/shared/manifest.ts b/src/shared/manifest.ts
+index bd020c9..b6e1fae 100644
+--- a/src/shared/manifest.ts
++++ b/src/shared/manifest.ts
+@@ -1,3 +1,4 @@
++import { createHash } from 'node:crypto'
+ import { validWidgets, units } from './controls.ts'
+ import fs from 'node:fs'
+ import { join } from 'node:path'
+@@ -140,6 +141,10 @@ export function parse(raw: string): Manifest {
+       ))
+   )
+     fail('INVALID')
++  if (m.records !== undefined && (!Array.isArray(m.records) || m.records.some((r: any) =>
++    !r || !validId(r.id) || !validId(r.command) || !validId(r.provider) || r.version !== 1 ||
++    typeof r.body !== 'string' || !/^[a-f0-9]{64}$/.test(r.source) ||
++    createHash('sha256').update(r.body).digest('hex') !== r.sha))) fail('INVALID')
+   return m
+ }
+ 
+diff --git a/src/shared/protocol.ts b/src/shared/protocol.ts
+index 1f145ec..f9e40a0 100644
+--- a/src/shared/protocol.ts
++++ b/src/shared/protocol.ts
+@@ -80,7 +80,11 @@ export type ThreadChange = {
+   last: string
+   archived: boolean
+ }
++export type PanelInfo = { id:string; title:string; example:string; generation:string; version:number; enabled:boolean }
++export type PanelRecord = { id:string; provider:string; version:number; command:string; source:string; sha:string; body:string }
++export type PanelRequest = { op:'panel'; mode:'disable'|'suggest'|'publish'; workspaceId:string; base:number; epoch:string; id:string; generation:string; command:string; input:string }
+ export type Request =
++  | PanelRequest
+   | ModelRequest
+   | ThreadChange
+   | ChatRequest
+@@ -100,10 +104,12 @@ export type Manifest = {
+   archivedThreads?: string[]
+   archivedAt?: Record<string, string>
+   useGoalInChat?: boolean
++  records?: PanelRecord[]
+   artifacts?: Artifact[]
+   tool?: Tool
+ }
+ export type Snapshot = Manifest & {
++  panels?: PanelInfo[]
+   pi?: boolean
+   chatEnabled?: boolean
+   agent?: { name: string; model: string; port: number; modelId: string; remote?: boolean }
+@@ -117,6 +123,7 @@ export type Snapshot = Manifest & {
+ }
+ export type Result = {
+   snapshot: Snapshot
++  suggestion?: string
+   offer?: Offer
+   receipt?: Receipt
+   replayed?: boolean

@@ -1,0 +1,322 @@
+import { deliveryBatch } from './delivery.ts'
+import { studioPolicies } from './studioPolicies.ts'
+import { productionLink, configure, profiles } from './productionServices.ts'
+import { dialog, ipcMain, protocol, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { join, extname } from 'node:path'
+import fs from 'node:fs'
+import { mediaReader } from './mediaStream.ts'
+import { request } from '../shared/client.ts'
+import { studioCall, studioRead } from '../shared/studioClient.ts'
+import type { StudioCall, StudioResponse, StudioScope } from '../shared/studio.ts'
+import { codeOf, errors, fail, type Snapshot } from '../shared/protocol.ts'
+import type { workspaceConnection } from './workspaceConnection.ts'
+
+const scheme = 'taichu-media'
+export function registerMedia() {
+  protocol.registerSchemesAsPrivileged([
+    { scheme, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
+  ])
+}
+const mime: Record<string, string> = {
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/quicktime',
+  m4v: 'video/mp4',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  wav: 'audio/wav',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  aiff: 'audio/aiff',
+  aif: 'audio/aiff',
+  flac: 'audio/flac',
+  aac: 'audio/aac',
+}
+
+// A URL is a workspace epoch, provider generation and opaque asset digest, never a path.
+export function studioBridge(
+  win: BrowserWindow,
+  link: ReturnType<typeof workspaceConnection>,
+  trusted: (e: IpcMainInvokeEvent) => boolean,
+) {
+  const reader = mediaReader()
+  win.on('blur', reader.invalidate)
+  win.webContents.on('did-start-loading', reader.invalidate)
+  win.on('closed', () => reader.revoke(() => false))
+  const revoke = (snapshot?: Snapshot) =>
+    reader.revoke(
+      (generation) => !!snapshot?.studios?.some((p) => p.generation === generation && p.ready),
+    )
+  protocol.handle(scheme, async (req) => {
+    try {
+      const url = new URL(req.url)
+      const [empty, generation, id, ...extra] = url.pathname.split('/')
+      const s = link.snapshot
+      const p = s?.studios?.find((p) => p.generation === generation && p.ready)
+      if (
+        !s ||
+        !link.online ||
+        s.epoch !== url.hostname ||
+        !p ||
+        p.data ||
+        !studioPolicies.get(p.id)?.media ||
+        !id ||
+        !generation ||
+        empty ||
+        extra.length ||
+        (url.search && !/^\?review=[a-f0-9-]{36}$/.test(url.search)) ||
+        url.username ||
+        url.password ||
+        url.port ||
+        !['HEAD', 'GET'].includes(req.method) ||
+        !/^[a-f0-9]{64}$/.test(id)
+      )
+        return new Response(null, { status: 403 })
+      const connection = link.generation
+      const { media } = await request(
+        s.directory,
+        { op: 'studioRead', workspaceId: s.workspaceId, epoch: s.epoch, generation, media: id },
+        { summary: true },
+      )
+      if (
+        !media ||
+        media.sha !== id ||
+        !Object.hasOwn(mime, media.ext) ||
+        !link.online ||
+        connection !== link.generation ||
+        !link.snapshot?.studios?.some((q) => q.generation === generation && q.ready)
+      )
+        return new Response(null, { status: 403 })
+      if (!/^[a-z][a-z0-9-]*$/.test(p.id)) return new Response(null, { status: 403 })
+      let dir = s.directory
+      for (const part of ['.taichu-studios', p.id, 'media']) {
+        dir = join(dir, part)
+        if (!fs.lstatSync(dir).isDirectory()) return new Response(null, { status: 403 })
+      }
+      const file = join(dir, id + '.' + media.ext)
+      const total = media.bytes
+      const range = req.headers.get('range')
+      let start = 0,
+        end = total - 1
+      if (range) {
+        const parsed = /^bytes=(\d*)-(\d*)$/.exec(range)
+        if (parsed && parsed[1]) {
+          start = Number(parsed[1])
+          if (parsed[2]) end = Math.min(end, Number(parsed[2]))
+        } else if (parsed?.[2]) start = Math.max(0, total - Number(parsed[2]))
+        else start = -1
+        if (start < 0 || start > end || !Number.isSafeInteger(start) || !Number.isSafeInteger(end))
+          return new Response(null, {
+            status: 416,
+            headers: { 'Content-Range': 'bytes */' + total },
+          })
+      }
+      const headers: Record<string, string> = {
+        'Content-Type': mime[media.ext]!,
+        'Content-Length': String(end - start + 1),
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      }
+      if (range) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + total
+      const init = { status: range ? 206 : 200, headers }
+      if (req.method === 'HEAD') return new Response(null, init)
+      const stream = await reader.open(
+        file,
+        generation,
+        id,
+        total,
+        start,
+        end,
+        () =>
+          link.online &&
+          connection === link.generation &&
+          link.snapshot?.epoch === s.epoch &&
+          !!link.snapshot.studios?.some((q) => q.generation === generation && q.ready),
+        req.signal,
+      )
+      return new Response(stream, init)
+    } catch {
+      return new Response(null, { status: 404 })
+    }
+  })
+  ipcMain.handle(
+    'studio',
+    async (
+      e,
+      scope: StudioScope,
+      call?: StudioCall,
+      read?: 'overview',
+    ): Promise<StudioResponse> => {
+      const s = link.snapshot,
+        connection = link.generation
+      const current = () =>
+        trusted(e) &&
+        link.online &&
+        link.generation === connection &&
+        link.snapshot?.studios?.some(
+          (p) => p.id === scope?.id && p.generation === scope.generation && p.ready,
+        )
+      if (
+        !s ||
+        !scope ||
+        s.workspaceId !== scope.workspaceId ||
+        s.epoch !== scope.epoch ||
+        !current()
+      )
+        return { error: errors.CHANGED }
+      const provider = s.studios?.find((p) => p.id === scope.id)
+      const policy = studioPolicies.get(scope.id)
+      if (!policy || !provider) return { error: errors.DENIED }
+      const mediaAllowed = !provider.data && policy.media
+      try {
+        if (!call && read === 'overview') {
+          const { epoch, workspaceId, generation } = scope
+          const reply = await request(
+            s.directory,
+            { op: 'studioRead', epoch, workspaceId, generation, overview: true },
+            { summary: true },
+          )
+          if (!current() || reply.snapshot.epoch !== epoch || !reply.studio) fail('CHANGED')
+          return reply.studio
+        }
+        if (!call) {
+          const state = await studioRead(s.directory, scope)
+          if (!current()) fail('CHANGED')
+          try {
+            if (mediaAllowed) state.profiles = profiles()
+          } catch {
+            state.profiles = []
+          }
+          return { state }
+        }
+        let file: string | undefined
+        let batch: { args: unknown; file?: string }[] | undefined
+        if (typeof call.method !== 'string') fail('INVALID_INPUT')
+        if (provider.data === 'read' && call.method !== 'version') fail('DENIED')
+        if (!mediaAllowed && ['import', 'configureMedia'].includes(call.method)) fail('DENIED')
+        if (['deliveryRun', 'deliveryResume', 'deliveryStatus'].includes(call.method)) {
+          if (!mediaAllowed) fail('DENIED')
+          return await deliveryBatch(win, s, scope, call, () => !!current())
+        }
+        if (call.method === 'configureMedia')
+          return await configure(win, call.args, () => !!current())
+        if (call.method === 'import') {
+          const restore = (call.args as { restore?: string } | undefined)?.restore
+          const choice = await dialog.showOpenDialog(win, {
+            title: restore
+              ? '选择同一原件。仅摘要一致才会修复，损坏副本将单独保留。'
+              : '导入到当前工程',
+            properties: restore ? ['openFile'] : ['openFile', 'multiSelections'],
+            filters: [{ name: '媒体', extensions: Object.keys(mime) }],
+          })
+          if (choice.canceled || !choice.filePaths.length) return { cancelled: true }
+          if (choice.filePaths.length > (restore ? 1 : 32))
+            return { error: restore ? '请选择同一份原件。' : '一批最多导入 32 份素材。' }
+          batch = Array.from(new Set(choice.filePaths), (file) => ({ args: call.args, file }))
+        } else if (call.method === 'deliver') {
+          if (!mediaAllowed && provider.data !== 'export') fail('DENIED')
+          const id = (call.args as { id?: string })?.id
+          const state = await studioRead(s.directory, scope)
+          const item = state.assets.find((a) => a.id === id && !a.internal)
+          if (!item || state.revision !== scope.base || !current()) fail('CHANGED')
+          if ((item.kind === 'data') !== (provider.data === 'export')) fail('DENIED')
+          const choice = await dialog.showSaveDialog(win, {
+            title: '另存文件（不覆盖已有文件）',
+            defaultPath: item.name.replace(/[\\/:]/g, '_'),
+            filters: [{ name: item.ext.toUpperCase(), extensions: [item.ext] }],
+          })
+          if (choice.canceled || !choice.filePath) return { cancelled: true }
+          file = choice.filePath
+          if (extname(file).toLowerCase() !== '.' + item.ext || fs.existsSync(file))
+            return { error: '请使用未占用的 .' + item.ext + ' 文件名。' }
+        } else if (Object.hasOwn(policy.confirm, call.method)) {
+          const latest = await studioRead(s.directory, scope)
+          if (!current() || scope.base !== latest.revision) fail('CHANGED')
+          const prompt = policy.confirm[call.method](
+            call.args,
+            latest,
+            mediaAllowed ? profiles() : [],
+          )
+          if ('error' in prompt) return prompt
+          const choice = await dialog.showMessageBox(win, {
+            type: 'question',
+            message: prompt.message,
+            detail: provider.title + ' · ' + s.directory + '\n' + prompt.detail,
+            buttons: ['取消', prompt.approve],
+            defaultId: 0,
+            cancelId: 0,
+          })
+          if (!current()) fail('CHANGED')
+          if (choice.response !== 1) return { cancelled: true }
+          batch = prompt.batch?.map((args) => ({ args }))
+          const ids = prompt.services
+          if (ids?.length) {
+            if (!mediaAllowed) fail('DENIED')
+            const bridge = await productionLink(win, ids, async (child) => {
+              if (!current()) return false
+              const state = await studioRead(s.directory, scope)
+              const job = state.jobs.find((j) => j.command === call.command)
+              return (
+                !!job &&
+                !!current() &&
+                scope.base === state.revision &&
+                ['queued', 'running', 'checking'].includes(job.phase) &&
+                (!child ||
+                  state.jobs.some(
+                    (j) => j.parent === job.id && j.id === child && j.phase === 'running',
+                  ))
+              )
+            })
+            try {
+              if (!current()) fail('CHANGED')
+              const result = await studioCall(s, scope, call, undefined, bridge.connection)
+              if (!result.job) bridge.stop()
+              return current() ? result : { error: errors.CHANGED }
+            } catch (e) {
+              bridge.stop()
+              throw e
+            }
+          }
+        }
+        if (batch) {
+          let last: StudioResponse = {}
+          for (const [index, { args, file }] of batch.entries()) {
+            if (!current()) fail('CHANGED')
+            const part = {
+              ...call,
+              args,
+              command: batch.length === 1 ? call.command : call.command + '-' + index,
+            }
+            try {
+              last = await studioCall(s, scope, part, file)
+            } catch (error) {
+              last = { error: errors[codeOf(error)] }
+            }
+            if (!current()) fail('CHANGED')
+            if (last.error || !last.job)
+              return {
+                error:
+                  '已提交 ' +
+                  index +
+                  ' / ' +
+                  batch.length +
+                  ' 项。' +
+                  (last.error ?? '请在任务中核对。'),
+              }
+          }
+          return last
+        }
+        if (!current()) fail('CHANGED')
+        const response = await studioCall(s, scope, call, file)
+        if (!current()) fail('CHANGED')
+        return response
+      } catch (error) {
+        return { error: errors[codeOf(error)] }
+      }
+    },
+  )
+  return revoke
+}

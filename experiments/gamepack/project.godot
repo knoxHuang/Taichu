@@ -1,0 +1,6 @@
+config_version=5
+[application]
+config/name="Spring Lab"
+run/main_scene="res://arena.tscn"
+[physics]
+common/physics_ticks_per_second=60

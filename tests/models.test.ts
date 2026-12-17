@@ -1,0 +1,250 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { _electron } from 'playwright-core'
+import { fixture } from './support.ts'
+import { workspace } from '../src/core/store.ts'
+import { serviceURL } from '../src/shared/models.ts'
+import { validEndpoint } from '../src/shared/protocol.ts'
+
+const root = join(homedir(), '.taichu/local-ai')
+const small = 'Qwen3-0.6B-4bit'
+const large = 'Qwen3-4B-Instruct-2507-4bit'
+
+test('Models: validate local ports, multilingual names and HTTPS service addresses', () => {
+  const e = { port: 12999, name: 'local', modelId: 'models/qwen-4b' }
+  assert.equal(validEndpoint(e), true)
+  assert.equal(validEndpoint({ ...e, name: '写作模型' }), true)
+  for (const base of [
+    'http://cloud.example',
+    'https://user:key@cloud.example',
+    'file:///tmp/x',
+    'https://example.org/a?key=bad',
+  ])
+    assert.equal(serviceURL(base), undefined)
+  assert.equal(serviceURL('http://127.0.0.1:1234/v1/')?.base, 'http://127.0.0.1:1234/v1')
+  for (const port of [80, 65536, 1111.1, NaN]) assert.equal(validEndpoint({ ...e, port }), false)
+  for (const modelId of ['', '../x', '/tmp/x', 'bad model', '--help', 'name\nbit'])
+    assert.equal(validEndpoint({ ...e, modelId }), false)
+})
+test(
+  'Models: launch locally, verify Pi, preserve a working service on failure, switch and reopen',
+  {
+    skip:
+      process.platform !== 'darwin' ||
+      ![small, large].every((m) => fs.existsSync(join(root, m, 'model.safetensors'))),
+    timeout: 90000,
+  },
+  async (t) => {
+    const f = fixture(t)
+    for (const key of Object.keys(f.env))
+      if (key.startsWith('TAICHU_PI_')) delete (f.env as NodeJS.ProcessEnv)[key]
+    fs.mkdirSync(join(f.home, '.taichu'), { mode: 0o700 })
+    fs.symlinkSync(root, join(f.home, '.taichu/local-ai'))
+    fs.mkdirSync(f.dir)
+    const store = workspace(f.dir, true)
+    store.appendTurn({
+      id: 'a',
+      thread: 'a',
+      text: 'private-test-message',
+      reply: 'private-test-answer',
+      files: [],
+    })
+    const initial = fs.readFileSync(f.file, 'utf8')
+    const payloads: string[] = []
+    let failing = true
+    const seen: string[] = []
+    const token = 'mock-key-' + crypto.randomUUID()
+    const server = createServer(async (req, res) => {
+      if (req.headers.authorization === 'Bearer ' + token) seen.push(req.url!)
+      if (req.url === '/v1/models') {
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        return res.end(JSON.stringify({ data: [{ id: 'custom-model' }, { id: 'second-model' }] }))
+      }
+      let body = ''
+      for await (const b of req) body += b
+      payloads.push(body)
+      if (failing) {
+        res.writeHead(400, { 'Content-Type': 'application/json' })
+        res.end('{"error":{"message":"unavailable"}}')
+        return
+      }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      res.end(
+        'data: ' +
+          JSON.stringify({
+            id: 'check',
+            object: 'chat.completion.chunk',
+            model: 'custom-model',
+            choices: [
+              {
+                index: 0,
+                delta: { role: 'assistant', content: '{"ok":true}' },
+                finish_reason: 'stop',
+              },
+            ],
+          }) +
+          '\n\ndata: [DONE]\n\n',
+      )
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    t.after(() => {
+      server.closeAllConnections()
+      server.close()
+    })
+    const dir = join(f.home, 'profile')
+    for (const reopen of [false, true]) {
+      const app = await _electron.launch({
+        args: ['dist/desktop/main.js', f.dir, '--user-data-dir=' + dir],
+        env: f.env as Record<string, string>,
+      })
+      try {
+        const page = await app.firstWindow({ timeout: 35000 })
+        page.setDefaultTimeout(21000)
+        const hit = (name: string) => page.getByRole('button', { name, exact: true }).click()
+        await page.locator('.engine').waitFor()
+        const engine = await page.locator('.engine').innerText()
+        assert.ok(engine.includes(reopen ? small : large), engine)
+        const shot = async (name: string) => {
+          if (process.env.TAICHU_PI_SCREEN)
+            await page.screenshot({
+              path: join(process.env.TAICHU_PI_SCREEN, name + '.png'),
+              scale: 'css',
+            })
+        }
+        const url =
+          'http://127.0.0.1:' + (server.address() as import('node:net').AddressInfo).port + '/v1'
+        const row = (name: string) => page.locator('.modelRow').filter({ hasText: name })
+        await page.locator('.engine').click()
+        if (reopen) {
+          await shot('quick')
+          await page.locator('.modelPicker').getByText('写作助手').click()
+          await page.locator('.engine').getByText('写作助手').waitFor()
+          assert.equal(JSON.parse(payloads.at(-1)!).model, 'custom-model')
+          const activeState = await f.cli('open', f.dir)
+          assert.equal(activeState.agent.remote, false)
+          assert.equal(activeState.nativeTools, undefined)
+          assert.ok(seen.includes('/v1/chat/completions'))
+          const chat = page.getByRole('textbox', { name: '对话消息' })
+          await chat.fill('测试自定义服务的消息')
+          await chat.press('Enter')
+          await page.getByText('1 轮', { exact: true }).waitFor()
+          assert.match(payloads.at(-1)!, /测试自定义服务的消息/)
+          assert.doesNotMatch(payloads.at(-1)!, /taichu-agent-|private-test/)
+          assert.equal(fs.readFileSync(f.file, 'utf8').includes(token), false)
+          await hit('当前工作区操作')
+          await hit('当前工作区记录')
+          await page.getByRole('dialog', { name: '工作区记录' }).waitFor()
+          await hit('关闭')
+          await hit('设置')
+          await shot('general')
+          await hit('模型')
+          await hit('编辑 写作助手')
+          assert.equal(await page.getByLabel('API Key').inputValue(), '')
+          await page.getByLabel('Base URL').fill(url + '/changed')
+          await hit('保存并应用')
+          await page.getByText(/地址已改变/).waitFor()
+          assert.ok(!seen.some((path) => path.includes('changed')))
+          await page.getByLabel('Base URL').fill(url)
+          await page.getByLabel('显示名称').fill('写作模型')
+          await hit('保存并应用')
+          await page.getByText(/当前使用 写作模型/).waitFor()
+          await hit('移除 绘本助手')
+          await hit('确认移除')
+          await row('绘本助手').waitFor({ state: 'detached' })
+          assert.equal(
+            JSON.parse(fs.readFileSync(join(dir, 'taichu-model.json'), 'utf8')).profiles.length,
+            1,
+          )
+          continue
+        }
+        await hit('管理模型')
+        await hit('检查连接')
+        await page.getByText(/连接正常/).waitFor()
+        await hit('添加模型')
+        await app.evaluate(({ dialog }) => {
+          dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
+        })
+        await page.getByLabel('服务提供商').selectOption('OpenAI')
+        assert.equal(await page.getByLabel('Base URL').inputValue(), 'https://api.openai.com/v1')
+        await page.getByLabel('Base URL').fill('https://example.invalid/v1')
+        await hit('获取列表')
+        await page.getByText('已取消请求。').waitFor()
+        await page.getByLabel('服务提供商').selectOption('OpenAI 兼容')
+        await page.getByLabel('Base URL').fill(url)
+        await page.getByLabel('显示名称').fill('写作助手')
+        await page.getByLabel('API Key').fill(token)
+        await hit('获取列表')
+        await page.getByLabel('选择服务模型').selectOption('custom-model')
+        await page.locator('.modelDialog').getByText('检查连接').click()
+        await page.getByText(/拒绝访问|连接失败|请求失败/).waitFor()
+        await page.getByText(/当前使用 Qwen3-4B/).waitFor()
+        assert.ok(payloads.length)
+        assert.equal(JSON.parse(payloads[0]).model, 'custom-model')
+        assert.doesNotMatch(payloads.join(''), /private-test/)
+        failing = false
+        await page.locator('.modelDialog').getByText('检查连接').click()
+        await page
+          .locator('.modelDialog')
+          .getByText(/连接正常/)
+          .waitFor()
+        await shot('add')
+        await hit('保存')
+        await row('写作助手').waitFor()
+        await hit('添加模型')
+        await page.getByLabel('Base URL').fill(url)
+        await page.getByLabel('显示名称').fill('绘本助手')
+        await page.getByLabel('模型 ID').fill('second-model')
+        await hit('保存')
+        await row('绘本助手').waitFor()
+        await shot('models')
+        const imported = join(f.home, '本地示例')
+        fs.mkdirSync(imported)
+        for (const name of ['config.json', 'tokenizer_config.json', 'model.safetensors'])
+          fs.symlinkSync(join(root, small, name), join(imported, name))
+        await app.evaluate(({ dialog }, path) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+        }, imported)
+        await hit('添加本地目录')
+        await row('本地示例').waitFor()
+        await hit('移除 本地示例')
+        await hit('确认移除')
+        await row('本地示例').waitFor({ state: 'detached' })
+        assert.ok(fs.existsSync(join(imported, 'model.safetensors')))
+        await hit('切换到 写作助手')
+        await page.getByText(/已切换到 写作助手/).waitFor()
+        assert.ok(seen.includes('/v1/models'))
+        assert.ok(seen.includes('/v1/chat/completions'))
+        await hit('切换到 ' + small)
+        await page.getByText(/已切换到 Qwen3-0.6B/).waitFor()
+        await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0].setSize(775, 540),
+        )
+        await hit('添加模型')
+        await shot('small')
+        assert.ok(
+          await page
+            .locator('.modelDialog .primary')
+            .evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight),
+        )
+        await hit('取消')
+        assert.equal(fs.readFileSync(f.file, 'utf8'), initial)
+        const raw = fs.readFileSync(join(dir, 'taichu-model.json'), 'utf8')
+        assert.equal(raw.includes(token), false)
+        assert.equal(JSON.parse(raw).selected, 'mlx:' + small)
+        assert.equal(JSON.parse(raw).profiles.length, 2)
+      } catch (e) {
+        const page = app.windows()[0]
+        if (page) console.log((await page.locator('body').innerText()).slice(-600))
+        throw e
+      } finally {
+        await app.close()
+      }
+    }
+  },
+)

@@ -1,0 +1,526 @@
+import { useShortcuts, type Menu } from './ShortcutMenu.tsx'
+import { useOverlay } from '../ui/motion.ts'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import type { DesktopState } from '../../desktop/bridge.ts'
+import type { Provider } from '../../shared/protocol.ts'
+import {
+  ArrowUp,
+  Square,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Cpu,
+  Lightbulb,
+  Paperclip,
+  Plus,
+  Sparkles,
+  AtSign,
+  ListCollapse,
+  RotateCcw,
+  Settings,
+  X,
+} from 'lucide-react'
+import { ModelIcon } from '../ui/Icons.tsx'
+import type { Chat } from './useChat.ts'
+
+type Props = {
+  chat: Chat
+  editor: boolean
+  state: DesktopState
+  busy: boolean
+  manage: () => void
+  onProvider: (p: Provider) => void
+  models: () => void
+  switchModel: (id: string) => void
+  newChat: () => void
+  settings: () => void
+  discard: () => void
+}
+export function Composer({
+  chat,
+  state,
+  busy,
+  editor,
+  manage,
+  onProvider,
+  models,
+  switchModel,
+  discard,
+  newChat,
+  settings,
+}: Props) {
+  const s = state.snapshot
+  const { text, files: attachments, picks } = chat.input
+  const canChat = !!s?.chatEnabled && state.online && !chat.isArchived
+  const native = picks.some((p) => p.item === '/tools')
+  const compact = picks.some((p) => p.item === '/compact')
+  const popup = useOverlay<Menu>()
+  const { active: menu, show: setMenu } = popup
+  const root = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const files = useRef<HTMLInputElement>(null)
+  const shortcuts = useShortcuts(chat, s, canChat, field, popup, (row) => {
+    if (row.provider) return onProvider(row.provider)
+    switch (row.action) {
+      case 'new':
+        return newChat()
+      case 'manage':
+        return manage()
+      case 'model':
+        return s ? setMenu('models') : models()
+      case 'settings':
+        return settings()
+      case 'discard':
+        return discard()
+      case 'context':
+      case 'help':
+      case 'files':
+        return setMenu(row.action)
+    }
+  })
+  const canSend =
+    canChat && !busy && !chat.pending?.stopping && !shortcuts.active && (!!text.trim() || compact)
+  const wasPending = useRef(false)
+  useLayoutEffect(() => {
+    // Don't steal focus from a dialog, a selection or another control.
+    if (
+      (wasPending.current || chat.input.retry || chat.pending) &&
+      (document.activeElement === document.body ||
+        root.current?.contains(document.activeElement)) &&
+      !document.querySelector('dialog[open]') &&
+      window.getSelection()?.isCollapsed
+    )
+      field.current?.focus({ preventScroll: true })
+    wasPending.current = !!chat.pending
+  }, [chat.pending, chat.input.retry])
+  function run(action: () => void) {
+    setMenu(null)
+    action()
+  }
+  useEffect(() => {
+    function outside(e: Event) {
+      if (!menu) return
+      const target = e.target as HTMLElement
+      if (!root.current?.contains(target) || !target.closest('.popup,[aria-expanded]'))
+        setMenu(null)
+    }
+    function keys(e: KeyboardEvent) {
+      if (e.isComposing || document.querySelector('dialog[open]')) return
+      if (
+        menu &&
+        menu !== 'choices' &&
+        (e.key === 'ArrowDown' || e.key === 'ArrowUp') &&
+        root.current?.querySelector('.popup')?.contains(e.target as Node)
+      ) {
+        e.preventDefault()
+        const options = Array.from(
+          root.current.querySelectorAll<HTMLButtonElement>('.popup button:enabled'),
+        )
+        const i = options.indexOf(e.target as HTMLButtonElement)
+        options[(i + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length]?.focus()
+      }
+      if (e.key === 'Escape' && menu) {
+        e.preventDefault()
+        setMenu(null)
+        field.current?.focus()
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'u' && !busy) {
+        e.preventDefault()
+        setMenu(null)
+        files.current?.click()
+      }
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('focusin', outside)
+    window.addEventListener('keydown', keys)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('focusin', outside)
+      window.removeEventListener('keydown', keys)
+    }
+  }, [menu, busy, setMenu])
+  function add(input: HTMLInputElement) {
+    if (!input.files?.length) return
+    chat.add(Array.from(input.files))
+    input.value = ''
+    field.current?.focus()
+  }
+  const more = menu === 'choices' || menu === 'files'
+  function remove(i: number) {
+    chat.setPicks(
+      text,
+      picks.filter((_, index) => i !== index),
+    )
+    field.current?.focus()
+  }
+  return (
+    <div className="entry" ref={root}>
+      {(chat.queued.length > 0 || chat.held.length > 0) && (
+        <div className="followUps" aria-label="后续消息">
+          {chat.queued.map((job) => (
+            <div className="line" key={job.id}>
+              <small>{chat.steering === job.id ? '引导中' : '等待发送'}</small>
+              <span className="cut grow" title={job.text}>
+                {job.text}
+              </span>
+              {chat.steering !== job.id && (
+                <button onClick={() => chat.withdraw(job.id)}>取回</button>
+              )}
+            </div>
+          ))}
+          {chat.held.map((item, i) => (
+            <div className="line" key={i}>
+              <small title={item.error}>未发送</small>
+              <span className="cut grow" title={item.text}>
+                {item.text}
+              </span>
+              <button title="与当前草稿交换" onClick={() => chat.restore(i)}>
+                恢复草稿
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <ChatError chat={chat} online={canChat} />
+      <div className="composeBlock">
+        <div className="composer">
+          {!!picks.length && (
+            <div className="pickChips">
+              {picks.map(({ item, label, description }, i) => {
+                const sign = label[0]
+                const Icon =
+                  item === '/tools'
+                    ? Cpu
+                    : sign === '$'
+                      ? Sparkles
+                      : sign === '/'
+                        ? ListCollapse
+                        : AtSign
+                return (
+                  <button
+                    key={item}
+                    className="pickChip"
+                    data-sign={sign}
+                    title={
+                      label + ' · ' + description + (sign === '$' ? ' · 发送时提供技能正文' : '')
+                    }
+                    aria-label={'移除 ' + label}
+                    disabled={busy}
+                    onClick={() => remove(i)}
+                  >
+                    <Icon />
+                    <span className="cut">{label}</span>
+                    <X />
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          {attachments.length > 0 && (
+            <div className="references">
+              <div className="refs">
+                {attachments.map((file, index) => (
+                  <button
+                    key={index}
+                    title={'移除 ' + file.name}
+                    disabled={busy}
+                    onClick={() =>
+                      chat.edit(
+                        text,
+                        attachments.filter((_, i) => i !== index),
+                      )
+                    }
+                  >
+                    <Paperclip />
+                    <span className="cut">{file.name}</span>
+                    <X />
+                  </button>
+                ))}
+              </div>
+              <small>文件内容会发送给当前模型服务。记录保留文件名和回复。</small>
+            </div>
+          )}
+          <textarea
+            rows={1}
+            aria-label="对话消息"
+            aria-autocomplete="list"
+            aria-controls={shortcuts.active ? shortcuts.menuId : undefined}
+            aria-activedescendant={
+              shortcuts.active && shortcuts.typed ? shortcuts.selected : undefined
+            }
+            aria-description="/ 命令，$ 技能，@ 引用，+ 添加"
+            value={text}
+            ref={field}
+            maxLength={4000}
+            placeholder={
+              native
+                ? '描述本轮任务，修改预览前会请你确认…'
+                : compact
+                  ? '可补充摘要重点，发送后压缩对话…'
+                  : chat.pending
+                    ? chat.pending.stopping
+                      ? '正在停止…'
+                      : '继续输入，回车引导 · ⌥ 回车排队'
+                    : canChat
+                      ? editor
+                        ? '继续讨论这幅作品…'
+                        : '给太初发送消息…'
+                      : '先写下想法，连接模型后发送…'
+            }
+            readOnly={busy}
+            onChange={(e) => {
+              chat.edit(e.target.value)
+              if (!(e.nativeEvent as InputEvent).isComposing) shortcuts.update(e.currentTarget)
+            }}
+            onCompositionEnd={(e) => shortcuts.update(e.currentTarget)}
+            onSelect={(e) => {
+              if (
+                shortcuts.active &&
+                shortcuts.trigger.current &&
+                e.currentTarget.selectionStart !== shortcuts.trigger.current.end
+              )
+                setMenu(null)
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229 || shortcuts.key(e)) return
+              if (menu && menu !== 'choices' && ['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) {
+                e.preventDefault()
+                root.current?.querySelector<HTMLButtonElement>('.popup button:enabled')?.focus()
+                return
+              }
+              if (
+                !busy &&
+                !e.repeat &&
+                e.key === 'Backspace' &&
+                picks.length &&
+                !e.currentTarget.selectionStart &&
+                !e.currentTarget.selectionEnd
+              ) {
+                e.preventDefault()
+                remove(picks.length - 1)
+                return
+              }
+              if (e.key === 'Escape' && chat.pending && !menu && !e.repeat) {
+                e.preventDefault()
+                void chat.stop()
+                return
+              }
+              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') e.preventDefault()
+              if (e.key === 'Enter' && !e.shiftKey && canChat) {
+                e.preventDefault()
+                if (canSend && !e.repeat) chat.send(undefined, e.altKey)
+              }
+            }}
+          />
+          <div className="line controls">
+            <button
+              className="icon"
+              title="添加 · / 命令 · $ 技能 · @ 引用"
+              aria-label="添加"
+              disabled={busy}
+              aria-expanded={more}
+              onClick={() => (more ? setMenu(null) : shortcuts.open('+'))}
+            >
+              <Plus />
+            </button>
+            {chat.input.plan && (
+              <button
+                aria-label="关闭计划模式"
+                title="关闭计划模式"
+                className="icon planning"
+                disabled={busy}
+                onClick={() => chat.togglePlan()}
+              >
+                <Lightbulb />
+              </button>
+            )}
+            {s ? (
+              <div className="model">
+                <button
+                  className="engine"
+                  title={[s.agent?.name, s.agent?.model].filter(Boolean).join(' · ') || '切换模型'}
+                  aria-expanded={menu === 'models'}
+                  disabled={busy || chat.inFlight}
+                  onClick={() => setMenu(menu === 'models' ? null : 'models')}
+                >
+                  <span
+                    className="light"
+                    data-state={
+                      !state.online || state.models?.health === 'offline'
+                        ? 'offline'
+                        : s.agent?.remote
+                          ? 'remote'
+                          : s.agent
+                            ? 'local'
+                            : 'unset'
+                    }
+                  />
+                  {s.agent?.remote && <small className="remoteLabel">远程</small>}
+                  <span className="cut">
+                    {state.models?.health === 'offline'
+                      ? '连接中断'
+                      : !state.online
+                        ? '重新连接中'
+                        : (s.agent?.model ?? '选择模型')}
+                  </span>
+                  <ChevronDown />
+                </button>
+              </div>
+            ) : (
+              <button onClick={models} disabled={busy}>
+                <Cpu />
+                选择模型
+              </button>
+            )}
+            <div className="grow" />
+            {chat.pending && (
+              <button
+                className="icon send"
+                aria-label="停止回复"
+                title="停止回复（Esc）"
+                disabled={chat.pending.stopping}
+                onClick={chat.stop}
+              >
+                <Square size={15} fill="currentColor" />
+              </button>
+            )}
+            {(!chat.pending || canSend) && (
+              <button
+                className="icon send"
+                aria-label="发送消息"
+                title={chat.pending ? '发送引导（Enter） · 排队（⌥ Enter）' : '发送消息（Enter）'}
+                disabled={!canSend}
+                onClick={() => void chat.send()}
+              >
+                <ArrowUp />
+              </button>
+            )}
+          </div>
+        </div>
+        <input
+          type="file"
+          accept=".txt,.md,.csv,.srt,.json"
+          multiple
+          hidden
+          ref={files}
+          onChange={(e) => add(e.currentTarget)}
+        />
+        {shortcuts.menu}
+        {(popup.value === 'help' || popup.value === 'context') && (
+          <div
+            {...popup.props}
+            className="popup shortcutInfo"
+            role="group"
+            aria-label={popup.value === 'help' ? '快捷输入帮助' : '本轮上下文'}
+          >
+            {popup.value === 'help' ? (
+              <>
+                <b>快捷输入</b>
+                {s?.nativeTools && (
+                  <p>/tools 仅本轮使用本机 Agent 工具。可搭配技能，修改预览前会请你确认。</p>
+                )}
+                <p>/ 选择命令，$ 使用技能，@ 引用工作区内容，+ 添加附件或打开能力。</p>
+                <small>
+                  输入关键词筛选，↑ ↓ 选择，Enter 或 Tab 确认。Esc
+                  保留原文。光标在开头时，退格可移除标签。
+                </small>
+              </>
+            ) : (
+              <>
+                <b>
+                  {s?.agent?.name} · {s?.agent?.model}
+                </b>
+                {native ? (
+                  <p>工具模式只使用本轮消息、所选技能与获准工具。不会带入历史对话。</p>
+                ) : (
+                  <p>{chat.turns.length} 轮对话 · 最多带入最近 6 轮，合计 8,000 字符。</p>
+                )}
+                <small>
+                  {!native && !compact && s?.useGoalInChat ? '包括工作区指令。' : ''}
+                  {picks.map((p) => p.label).join(' · ') || '未选择技能或引用'} · 附件{' '}
+                  {attachments.length} 个
+                </small>
+                <small>
+                  {s?.agent?.remote ? '当前模型是远程服务。' : '当前模型在本机运行。'}
+                  本轮所选内容将在发送时提供给模型。
+                </small>
+              </>
+            )}
+            <button onClick={() => run(() => field.current?.focus())}>返回输入</button>
+          </div>
+        )}
+        {popup.value === 'models' && (
+          <div {...popup.props} className="popup modelPicker" role="group" aria-label="选择模型">
+            <small>选择模型</small>
+            {state.models?.entries.map((item) => (
+              <button
+                key={item.id}
+                disabled={busy || !state.online}
+                aria-pressed={item.id === state.models?.active}
+                onClick={() =>
+                  run(() => {
+                    if (item.id !== state.models?.active) switchModel(item.id)
+                  })
+                }
+              >
+                <ModelIcon item={item} />
+                <span className="cut grow" title={item.modelId}>
+                  {item.name}
+                </span>
+                <small>{item.remote ? '远程' : item.provider}</small>
+                {item.id === state.models?.active && <Check />}
+              </button>
+            ))}
+            <hr />
+            {state.models?.health === 'offline' && state.models.active && (
+              <button onClick={() => run(() => switchModel(state.models!.active!))}>
+                <RotateCcw />
+                重新连接
+              </button>
+            )}
+            <button onClick={() => run(models)}>
+              <Settings />
+              管理模型
+              <ChevronRight />
+            </button>
+          </div>
+        )}
+        {popup.value === 'files' && (
+          <div {...popup.props} className="popup">
+            <button onClick={() => shortcuts.open('+')}>
+              <ChevronLeft />
+              引用文本文件
+            </button>
+            <hr />
+            <button onClick={() => run(() => files.current?.click())}>
+              <FileText />
+              选择文件<small>可多选</small>
+            </button>
+            <small>
+              仅在本轮发送 UTF-8 文本至当前模型服务。支持 TXT、MD、CSV、SRT、JSON，最多 5 个，合计 8
+              KB。
+            </small>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function ChatError({ chat, online }: { chat: Chat; online: boolean }) {
+  if (!chat.input.error || chat.pending) return null
+  const stopped = chat.input.error === '已停止回复'
+  return (
+    <div className="line chatError" role={stopped ? 'status' : 'alert'}>
+      <span>{chat.input.error}</span>
+      {chat.input.retry && online && (
+        <button onClick={() => void chat.send()}>
+          <RotateCcw />
+          重试
+        </button>
+      )}
+    </div>
+  )
+}

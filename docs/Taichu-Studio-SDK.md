@@ -1,0 +1,131 @@
+# 太初基座开发契约 v1 · 受信 Studio 开发指南
+
+**2026-12-17 已冻结**　Git 附注标签 `taichu-dev-contract-v1`，参考实现为 Studio Host 3。开发套件含预编译的 Core、CLI、Electron 启动入口、工作台及类型声明。每个团队只需自己的包、套件和审核配置。正式接入沿用受信源码审核与静态构建。
+
+## 冻结边界
+
+本契约面向同一组织内经审核的专业包团队。v1 固定以下入口的公开类型和可观察行为。开发者可以独立编译、调试、测试和演进专业包。正式构建名单、信任配置和发布由维护者掌握。
+
+| 入口 | v1 承诺 |
+|---|---|
+| 静态组装 | 清单和审核声明、依赖与类型归属、包内源码入口、最低宿主版本检查。受审声明生成 Core、桌面和视图绑定。 |
+| `taichu/studio` | 包的解析与计划、任务 IO、状态和版本引用、视图生命周期、原生确认策略、只读工具和错误码。包定义领域对象、业务参数和专业验收。 |
+| `window.taichu.studio` | 以工作区、进程、包代次和工程修订绑定读写。相同命令按原号核对。保存、候选、采纳和另存各自有独立结果。 |
+| CLI 与 `taichu/testing` | 单次命令的结构化回执、测试宿主、`StudioError.code`、工具登记及保存后检查。异步任务另查终态。 |
+| 工程与交付 | 同格式历史重开、版本回读、撤销与重做、按摘要核对及单文件不覆盖。按类别区分媒体和 JSON 权限。 |
+
+冻结不覆盖宿主内部模块路径、数据库表、Pi 私有事件、完整应用状态、界面布局、专业包的具体业务工具和创作效果。第三方安装、动态加载、全局聊天直接修改专业选区、跨格式迁移和多文件原子交付均不在 v1 内。
+
+后续兼容扩展应允许现有包按原声明运行，不扩大既有授权。删除或收窄已承诺的输入、改变结果含义、提高必需权限或破坏既有工程回读时，先提出新契约版本和迁移办法。保留 v1 标签及原验收样例，禁止用新预期覆盖旧基线。
+
+## 从交接包开始
+
+在解压后的根目录执行。需要 macOS、Node 24.15+ 和 npm。Electron 首次使用需要已有二进制缓存或可访问安装源。视频制作还需要 FFmpeg、ffprobe 和所选制作工具。验证基本读写不需要模型或付费服务。
+
+```sh
+(cd kit && npm ci)
+out=$(mktemp -d /tmp/taichu-team.XXXXXX)
+node kit/scripts/team.js review.json packs "$out/app"
+npm --prefix "$out/app" test
+npm --prefix "$out/app" run test:saved
+```
+
+1. `kit/` 是开发套件。`packs/<id>/` 下是可编辑源码。`review.json` 是这次本地构建用的审核声明。组装时父目录必须存在，输出目录必须尚未创建。输出通过符号链接引用本机套件依赖。不要把输出当作独立安装包。改包后重新组装到新目录。
+2. `npm test` 在组装目录运行。它检查空工程及审核声明。有 check.json 且允许写入时还做实存实调。交接时运行 `npm run test:saved`，缺少样例或没有写权限会明确失败。两者均启动临时 HOME、真实 Core 和 CLI，完成后关闭。工作区目录或模型输出不能提供代码。只组装可信任的开发输入。
+3. 交接包附带 `contract.mjs` 时，执行下列检查，随后启动桌面。选择新工作区。重复使用同一工作区前，先关闭上一版桌面和 Core。
+
+```sh
+cp contract.mjs "$out/app/"
+(cd "$out/app" && node contract.mjs)
+npm --prefix "$out/app" run cli -- init "$out/work"
+TAICHU_PI_DIR=disabled npm --prefix "$out/app" start -- "$out/work"
+```
+
+若从未初始化的目录直接启动，先执行 `npm --prefix "$out/app" run cli -- init "$out/work"` 或在桌面内新建工作区。调试 CLI 可进入组装目录执行 `node --inspect dist/cli.js tools "$out/work"`。包内委托需配置本机直连 Pi 1.10.0 及本地模型端口，不要设置 disabled。
+
+## 基座团队生成套件
+
+在太初仓库根执行 `out=$(mktemp -d /tmp/taichu-kit.XXXXXX)`，再执行 `npm run studio:sdk -- "$out/release"`。生成目录必须尚不存在。`release/kit` 只含宿主与工具，`release/packs` 含已登记的专业源码，`release/review.json` 可取对应条目组成单包名单。分发时只提供目标包及获准依赖，保留原有锁文件。可用空数组构建空宿主。
+
+开发包的相对目录与正式 `src/` 对齐。集成时把经过审核的文件归入对应目录，在 `scripts/reviewed-actions.json` 登记，重新构建并重启。团队测试不能自动改变正式名单。无需修改工作台主路由、通用提示词或 Pi 适配器。
+
+## 契约
+
+| 包内路径 | 责任 |
+|---|---|
+| `core/packs/<id>/manifest.json` | id、action、api、version、release、minHost、requires、kind=studio、permission=project、input=document、output、标题和描述。不可含脚本入口。 |
+| `core/packs/<id>/index.ts` | 默认导出 StudioPack。parse 校验完整工程，plan 按方法和参数返回工程变更、追加记录或异步任务，tools 返回有界只读操作。 |
+| `core/packs/<id>/check.json` | 开发验收使用。project 是可直接传给 save 的完整测试文档，queries 是所有公开工具名到一份合法参数对象的映射。只放合成数据。 |
+| `shared/<feature>.ts` | 可选的包内共享类型。默认只限同包 `import type`。运行时函数须单独审核。 |
+| `renderer/<feature>/view.ts` | 默认导出 StudioView，提供标签、图标、标题提取与编辑器。按工作区、epoch、包代次和工程修订绑定请求，切页处理 visible，释放监听，报告脏状态。 |
+| `desktop/<feature>Policy.ts` | 默认导出 StudioPolicy。按方法说明影响、目标和批准内容。真实路径与凭据留在宿主。 |
+
+使用 `import type { StudioPack, StudioView, StudioPolicy, StudioState } from 'taichu/studio'`。同入口导出 `activeJob`、`assetUrl` 和 `jsonAssetLimit`。编辑器通过 `window.taichu.studio(scope, call?)` 提交请求。宿主只向视图的 `s` 提供 workspaceId 和 epoch。当前 VideoPack 的既有相对导入由套件的同层声明和编译模块解析。不要依赖其他宿主内部文件。
+
+`review.json` 为数组。`id` 和 `action` 与 manifest 一致。新包用包 ID 作为 action，视频的历史前缀受保护。`feature` 决定策略、共享文件和视图路径。`imports` 列出允许 Core 包直接引用的外部模块。`sharedRuntime: true` 仅供已审核的跨层纯逻辑。`tools` 必须列出全部公开工具的 name、version 和 read 效果。漏登记会令整组在运行时失效。建议每项查询均核对实际工具清单、正常读数和越界输入。
+
+- `api` 与 `version` 当前均为 1，保持已有命令去重语义。`release` 是独立递增的正整数发布号。`minHost` 是最低运行宿主版本，当前为 3。未支持的版本在组装时拒绝。改变工具语义另行更新工具版本并复审。
+- 模型仅填写业务参数。Studio 在已确认的任务中调用 `io.ask` 或 `io.consult`。模型代次从排队开始计算，子步骤共享。模型切换后，旧结果不能继续提交。`provider` 用于标注来源。按原号核对外部结果未知的任务，禁止自动重发。
+- `ready` 表示任务有结果。采纳前由包复核对象、输入版本、结果和业务条件。宿主检查授权、来源、修订及命令身份。保留工作区级与工程级修订的区别。相同命令号重放时必须保留原方法、参数、基线及文件目标。
+- 媒体包声明 `output: "media"`。媒体服务、原生选择和流播受 StudioPolicy.media 控制。数据包声明 `output: "data"`，并在审核配置指定 `data` 为 `read`、`write` 或 `export`。read 只读已有工程和版本，write 增加工程及产物写入，export 再允许单文件另存。任何一档都不开放媒体配置、导入、流播和批量交付。
+- 数据任务在 `io.dir` 写入一份 UTF-8 JSON，最多 65,536 字节。用 `io.put(path, { kind: 'data', ext: 'json', name: 'scene.json', origin: 'Arena' })` 取得摘要，作为 `{media: id}` 返回。业务格式、对象和单位由包验证。宿主核对语法、摘要、授权、不可覆盖和原号回执。`checkDelivery` 缺少回执时先核对目的文件。
+- 媒体工程使用分包库格式 1，数据工程使用格式 2。一个包只选择一种产物类别。已有工程换类别会收到 VERSION。没有自动迁移或降级。不要删除或覆盖原目录。回退前关闭进程并保留整份工程副本，必要时用同一格式的只读构建核对。
+
+## 版本和支持边界
+
+包清单的 api 和 version 仍为 1。Host 版本从 kit/package.json 的 studioHostVersion 读取。开发契约版本、桌面应用版本、宿主版本、包 release、公开工具版本和磁盘格式分别管理。声明 minHost 超出当前宿主会在组装阶段被拒绝。历史标签 `taichu-foundation-v1.0` 仅指 M0 基座。
+
+开发副本可沿用原包 release。新包发布前须与上次发布的 manifest 对照，递增 release。组装器只检查正整数，不掌握发布历史。功能测试通过不代表发布号已经获准。仅测试代码调用新版 SDK 不要求提高运行时 minHost。
+
+| 组合 | 支持范围 |
+|---|---|
+| Host 3 + minHost 2 的包 | 支持现有类型、只读工具、Studio 任务、媒体或 JSON 交付。缺 check.json 仍可组装及检查声明，须补样例才能通过交接。 |
+| Host 3 + minHost 3 | 可使用新宿主行为。依赖新运行时导出或规划校验语义的包应声明 3。 |
+| Host 2 | 只作为上一代运行宿主和同格式回退目标。只运行兼容 Host 2 的包。没有 Host 3 的测试接口与统一错误保证。Host 1 和未来版本未列入支持范围。 |
+
+同一工作区切换宿主前关闭上一版 Core、桌面和客户端，保留完整工程副本。新进程须核对工作区身份及新的 epoch。新旧宿主都必须支持所用包和磁盘格式。回退时若包已要求 Host 3，同时换回经过验证的旧包。没有跨格式迁移或降级保证。当前支持范围不包含动态安装、任意引擎工程写回或不受信扩展。
+
+## 工具验收和回执
+
+1. `tools(read, define)` 声明工具，业务读数放在执行回调内。工具在保存后才进入公开目录。新增查询时同步更新 review.json 的 name、version、effect 和 check.json 的 queries。新 Studio 内部方法不能自动成为公开工具。不要在样例中填密钥、真实工程或需外发的操作。
+2. 开发套件核对编译产物的工具声明及审核清单，顺序可不同，名称、版本、效果必须逐项相等。缺项或不匹配会拒绝验收。实存检查先以修订 0 保存样例，再从真实 CLI 读目录，逐项调用，检查回执和前后状态。测试套件不判定业务答案，包团队须自行断言结果。只读部署使用同一包的获准临时可写构建做交接。
+3. 在测试中先 `await host.call(id, 'save', project)`，再 `await host.checkTools(id)` 获取已核对的本包 `OperationSpec[]`。通过 `host.cli('call', name, JSON.stringify(args))` 得到 `{tool,version,effect,result,outcome?}`。result 的结构归包定义，outcome 仅在包提供分类时存在。工具目录上限 48,000 字节，回执上限 8,192 字节。
+4. Studio 方法成功回执含 command、base 及方法对应字段。异步受理先返回 job，使用 `host.job(id, job)` 等待并检查 phase。failed、cancelled、unknown 是任务终态，不保证抛异常。测试辅助最多轮询 120 次，间隔 50 毫秒。超时不能推断任务失败。未知副作用先查原号。
+
+## 参数与失败
+
+Host 3 的单次 CLI 调用失败时以非零状态退出，stderr 为单个 JSON 对象。字段为 error、message，以及已确定的 command 与 base 等上下文。错误文案不稳定。测试辅助将业务回执转换成 `taichu/testing` 导出的 `StudioError`，读取 `code`、`detail` 和可选的 `command`、`base`。不要匹配 message、stderr 的行号或进程退出码。进程崩溃和通信超时不一定有业务回执。
+
+| 情况 | 处理 |
+|---|---|
+| 业务参数非法 | 工具用严格 schema。Studio 的 plan 可直接用 Zod parse，或通过 `import { fail } from 'taichu/studio'` 调用 `fail('ACTION_INPUT')`。规划阶段冒出的 ZodError 归 ACTION_INPUT。持久数据解析与异步执行不套用此规则。 |
+| 资源不存在或未获授权 | 资源缺失用 MISSING，拒绝用 DENIED。旧目标或撤权另见 CHANGED、DISABLED。 |
+| 修订、重放、文件冲突 | CONFLICT 表示基线过期，ID_MISMATCH 表示同号异参，EXISTS 表示目标已存在。不要盲目重试。 |
+| 文件或意外异常 | IO 是未分类故障的兜底。保留失败现场，不能推断一定是磁盘故障。业务错误应主动给出明确代码。 |
+
+```js
+// 在已创建的测试宿主上核对失败，不依赖文案。
+import { StudioError } from 'taichu/testing'
+await assert.rejects(
+  host.cli('call', 'workspace_status', '{"unexpected":true}'),
+  e => e instanceof StudioError && e.code === 'ACTION_INPUT',
+)
+```
+
+## 编写自己的检查
+
+把以下内容保存为组装目录的 `check.mjs` 并执行 `node check.mjs`。仅在开发套件提供测试入口。可在临时工作区使用 `call(id, method, args, ...cliFlags)`、`job(id, jobId)` 和 `cli(op, ...args)`。涉及真实模型、费用、文件选择和人工采纳时单独验收。
+
+```js
+import assert from 'node:assert/strict'
+import { testHost } from 'taichu/testing'
+const host = await testHost()
+try {
+  const [pack] = (await host.cli('open')).studios
+  assert.equal((await host.read(pack.id)).revision, 0)
+} finally {
+  await host.close()
+}
+```
+
+只支持受信开发团队。类型与静态导入检查不能隔离恶意代码。不得把外部来源的任意脚本放入受信宿主。

@@ -1,0 +1,129 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>太初 M0 ｜ 底座验证与技术实施</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:76px}body{margin:0;color:#202923;background:#f6f6f0;font:16px/1.77 Arial,"PingFang SC","Noto Sans CJK SC",sans-serif;--g:#12614f;--l:#c9f581;--b:#d9ded5}nav,main,footer{max-width:1160px;margin:auto;padding:0 30px}header{background:#f6f6f0f5;position:sticky;top:0;z-index:2;border-bottom:1px solid var(--b)}nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}nav{height:64px}nav strong{letter-spacing:2px}nav strong:before{content:'◒';color:var(--g);font-size:24px;margin-right:9px;vertical-align:middle}a{color:inherit;text-decoration:none}nav a{font-size:14px;margin-left:22px}a:hover{color:#148269}small,.mono,em{font:600 12px/1.6 monospace;letter-spacing:1px;color:var(--g)}h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.35}h1{font-size:clamp(31px,4.1vw,54px);letter-spacing:-1px;margin:20px 0}h2{font-size:clamp(25px,3vw,34px);margin:7px 0 12px}h3{font-size:19px;margin:8px 0}p{color:#525e56}section{margin:56px 0}article,.box,details{background:#fff;border:1px solid var(--b);border-radius:17px;padding:24px} .hero{background:#102f29;color:white;display:grid;grid-template-columns:1.6fr 1fr;gap:20px;align-items:center;padding:4.5%;border-radius:22px;margin:26px 0 16px}.hero p,.dark p{color:#c5d7cf}.hero small,.dark small,.dark b{color:var(--l)}.hero svg{width:100%}.grid,.split,.duo{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0}.split{grid-template-columns:1.55fr 1fr}.duo{grid-template-columns:1fr 1fr}.grid p,details p,td,.hint{font-size:15px}.grid article{border-top:3px solid var(--g)}.hint{background:#e7ece2;padding:14px 19px;border-radius:10px}.hint b,b{color:var(--g)}button,summary{cursor:pointer;font:inherit;color:inherit}button{padding:9px 15px;border:1px solid #ced7cd;border-radius:10px;background:white}button:hover{border-color:var(--g)}button[aria-pressed=true],.primary{background:var(--g);color:white;border-color:var(--g)}button:disabled{opacity:.5;cursor:default}.map{background:radial-gradient(#d6dfd5 1px,transparent 1px) 0 0/15px 15px,#ebefe7}.nodes{display:flex;gap:10px}.nodes button{flex:1;font-weight:650;font-size:15px;padding:13px 5px;line-height:1.5}.nodes span{display:block;font:12px/1.7 monospace;opacity:.8}.wire{text-align:center;color:#53695e;font-size:13px;line-height:2.9}.dark{background:#12352e;color:white;border:0}.dark h3{font-size:25px;margin:16px 0}.dark p{margin-bottom:18px}.dark b{display:block;margin:12px 0 3px;font-size:14px}hr{border:0;border-top:1px solid #ffffff30;margin:18px 0}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}.trace{display:grid;grid-template-columns:1fr 1.6fr;gap:22px}.steps button{display:flex;gap:16px;align-items:center;width:100%;margin:0 0 7px;text-align:left;font-size:15px}.steps em{color:inherit}.steps button:last-child{margin:0}.trace article{display:flex;flex-direction:column}.trace h3{margin:13px 0}.trace .row{margin-top:auto;padding-top:19px}.trace p{margin-bottom:12px}.trace .hint{margin-bottom:10px}.meter{display:flex;gap:4px;margin-bottom:17px}.meter i{flex:1;height:4px;background:#e4e9e3}.meter i.on{background:#249774}pre{background:#142e29;color:#dcf9d2;padding:18px;border-radius:12px;font:13px/1.65 monospace;overflow-wrap:anywhere;white-space:pre-wrap;margin:12px 0}details{padding:15px 20px;margin:9px 0}summary{font-weight:650}details p{padding:10px 0 4px}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:14px 12px;vertical-align:top;border-bottom:1px solid var(--b)}th{color:var(--g);font-size:14px}td:first-child{font-weight:650;width:20%}td:last-child{width:36%}footer{padding-bottom:45px;color:#657269;font-size:14px}footer a{text-decoration:underline}input{accent-color:var(--g);width:100%;margin:15px 0}.tiny{font-size:13px}.print{display:none}#demo button{font-size:14px;padding:6px 10px}#demo{background:#eef3e9;padding:14px;border-radius:12px;margin-top:10px}#demo p{margin:7px 0 0;font-size:14px}
+@media(max-width:780px){nav,main,footer{padding-left:16px;padding-right:16px}nav strong{font-size:14px}nav a{font-size:13px;margin-left:9px}.hero,.grid,.duo,.split,.trace{grid-template-columns:1fr}.hero{padding:25px}.hero svg{max-width:285px;margin:auto}.box,article{padding:17px}section{margin:39px 0}.nodes button{font-size:13px}.nodes span{font-size:11px}td,th{padding:10px 4px;font-size:13px;overflow-wrap:anywhere}.tabs button{font-size:14px;padding:8px 11px}.steps{display:flex;gap:5px;flex-wrap:wrap}.steps button{width:auto;margin:0;font-size:13px;padding:6px 9px;gap:5px}.trace{gap:12px}nav strong span{display:none}}
+@media print{header,.tabs,.trace,.split,.hero svg{display:none}.print{display:block}.hero,.grid,.duo{display:block}article,details,tr{break-inside:avoid}section{margin:20px 0}details>*{display:block!important}body{font-size:12px}*{print-color-adjust:exact}}
+</style>
+<header><nav><strong>太初 <span>TAICHU</span></strong><div><a href="#arch">架构</a><a href="#flow">流程</a><a href="#api">契约</a><a href="#build">开发</a><a href="#gate">验收</a></div></nav></header>
+<main>
+<div class="hero"><div><small>TAICHU　 /　 M0　 ·　 技术实施提案</small><h1>一套核心，三条路径</h1><p>先让命令行与桌面打开同一个项目。关掉游戏包，视频仍能导出。再让 AI 生成一个重启后依然可用的控件。</p></div>
+<svg viewBox="0 0 350 225" role="img" aria-label="同一核心将工作台连接到游戏、视频与动态控件"><g stroke="#84ac93" fill="none"><path d="M175 48V176M57 176V147H293V176"/><path stroke-dasharray="3 5" d="M0 96H350"/></g><g fill="#1c443a" stroke="#558472"><rect x="91" y="5" rx="10" width="168" height="43"/><rect x="5" y="175" rx="10" width="104" height="44"/><rect x="123" y="175" rx="10" width="104" height="44"/><rect x="241" y="175" rx="10" width="104" height="44"/></g><rect x="64" y="68" width="222" height="57" rx="14" fill="#c9f581"/><g fill="white" font-size="14" text-anchor="middle"><text x="175" y="32">桌面工作台 / CLI</text><text x="175" y="103" fill="#12352e" font-size="19" font-weight="700">Taichu Core</text><text x="57" y="202">游戏预览</text><text x="175" y="202">视频裁切</text><text x="293" y="202">生成控件</text></g></svg></div>
+<p class="tiny">依据 2026.12.13《太初产品与技术决策书》v1.0　·　实验范围沿用原文，接口名、目录和故障处理为实施建议。以下均为设计演示，尚无实测结论。</p>
+<div class="grid"><article><small>01 / GAME</small><h3>能定位游戏里的对象吗？</h3><p>在固定版本的 Cocos 3.x 农场里选一块田，找到源数据。切标签再返回，确保只运行一个实例。</p></article><article><small>02 / VIDEO</small><h3>换领域需要改核心吗？</h3><p>从本地短片取出第 2 至 7 秒。停用游戏包后重复一次，确认导出和回放都独立。</p></article><article><small>03 / VIEW</small><h3>AI 能安全组合工具吗？</h3><p>用已注册动作生成播放速度滑杆，保存并重开。验证越界输入和未知动作均被拒绝。</p></article></div>
+<section id="arch"><small>01　/　SYSTEM MAP</small><h2>模块如何协作</h2><p>点击模块查看职责、输入与输出。图中箭头表示调用关系。Agent 和扩展宿主分别与 Core 通信。</p>
+<div class="split"><div class="box map" id="map">
+<div class="nodes"><button>桌面主进程<span>Electron</span></button><button>工作台<span>React · Vite</span></button><button>命令行<span>CLI</span></button></div>
+<div class="wire">↕　桌面经受限桥接，CLI 经本地连接</div>
+<div class="nodes"><button>太初核心　·　独立 Node.js 进程<span>Project / Registry / Task / Policy / Evidence</span></button></div>
+<div class="wire">↙　会话与工具请求　　　　命令与回执　↘</div>
+<div class="nodes"><button>Agent 适配器<span>Codex / DSH</span></button><button>扩展宿主<span>Extension Host</span></button></div>
+<div class="wire">Core 授权后，由扩展宿主分发专业操作 ↓</div>
+<div class="nodes"><button>游戏包<span>Cocos Web</span></button><button>视频包<span>FFmpeg</span></button></div>
+<div class="wire">↕　任务目录传文件，消息传引用</div>
+<div class="nodes"><button>项目文件与本机索引<span>Workspace / SQLite</span></button></div>
+</div><article class="dark" id="inspect" aria-live="polite"></article></div>
+<div class="print" id="allnodes"></div>
+<p class="hint"><b>为什么单独启动 Core？</b>　先用 CLI 验证任务，不需要启动完整工作台。桌面连接同一个 Core，订阅同一条事件流。游戏画面、截图和音画回放仍需要渲染环境。M0 建议显式启动测试服务，后台常驻留到以后。</p>
+</section>
+<section id="flow"><small>02　/　EXECUTION TRACE</small><h2>跟着一次任务，看数据怎么走</h2><p>选择场景，逐步查看谁发起调用、谁持有状态、什么条件下可以继续。每个场景都包含异常分支。</p>
+<div id="tabs" class="tabs"></div><div class="trace"><div class="steps" id="steps"></div><article id="stage" aria-live="polite"></article></div><div class="print" id="allflows"></div>
+</section>
+<section id="api"><small>03　/　CONTRACTS</small><h2>核心只理解任务和能力</h2><p>建议先固定四份 TypeScript 契约，再写具体插件。跨进程消息在接收端做运行时校验。下面以视频裁切为例，数值和 ID 均为示意。</p>
+<div class="duo"><article><small>01　PACK MANIFEST</small><h3>注册时，包能提供什么？</h3><pre>id: video-pack@0.1.0
+host: ^0.1.0
+requires: [ffmpeg, ffprobe]
+entry: ./activate
+provides: video.trim@1
+input: TrimRange
+output: MediaRef
+permissions: [readSource, writeRun]</pre><p>Core 校验兼容范围、依赖和能力冲突。缺 FFmpeg 时只禁用相应动作，保留诊断。项目锁定包版本，凭据留在本机。</p></article>
+<article><small>02　TASK REQUEST</small><h3>执行时，谁可以改什么？</h3><pre>projectId: farm
+taskId: t17
+target: media/clip
+sourceRev: sha256:…
+action: video.trim@1
+input: {startMs: 2000, endMs: 7000}
+grant: read(clip), write(t17)
+budget: {timeoutSec: 60, calls: 1}</pre><p>Core 从项目授权计算实际权限，调用者不能自己扩权。核对源版本、时间区间、媒体时长与任务预算后再派发。</p></article>
+<article><small>03　TASK EVENT</small><h3>运行中，界面如何保持一致？</h3><pre>taskId: t17
+attempt: 1
+seq: 4
+type: tool.finished
+payload: {exitCode: 0, ref: out1}</pre><p>Core 为每次尝试分配序号并落日志。重连时先读快照，再补齐缺失事件。桌面和 CLI 按任务、尝试和序号去重。</p></article>
+<article><small>04　TASK RESULT</small><h3>结束后，凭什么判定通过？</h3><pre>execution: succeeded
+verification: pending
+artifacts: [out1]
+changes: [created(out1)]
+evidence: [probe, firstFrame, lastFrame]
+error: null</pre><p>进程退出成功只说明完成了导出。时长、画面与音轨检查单独记账。无法试听时写“待人工确认”，不能自动放行。</p></article></div>
+<details open><summary>状态与取消 · 哪个结果可以提交？</summary><p>建议顺序为待校验 → 已授权 → 执行中 → 验证中 → 已完成。权限不足转入等待授权，失败保留原因。取消先冻结当前 attempt，通知适配器和工具，回收临时资源，再终结任务。迟到事件只入诊断记录。重试使用新 attempt，提交前再次核对源版本。</p></details>
+<details open><summary>数据与恢复 · 什么能跟着项目走？</summary><p>建议用项目内的 taichu.json、packs.lock、views/ 和 runs/ 保存清单、版本、声明式工具、任务日志与证据。任务目录按 taskId / attempt 分隔，候选先写临时文件，校验后再发布。本机 SQLite 负责索引与查询。删除索引后能重建；恢复时把未结束任务标记为中断，避免重复写入。</p></details>
+<details><summary>扩展故障 · 停用一个包和宿主崩溃有什么区别？</summary><p>主动停用只撤销该包的入口，停止相关任务，保存草稿并释放预览。共享 Extension Host 崩溃可能中断多个包。Core 应撤销旧注册、标记受影响任务、重启宿主并按锁定版本重新注册。用新任务确认恢复，用户作品必须保留。仅加载随应用发布的可信包，独立进程本身不能限制系统权限。</p></details>
+</section>
+<section id="build"><small>04　/　BUILD ORDER</small><h2>按可验收的结果安排开发</h2><p>第一批提交只做项目清单、共用入口和事件显示。先用固定请求验证各包，再让模型产生相同的请求，方便定位失败原因。</p>
+<table><thead><tr><th>建议提交顺序</th><th>实现范围</th><th>合并前演示</th></tr></thead><tbody>
+<tr><td>01　固定样例</td><td>fixtures/ 放自有农场工程、浇水前后基线及带秒数和声音的短片。锁定 Cocos 小版本、分辨率、素材来源与哈希。</td><td>另一台环境能按清单重现画面。样例视频覆盖 7 秒以上。</td></tr>
+<tr><td>02　共用入口</td><td>packages/contracts、core、apps/cli、desktop。先做 project.open 和 events.subscribe，工作台仅显示标签与日志。</td><td>CLI 打开项目，桌面看到相同 ID 与版本。关闭再连，事件不重复。</td></tr>
+<tr><td>03　装配包</td><td>extension-host 加载本地 manifest，实现注册、停用、取消、重新加载。先用回显命令验证权限与消息。</td><td>注入缺依赖、重复注册、宿主异常退出，检查诊断与恢复。</td></tr>
+<tr><td>04　两条专业路径</td><td>packs/game 与 packs/video 分头开发。实现预览桥接、源对象映射、媒体裁切和证据采集。</td><td>切标签无重复实例。卸载游戏包后重跑视频导出，Core 不增设领域分支。</td></tr>
+<tr><td>05　动态 UI 与 Agent</td><td>先用手写描述验证渲染和动作校验，再接 Codex App Server，随后用 DSH ACP 重做同一任务。</td><td>生成控件、保存、重启、调值、拒绝非法请求、删除。两边各测一次取消。</td></tr>
+<tr><td>06　对照与评审</td><td>tests/m0 复用样例与记录格式；制作最小 Tauri 对照壳。汇总兼容性、资源开销和首要阻塞点。</td><td>提交原始证据及是否进入 M1.1 的评审结论。</td></tr></tbody></table>
+</section>
+<section id="gate"><small>05　/　DECISION</small><h2>什么情况下可以进入 M1.1？</h2><p>建议将三项实验、宿主恢复和至少一条 Agent 链路作为进入条件。每个结论要能回到具体运行记录。当前状态均为未运行。</p>
+<div class="duo"><article><h3>Agent 对照</h3><p>同一提示、同一项目快照、同一授权。Codex 走 App Server stdio，DSH 走 ACP。分别记录提交、进度、工具调用、取消和迟到结果。第二条未通过则标明缺口。费用缺失记未知，仍限制时间与调用次数。</p></article>
+<article><h3>桌面壳对照</h3><p>在同一台 M1 Mac 上用相同 React 页面、分辨率和样例。先测单预览、双标签、截图和音画定位。功能通过后冷启动 5 次取中位数及范围，稳定采样 60 秒，记录进程树内存、帧时间和定位延迟。</p></article></div>
+<details open><summary>评审结论怎么写</summary><p>记录系统、运行时、依赖、打包内容和安装体积，另列 Windows 兼容性。每项区分通过、失败、未运行和不适用。Electron 达标则沿用；若资源开销确实影响目标设备，且 Tauri 功能等价并有稳定收益，再复审。没有测量数据时不声称性能优势。</p><p>对象无法追溯时先修映射。能读取源对象也不等于能够安全回写。正式应用修改前还要做回写与恢复实验。M0 暂缓自动修改工程、完整视频时间线、AI 安装代码扩展和 Rust 优化。</p></details>
+<p class="hint"><b>评审现场的最后一步</b>　重启应用，打开保存过的滑杆并调整预览。卸载 Game Pack 后导出 5 秒短片。最后打开任务记录，核对源文件未变、导出可播放、非法动作被拒绝。每项都要附运行证据。</p>
+</section></main>
+<footer>太初 · M0 实施提案　/　<a href="./Taichu-Plan-v1.md">查看原始决策书</a>　·　第 4–6、12 节。页面内所有交互均为本地模拟，不调用模型或引擎。</footer>
+<script>
+const $=s=>document.querySelector(s), nodes=[...document.querySelectorAll('#map button')]
+const info=[
+['桌面主进程','应用启动时连接或启动本地 Core，创建窗口，提供受限的预加载桥接。','只允许工作台调用约定的方法。退出时核对服务所有权，避免关闭 CLI 正使用的服务。','不在主进程执行引擎构建、转码或推理。'],
+['工作台','React + TypeScript + Vite 实现固定标签栏、预览区、上下文面板和任务日志。','用户切换标签时发送视图可见性事件。根据 Core 的任务快照和事件渲染进度。','视图销毁不代表任务取消。动态控件只能绑定已注册动作。'],
+['命令行','用项目路径连接相同的 Core，提交与桌面相同的任务。','建议在本机通过受限 Unix socket 通信，Windows 对应命名管道。以结构化结果和退出状态供回归测试使用。','无渲染器时显式报告缺少预览能力，不能把截图测试标为通过。'],
+['太初核心','管理项目版本、能力注册、任务、权限、预算与证据。建议每个工作区只有一个写入者。','接收请求，检查版本和授权，按能力 ID 路由到提供者。将进度、产物引用与验收状态发给所有订阅者。','不导入 Electron、Cocos 或 FFmpeg。替换桌面壳或新增包时，任务契约保持稳定。'],
+['Agent 适配器','把统一会话接口翻译为 Codex App Server 或 DSH ACP 的消息。','输入用户目标、允许的动作和最小上下文；输出进度、工具请求和结束事件。Skill 提供步骤与检查规则。','工具请求必须回到 Core。缺少审批、恢复或计费能力时显式说明。'],
+['扩展宿主','独立进程加载随应用分发的可信包，调用激活与停用入口。','向 Core 登记工具、视图、Skill 和工作流。按已授权请求调用具体处理器，返回产物与诊断。','共享宿主退出会影响同进程的包。恢复后重新登记，禁止旧会话继续提交。'],
+['游戏包','包内管理固定版本的 Cocos 工程加载、预览生命周期和对象映射。','宿主侧负责启动预览服务。工作台承载隔离的 Web 预览，包内桥接组件提供选中、暂停和状态读取。','源标识与运行时实例分开。映射不唯一时停止，不按名称猜测。'],
+['视频包','根据媒体引用解析文件，用 FFmpeg 生成候选短片，读取媒体信息并请求回放。','只依赖媒体处理与回放能力。输入时间范围，输出候选文件、探测结果和首尾帧。','原片只读，输出写入任务目录。不能依赖游戏包的预览实例。'],
+['项目与索引','项目文件保存可恢复的数据。SQLite 由 Core 管理，负责查询、索引和任务记录。','原文件、候选、日志和控件描述分开存放。跨进程只传引用，消费时核验项目范围和版本。','项目不保存模型凭据。删除工具只移除其描述和绑定。']]
+function selectNode(i){nodes.forEach((n,j)=>n.setAttribute('aria-pressed',i===j));let [a,b,c,d]=info[i];$('#inspect').innerHTML='<small>模块 '+(i+1)+' / 9　·　点击模块切换</small><h3>'+a+'</h3><p>'+b+'</p><hr><b>如何协作</b><p>'+c+'</p><b>边界</b><p>'+d+'</p>'}
+nodes.forEach((n,i)=>n.onclick=()=>selectNode(i));selectNode(3)
+const flows=[
+['启动与装配',
+['打开项目','CLI → Core','读取农场项目清单和包锁文件，为工作区建立独占写入会话。返回 projectId、源版本和视图清单。','启动第二个客户端应复用会话。若版本不符，先提示迁移或停止。'],
+['连接桌面','Electron → Core → Workbench','桌面主进程连接本地服务。工作台获取快照和最后事件序号，再订阅后续消息。','桌面与 CLI 看到同一个项目、相同任务 ID 和相同修订号。'],
+['加载能力包','Core ↔ Extension Host','读取本地包清单，校验依赖、宿主版本和权限。宿主激活包后，Core 原子发布可用动作和视图。','故意移除 FFmpeg，视频裁切显示不可用和原因，游戏仍能启动。'],
+['恢复异常','Extension Host → Core → Workbench','测试中结束宿主进程，Core 撤销旧注册，标记任务中断。启动新宿主，重新加载锁定版本，重建标签。','记录启停事件。恢复后每个动作只有一个提供者，先前写入型任务不得自动重复提交。']],
+['游戏预览',
+['加载农场','工作台 → Core → Game Pack','选中农场标签，提交 game.preview.open。按项目、场景和视图键查找现有实例。首次请求才启动固定 Cocos 3.x 的 2D Web 预览。','记录引擎精确版本、场景版本、分辨率和实例 ID。'],
+['建立映射','Game Pack ↔ Cocos 预览','建议先在样例导出阶段为田块生成稳定标识映射表，关联源场景和对象引用。运行时桥接在可交互后报告就绪。','先验证所选小版本能否可靠生成映射。样例专用映射不能当作通用工程支持。'],
+['点选田块','预览 → Game Pack → Core','拾取运行时对象，把实例 ID 转成源引用。读取田块的浇水状态，对照同一源版本保存截图和状态。','基线保存为画面、状态和映射记录。仅有截图或同名节点均不足以通过。'],
+['切换与返回','工作台 → 预览管理器','切到视频标签，暂停游戏并保留实例；切回来恢复。显式重启时先销毁旧实例和监听器，再创建新实例。','切换前后 ID 相同，重启后 ID 更新。每个视图活动实例数为 1，一次点击只收到一次事件。'],
+['映射失败','Game Pack → 诊断记录','故意使映射过期，返回源版本冲突。保留截图和无法定位的原因，禁用基于该引用的后续修改。','M0 只要求可靠读回。后续正式回写另做可恢复性验证。']],
+['视频裁切',
+['停用游戏包','Core → Extension Host','先完成一次有游戏包的对照导出，再停用游戏包，释放预览资源并撤销游戏动作。检查 video.trim 仍可解析。','卸载测试使用可恢复的本地副本。保留游戏工程和视频原片。'],
+['选取片段','工作台或 CLI → Core','输入本地片段引用和区间 [2 秒, 7 秒)。确认源文件可读、时长充足、输出位置有权写入。','记录源文件哈希与时间范围。区间无效时不启动子进程。'],
+['生成候选','Video Pack → FFmpeg','按样例的时间戳解码并裁切音视频，必要时重新编码以避免关键帧偏差。先输出到本次任务的临时目录。','保存进程退出码与日志。正式引用仅指向完整产物。'],
+['核对与重播','验证器 → 媒体视图','读取时长和音轨，核对计时画面的首帧与末帧。播放候选，确认声音可听。比较游戏包卸载前后两次结果。','目标约 5 秒。建议按固定帧率样例用一帧容差检查画面，音轨需另行回放确认。'],
+['取消导出','Core → Video Pack → 子进程','导出中点击取消。Core 先使当前尝试失效，再终止工具并清理未发布文件；模拟迟到的成功回执。','任务保持已取消，不能出现可采纳的半成品。原片哈希不变。']],
+['AI 生成滑杆',
+['提出目标','工作台 → Core → Agent','用户说“给短片预览加一个播放速度滑杆”。建议用视频预览作 M0 载体。只交给模型已注册的预览动作、控件格式和参数范围。','示例约定 0.5 至 2 倍速，步长 0.25。与 M1 动画帧率控件分开。'],
+['生成描述','Agent → 适配器 → Core','让模型调用 view.propose，返回滑杆类型、目标引用、动作 ID 和范围。先用手写描述验证同一条链路。','只接受声明式数据。若目标不存在、包含脚本或动作未注册，拒绝渲染。'],
+['保存与重开','Core → 项目 views/ → 工作台','展示来源、权限和差异。用户保存后写入版本化描述，重开时重新解析目标和动作，再由 React 控件库渲染。','重启后无需模型在线。缺包时显示不可用，不能执行失效绑定。'],
+['拖动并验证','滑杆 → Core → 媒体视图','下方可模拟拖动。每次都重新校验授权、目标版本、动作及范围，合法请求只改变预览速度。','直接提交非法请求以绕过前端滑杆范围，确认 Core 仍拒绝并保留旧值。'],
+['删除工具','工作台 → Core → 项目','移除描述和事件绑定，释放预览会话中的临时覆盖值。保留来源信息的审计记录。','重开后控件已消失，源视频哈希不变。若模型调用失败，记录失败，手写样例不算 Agent 验收。']]]
+function buttons(sel,labels,active,fn){let el=$(sel);el.replaceChildren();labels.forEach((label,i)=>{let b=document.createElement('button');b.innerHTML=label;b.setAttribute('aria-pressed',i===active);b.onclick=()=>fn(i);el.append(b)})}
+function show(f=0,s=0){
+let list=flows[f].slice(1),[a,b,c,d]=list[s]
+buttons('#tabs',flows.map(x=>x[0]),f,i=>show(i))
+buttons('#steps',list.map((x,i)=>'<em>0'+(i+1)+'</em>'+x[0]),s,i=>show(f,i))
+$('#stage').innerHTML='<div class="meter">'+list.map((_,i)=>'<i class="'+(i<=s?'on':'')+'"></i>').join('')+'</div><small>'+b+'</small><h3>'+a+'</h3><p>'+c+'</p><div class="hint"><b>核验</b>　'+d+'</div>'+(f===3&&s===3?'<div id="demo"><label>预览速度　<output>1×</output><input type="range" min=".5" max="2" step=".25" value="1"></label><button id="bad">提交 3×</button> <button id="unknown">提交未知动作</button><p id="msg">模拟环境 · 等待输入</p></div>':'')+'<div class="row"><button id="prev">上一步</button><button class="primary" id="next">'+(s===list.length-1?(f===3?'回到起点':'下一场景'):'下一步 →')+'</button></div>'
+$('#prev').disabled=s===0;$('#prev').onclick=()=>show(f,s-1);$('#next').onclick=()=>s===list.length-1?show((f+1)%4):show(f,s+1)
+if($('#demo')){function submit(action,v){let status=action!=='preview.rate'?'已拒绝 · 未注册动作':v<.5||v>2?'已拒绝 · 倍速越界':'已应用 · 仅预览';if(status.startsWith('已应用'))$('output').textContent=v+'×';$('#msg').textContent=status}$('#demo input').oninput=e=>submit('preview.rate',+e.target.value);$('#bad').onclick=()=>submit('preview.rate',3);$('#unknown').onclick=()=>submit('unknown',1)}
+}
+show()
+$('#allnodes').innerHTML=info.map(([a,...b])=>'<h3>'+a+'</h3>'+b.join(' ')).join('')
+$('#allflows').innerHTML=flows.map(([a,...b])=>'<h3>'+a+'</h3>'+b.map(([t,...r])=>'<p><b>'+t+'</b>　'+r.join(' ')+'</p>').join('')).join('')
+</script></html>

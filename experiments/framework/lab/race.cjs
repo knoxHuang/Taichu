@@ -1,0 +1,30 @@
+const {app,BrowserWindow}=require('electron'),{add,run,drop}=require('./route.cjs')
+const fs=require('fs'),assert=require('assert/strict'),{gunzipSync}=require('zlib')
+app.on('window-all-closed',()=>{})
+let limit=setTimeout(()=>app.exit(2),10000)
+app.whenReady().then(async()=>{
+ const proposal=JSON.parse(fs.readFileSync('saved.json'))
+ const ui=new BrowserWindow({show:false,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}})
+ await ui.loadURL('data:text/html,<input type=range>')
+ let view=await add('glow.json')
+ const read=async value=>ui.webContents.executeJavaScript('(()=>{const el=document.querySelector("input");Object.assign(el,'+JSON.stringify({min:view.m.min,max:view.m.max,value})+');return el.valueAsNumber})()')
+ const dispatch=n=>run({...proposal,value:n},view.epoch,true)
+ let init=await dispatch(await read(proposal.value))
+ let drag=await dispatch(await read(2))
+ console.log('dom',init.red,drag.red)
+ for(const concurrent of [true,false]){
+ let r=concurrent?await Promise.all([dispatch(1),dispatch(4)]):[await dispatch(1),await dispatch(4)]
+ console.log({concurrent,observed:r.map(x=>x.red)})
+ await new Promise(ok=>setTimeout(ok,150))
+ }
+ const old=view.epoch
+ drop('gain');view=await add('glow.json')
+ await assert.rejects(run(proposal,old,true))
+ console.log('new target', (await dispatch(await read(proposal.value))).red)
+ let a=await add('archive.json')
+ const gz=n=>run({action:'pack',type:'slider',value:n},a.epoch,true)
+ const x=await gz(1),data=()=>fs.readFileSync('out/'+x.ref),first=data()
+ const y=await gz(9),second=data()
+ console.log('same ref',x.ref===y.ref,'bytes',first.length,second.length,'same binary',first.equals(second),'same input',gunzipSync(first).equals(gunzipSync(second)))
+ app.exit(0)
+}).catch(e=>{console.error(e);app.exit(1)})

@@ -1,0 +1,56 @@
+.tabs {
+  min-height: var(--band);
+  padding: 6px 10px 0;
+  gap: 2px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  flex: none;
+}
+.tabs > button {
+  color: var(--sub);
+  --icon: 14px;
+}
+.projectTab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--caption);
+  padding: 0 4px 0 12px;
+  min-width: 0;
+  color: var(--sub);
+  --icon: 14px;
+  min-height: 29px;
+  border-radius: var(--r);
+}
+.projectTab[data-current='false']:hover {
+  background-color: var(--hover);
+  color: var(--ink);
+}
+.projectTab strong {
+  font-weight: 500;
+}
+.projectTab[data-current='true'] {
+  color: var(--ink);
+  background: #ffffff08;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.projectTab[data-current='true'] > svg,
+.projectTab > button[aria-pressed='true'] > svg {
+  color: var(--accent);
+}
+.projectTab .closeTab {
+  --button: 22px;
+  --icon: 13px;
+}
+.projectTab:has(> button[aria-pressed]:focus-visible) {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1px;
+}
+.projectTab > button[aria-pressed]:focus-visible {
+  outline: none;
+}
+.projectTab > button[aria-pressed]:enabled {
+  background: none;
+  padding: 0;
+  color: inherit;
+}

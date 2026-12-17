@@ -1,0 +1,951 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>太初 · 工作区交互对照</title>
+<style>
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
+:root{color-scheme:dark;--bg:#151619;--panel:linear-gradient(142deg,#212329,#191a1e 78%);--line:#ffffff13;--rim:#ffffff24;--text:#d5d7df;--ink:#f6f7f9;--sub:#a2a7b2;--accent:#d0f890;--chosen:#d0f89019;--hover:#ffffff0e;--side:clamp(184px,16.5vw,238px);font:13px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:var(--bg);color:var(--text)}
+body,h1,h2,p{margin:0}body,#app,aside,main,.home,.center,.rows,.picker,.sheet{display:flex;flex-direction:column;min-height:0}
+body{height:100dvh}#app,main,.home,.grow,.rows,.fill{flex:1;min-width:0}
+#app{position:relative;overflow:hidden}
+header,.row,.shell,button,footer,label,.item,.brand,.composer div,.bar,.tools{display:flex;align-items:center;gap:8px}
+.shell{align-items:stretch;flex:1;min-height:0;gap:0}
+header{height:35px;flex:none;background:#191a1e;border-bottom:1px solid var(--line);box-shadow:inset 0 1px #ffffff0e;padding:0 12px 0 16px;color:var(--sub);font-size:12px}
+.lights{width:12px;height:12px;background:#fa6057;box-shadow:20px 0 #f6bc3d,40px 0 #39c847;border-radius:50%;margin-right:50px;flex:none}
+button,input,textarea,select{background:none;color:inherit;border:none;font:inherit;min-width:0}
+button,select{cursor:pointer;border-radius:8px;white-space:nowrap;flex:none}
+button{padding:4px 9px;min-height:28px;justify-content:center;transition:background .12s}
+button:hover:enabled,select:hover{background:var(--hover);color:var(--ink)}
+button:disabled{opacity:.46;cursor:default}
+:focus-visible{outline:1.5px solid var(--accent);outline-offset:-2px}
+input:focus,textarea:focus{outline:none}
+svg{width:16px;height:16px;flex:none}
+.mark{color:var(--accent);width:23px;height:23px}
+.icon{width:28px;padding:0;color:var(--sub)}
+.small,small{font-size:12px;color:var(--sub)}
+h1,h2,strong,b{color:var(--ink);font-weight:600}
+h1{font-size:21px}h2{font-size:17px}
+aside{background:var(--panel);width:var(--side);border-right:1px solid var(--line);padding:9px 8px 8px;gap:2px;overflow:auto;flex:none}
+aside button:not(.icon),.picker button{justify-content:flex-start;min-height:30px}
+aside button svg{color:var(--sub)}
+.brand{margin:0 0 7px 4px;gap:3px}
+.brand button:first-child{font-size:16px;letter-spacing:.05em;padding:0 5px}
+.selected,.selected svg{color:var(--accent)}
+.selected{background:var(--chosen)}
+.section{margin:11px 9px 3px;color:var(--sub);font-size:11px;letter-spacing:.04em;font-weight:550}
+.sep{height:1px;margin:6px;background:var(--line);flex:none}
+.rows,.picker{overflow:auto;overscroll-behavior:contain}
+.dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.home{align-items:center;padding:0 22px 18px;background:radial-gradient(ellipse at 50% 37%,#bedf8010,transparent 54%)}
+.intro{flex:1;display:grid;place-content:center;text-align:center;position:relative;width:100%;min-height:0;padding-bottom:2%}
+.intro .mark{width:44px;height:44px;margin:0 auto 27px}
+.intro h1{font-size:22px;letter-spacing:.04em}
+.ridges{position:absolute;left:50%;top:calc(50% - 116px);transform:translateX(-50%);width:min(680px,100%);height:130px;color:var(--accent);pointer-events:none}
+.write{width:min(100%,clamp(680px,59vw,820px))}
+.write>button{margin-bottom:6px}
+.composer{background:linear-gradient(158deg,#303338,#25282d 48%);border:1px solid #ffffff29;border-radius:16px;padding:12px 12px 9px;box-shadow:0 6px 18px #0004,inset 0 1px #ffffff0a;color:var(--sub)}
+textarea{width:100%;resize:none;height:32px;color:var(--text)}
+textarea::placeholder{color:var(--sub)}
+.composer div{font-size:12px;gap:12px}
+.send{margin-left:auto;border-radius:50%;background:#ffffff10;width:27px;height:27px;display:grid;place-items:center}
+.pane,.center{width:min(100%,900px);margin:0 auto;padding:clamp(18px,3vw,40px);overflow:auto}
+.center{height:100%;overflow:hidden}
+.bar{margin-bottom:18px;flex-wrap:wrap}
+.filter{border:1px solid var(--rim);border-radius:8px;padding:6px 9px;gap:6px;color:var(--sub);min-width:0}
+.filter:focus-within{border-color:var(--accent)}
+.filter input{width:135px;color:var(--ink)}
+.item{gap:14px;padding:17px 4px;border-top:1px solid var(--line);flex:none}
+.item:first-child{border-top:0}
+.rows{border-block:1px solid var(--line)}
+.art{background:var(--chosen);border-radius:11px;width:38px;height:38px;display:grid;place-items:center;flex:none;color:var(--accent)}
+.art svg{width:21px;height:21px}
+.item b{font-size:14px}
+.item p,.pane p,.sheet p{color:var(--sub);margin:4px 0 5px}
+.warn{color:#efc28c}
+.outline{border:1px solid var(--rim)}
+.open{background:var(--chosen);color:var(--accent)}
+.empty{display:grid;place-content:center;text-align:center;justify-items:center;gap:12px;flex:1;padding:24px;color:var(--sub)}
+.back{padding:7px 10px;border-bottom:1px solid var(--line)}
+.veil{position:absolute;inset:0;background:#08090bb0;display:grid;place-items:center;z-index:5}
+.sheet,.picker{background:#26282d;border:1px solid #ffffff30;border-radius:14px;box-shadow:0 16px 48px #0006,inset 0 1px #ffffff0f}
+.sheet{width:min(540px,94%);max-height:84%;padding:20px}
+.picker{position:absolute;z-index:7;padding:6px;gap:2px;width:230px;max-height:min(360px,80%);border-radius:10px}
+.picker button{width:100%}
+.picker .filter{margin-bottom:3px}
+.picker input{width:100%}
+footer{background:#202227;border-top:1px solid #ffffff25;padding:9px 10px;justify-content:center;flex-wrap:wrap;gap:6px;font-size:12px;position:relative;z-index:9}
+footer label{position:relative;gap:0}
+footer select{appearance:none;min-height:30px;border:1px solid var(--rim);background:#191b20;padding:4px 25px 4px 10px}
+footer label svg{position:absolute;right:7px;width:12px;pointer-events:none}
+footer .sep{height:20px;width:1px}
+footer .tag{color:var(--sub);margin-right:6px}
+[hidden]{display:none!important}
+@media(max-width:900px){footer{gap:3px}footer .tag,footer .sep{display:none}.item{gap:9px}.tools{flex-direction:column}.bar{margin-bottom:11px}.item p{font-size:12px}.center{padding:18px}.bar h1{font-size:18px}}
+@media(max-width:620px){aside{width:158px;padding-inline:5px}.brand{margin-left:0}.brand button:first-child{padding:0}.item{flex-wrap:wrap}.item .art,.lights,header .small{display:none}.tools{width:100%;flex-direction:row}.filter{width:100%}.home{padding-inline:10px}.item .row{flex-wrap:wrap}.intro h1{font-size:16px}.center{padding:10px}.sheet{padding:12px}footer select{padding-left:5px}.bar{gap:4px}}
+/* Workspace navigation study */
+aside{overflow:hidden}
+aside>.base{flex:none}
+aside button:not(.icon){width:100%}
+aside .base .brand button:first-child{width:auto}
+.workspaceArea{display:flex;flex-direction:column;min-height:0;margin-top:9px;flex:1}
+.workspaceArea .row{gap:3px}
+.groupHead{padding-left:9px;min-height:28px;margin-bottom:2px;flex:none;color:var(--sub);font-weight:550;font-size:11.5px}
+.groupHead button:not(.icon),.mini{width:auto;min-height:24px;padding:2px 6px;font-size:12px;font-weight:400}
+.groupHead button.icon,.wsline button.icon{width:26px;min-height:26px}
+.wsline{flex:none;min-height:31px}
+.wsline .name{flex:1;min-width:0;gap:6px;color:var(--ink);font-weight:550;padding:4px 6px}
+.wsline .name svg:first-child,.treeToggle svg:first-child{width:13px}
+.wsline .switcher{background:#ffffff06;border:1px solid #ffffff16;gap:4px;padding:5px 9px}
+.wsline .switcher svg{width:14px;color:var(--sub)}
+.wsline .name small{font-weight:400;margin-left:auto;font-size:11px}
+.wsline .name .activeMark{color:var(--accent)}
+.cut{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left;min-width:0}
+.workspaceArea .treeToggle{font-size:12px;color:var(--sub);padding:3px 7px;gap:5px;min-height:28px;margin-top:6px}
+.workspaceArea .treeToggle small{margin-left:auto}
+.scroller{min-height:0;overflow:auto;overscroll-behavior:contain}
+.nodes{margin-left:12px;padding:0 0 0 4px;border-left:1px solid var(--line)}
+.nodes>button,.nodes>p{font-size:12.5px}
+.nodes>p,.noData{padding:6px 8px;color:var(--sub);font-size:12px;line-height:1.6}
+.nodes>button:not(.icon){padding:4px 7px;min-height:28px;gap:6px}
+.nodes svg{width:14px;height:14px}
+.nodes .selected svg,.nodes .selected{color:var(--accent)}
+.nodes small{font-size:11px;margin-left:auto}
+.nodes .warn{color:#efc28c}
+.wsline .staticName{padding-left:10px;line-height:24px}
+.noData{padding-left:10px}
+.wsline .name:hover:enabled,.wsline .name[aria-expanded=true]:hover{background:var(--hover)}
+.moreRows{margin-top:3px}
+.moreRows button small{margin-left:auto;font-size:11px}
+.moreRows button{gap:6px}
+.workspaceArea.b .nodes,.workspaceArea.c .nodes{margin-left:12px}
+.picker{position:absolute;width:min(278px,95%);padding:6px;max-height:min(385px,calc(100% - 14px));z-index:8}
+.picker hr{width:100%;border:none;border-top:1px solid var(--line);margin:4px 0}
+.picker .section{margin:4px 9px}
+.picker .cut{flex:1}
+.picker button svg{color:var(--sub)}
+.name .cut{flex:0 1 auto}.picker .none{padding:7px 9px;font-size:12px;color:var(--sub)}
+.picker .filter{margin:0 0 4px}
+.sheet{gap:13px;overflow:auto;width:min(440px,94%)}
+.sheet button:not(.icon){justify-content:flex-start}
+.sheet .actions{justify-content:flex-end}
+.sheet input{border:1px solid var(--rim);background:#191a1e;padding:8px;border-radius:8px;width:100%}
+.sheet input:focus{border-color:var(--accent)}
+.sheet .bad{color:#ffbbaa}
+.sheet .read{color:var(--ink);font-weight:550}
+.sheet p{margin:0}
+.entryRow{border-bottom:1px solid var(--line);padding:12px 0}
+.entryRow p{font-size:13px}
+.entryRow h2{font-size:15px}
+.editor{padding:16px 22px;overflow:auto;max-width:900px;width:100%;margin-inline:auto}
+.editor .row,.pane .row{flex-wrap:wrap}
+.editor h1{margin:18px 0}
+.editor h2{margin:16px 0 5px}
+.editor textarea,.pane textarea{background:#202227;width:100%;height:100px;padding:12px;margin-top:12px;border:1px solid var(--rim);border-radius:10px}
+.editor textarea:focus,.pane textarea:focus,.composer:focus-within{border-color:#adc983}
+.files{padding:14px;background:#ffffff05;border-radius:10px;margin-top:8px}
+#app header strong{max-width:38%}
+#app header .name{max-width:34%;padding-inline:4px}
+footer{padding:9px;gap:8px;min-height:50px}
+footer .choices{display:flex;gap:2px;background:#151619;padding:3px;border-radius:9px}
+.choices button{font-size:12px;color:var(--sub);min-height:26px;border-radius:6px}
+.choices .selected{color:var(--accent);background:#d0f8901c}
+footer select{width:155px}
+footer .count{color:var(--sub);min-width:44px;font-variant-numeric:tabular-nums}
+.compare{width:min(940px,97%);max-height:96%;gap:8px}
+.columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;min-height:0}
+.columns section{display:flex;flex-direction:column;min-height:0;min-width:0}
+.columns aside{width:100%;height:285px;min-height:128px;border:1px solid var(--rim);border-radius:11px}
+.columns .workspaceArea{margin:0}
+.columns h2{font-size:14px;margin:5px 0 10px}
+.columns p{min-height:48px;padding-top:8px;font-size:12px}
+.columns button.open{align-self:start;font-size:12px}
+.columns .scroller{overflow:auto}
+footer .tag{padding-right:8px;border-right:1px solid var(--rim)}
+@media(max-width:950px){footer{gap:2px}footer .tag,footer .sep{display:none}footer select{width:141px}.choices button{padding:3px 6px}.compare{padding:14px}}
+@media(max-width:740px){footer .count{display:none}.columns{grid-template-columns:1fr;overflow:auto}.columns aside{height:210px}.columns section{display:block;min-height:max-content}}
+@media(max-height:610px){aside{padding-block:6px;gap:1px}.section{margin-block:6px 2px}.brand{margin-bottom:3px}.workspaceArea{margin-top:4px}.columns aside{height:262px;padding-block:3px}.columns aside button:not(.icon){min-height:24px;padding-block:2px}.columns p{min-height:43px}.intro{padding-top:28px}}
+
+</style>
+<div id="app"></div>
+<footer aria-label="原型对照"></footer>
+<script>
+const paths = {
+  side: 'M3 4h18v16H3zM10 4v16M16 9l-3 3 3 3',
+  expand: 'M3 4h18v16H3zM10 4v16M14 9l3 3-3 3',
+  search: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5',
+  chat: 'M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M9 15l1-4 9-9 3 3-9 9z',
+  folder: 'M2 6q0-2 2-2h5l2 2h9q2 0 2 2v10q0 2-2 2H4q-2 0-2-2z',
+  video: 'M3 10h18v9q0 2-2 2H5q-2 0-2-2zM3 10 2 6l18-4 1 4zM7 5l3 3M13 4l3 3',
+  layers: 'm2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+  puzzle: 'M4 4h5a3 3 0 1 1 6 0h5v5a3 3 0 1 0 0 6v5h-5a3 3 0 1 0-6 0H4v-5a3 3 0 1 1 0-6z',
+  tool: 'M3 6h7m4 0h7M3 12h12m4 0h2M3 18h3m4 0h11M10 4v4M15 10v4M6 16v4',
+  gear: 'M10 3h4l1 2 2 1 2-.5 2 3-1 2v3l1 2-2 3-2-.5-2 1-1 2h-4l-1-2-2-1-2 .5-2-3 1-2v-3l-1-2 2-3 2 .5 2-1zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  left: 'm15 6-6 6 6 6',
+  right: 'm9 6 6 6-6 6',
+  down: 'm6 9 6 6 6-6',
+  back: 'M20 12H4m6-6-6 6 6 6',
+  up: 'M12 20V4m-7 7 7-7 7 7',
+  plus: 'M12 4v16M4 12h16',
+  close: 'M5 5l14 14M19 5 5 19',
+  check: 'm5 12 5 5 9-10',
+  list: 'M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1',
+  reset: 'M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2',
+}
+const svg = (k) =>
+  '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+  paths[k] +
+  '"/></svg>'
+const mark =
+  '<svg class="mark" viewBox="0 0 42 42" fill="currentColor" aria-hidden="true"><path d="M1 37 17.5 5H27L12 37ZM17 37 29 13 41 37H27l-3-7-3.5 7Z"/></svg>'
+const ridges =
+  '<svg class="ridges" viewBox="0 0 680 130" aria-hidden="true"><defs><linearGradient id="sky"><stop stop-color="currentColor" stop-opacity="0"/><stop offset=".27" stop-color="currentColor"/><stop offset=".73" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>' +
+  Array.from(
+    { length: 22 },
+    (_, i) =>
+      `<path fill="none" stroke="url(#sky)" opacity="${0.54 - 0.018 * i}" stroke-width=".7" d="M0 ${96 + i * 1.2} C90 ${96 + i * 1.1} 120 ${30 + i * 3.3} 177 ${35 + i * 3.5} S258 ${97 + i * 1.4} 340 ${97 + i} S458 ${22 + i * 3.2} 514 ${13 + i * 3.6} S610 ${85 + 1.5 * i} 680 ${66 + 2 * i}"/>`,
+  ).join('') +
+  '</svg>'
+
+const $ = (q) => document.querySelector(q)
+const icon = (a, k, label) =>
+  `<button class="icon" data-act="${a}" title="${label}" aria-label="${label}">${svg(k)}</button>`
+const btn = (a, k, t, cls = '', disabled = false, extra = '') =>
+  `<button data-act="${a}" class="${cls}" ${disabled ? 'disabled' : ''} ${extra}>${k ? svg(k) : ''}${t}</button>`
+const spacer = '<span class="grow"></span>'
+Object.assign(paths, {
+  swap: 'm4 8 4-4 4 4M8 4v16m4-4 4 4 4-4M16 4v16',
+  more: 'M5 12a1 1 0 1 0 .001 0M12 12a1 1 0 1 0 .001 0M19 12a1 1 0 1 0 .001 0',
+  bubble: 'M5 4h14q2 0 2 2v10q0 2-2 2H9l-6 4V6q0-2 2-2Z',
+  dir: 'M3 18 6 10h16l-3 10H4a2 2 0 0 1-2-2V5q0-1 2-1h5l3 3h7q1 0 1 1',
+  file: 'M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 5h6',
+})
+const esc = (text) =>
+  String(text)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+const cut = (t) => '<span class="cut">' + esc(t) + '</span>'
+const shortTitle = ['A　环境切换', 'B　目录展开', 'C　分开操作']
+const cases = {
+  only: '只有短剧',
+  empty: '空工作区',
+  chat: '只有对话',
+  mixed: '工程与素材',
+  many: '多个工作区',
+  long: '长名称与长列表',
+  unknown: '工程状态未知',
+}
+const qs = new URLSearchParams(location.search)
+let variant = ['a', 'b', 'c'].includes(qs.get('variant')) ? qs.get('variant') : 'c'
+let sample = Object.hasOwn(cases, qs.get('sample')) ? qs.get('sample') : 'only'
+const threadTitles = ['雨声从哪一幕开始？', '车站的灯光与构图', '结尾的对白']
+const examples = [
+  ['山谷手记', 'chat'],
+  ['纸船', 'mixed'],
+  ['未识别的目录', 'invalid'],
+]
+function space(name, type) {
+  const count = type === 'long' ? 30 : ['mixed', 'chat'].includes(type) ? 3 : 0
+  const project = ['mixed', 'only', 'long'].includes(type)
+  return {
+    name,
+    threads: Array.from({ length: count }, (_, i) =>
+      type === 'long' ? '第 ' + (i + 1) + ' 镜 · ' + threadTitles[i % 3] : threadTitles[i],
+    ),
+    project,
+    title: type === 'mixed' ? '末班车' : '',
+    unknown: type === 'unknown',
+    media: type === 'mixed' ? ['音轨.wav'] : [],
+    published: type === 'mixed' ? ['对白清单.txt'] : [],
+    expanded: true,
+    drafts: {},
+    script: '',
+    edit: '',
+    enabled: true,
+  }
+}
+let s
+const current = () => s.spaces[s.id]
+const temporary = () => s.id === 0
+function reset() {
+  $('#app').removeAttribute('data-space')
+  const first = space(
+    sample === 'long' ? '留灯 · 雨夜的末班车与清晨的站台' : '留灯',
+    sample === 'many' ? 'mixed' : sample,
+  )
+  const spaces = [space('临时对话', 'empty'), first]
+  if (['many', 'long'].includes(sample)) spaces.push(space('一滴', 'chat'), space('北站', 'empty'))
+  s = {
+    spaces,
+    id: 1,
+    page: 'home',
+    folded: false,
+    menu: '',
+    sheet: '',
+    pending: null,
+    error: '',
+    steps: 0,
+  }
+}
+function threads(w) {
+  const names = w.threads.map((name, i) => ({ name, id: i }))
+  if (w.drafts.home?.trim()) names.unshift({ name: w.drafts.home.trim(), id: 'home' })
+  return names
+}
+function hasContent(w) {
+  return !!(threads(w).length || w.project || w.unknown || w.published.length)
+}
+function go(page) {
+  s.page = page
+  s.menu = ''
+  s.sheet = ''
+}
+function applySwitch(dest) {
+  const w = current()
+  w.edit = w.script
+  if (typeof dest === 'object') {
+    s.spaces.push(dest)
+    dest = s.spaces.length - 1
+  }
+  s.id = dest
+  s.pending = null
+  go('home')
+}
+function requestSwitch(dest) {
+  if (dest === s.id) {
+    s.sheet = ''
+    return
+  }
+  if (current().edit !== current().script) {
+    s.sheet = 'confirm'
+    s.pending = dest
+    return
+  }
+  applySwitch(dest)
+}
+function transition(action, newName = '') {
+  const [op, arg] = action.split(':')
+  const w = current()
+  s.error = ''
+  if (op === 'switch') requestSwitch(+arg)
+  if (op === 'nav') go(arg)
+  if (op === 'toggle' && hasContent(w)) w.expanded = !w.expanded
+  if (op === 'collapse') s.folded = !s.folded
+  if (op === 'sheet') s.sheet = arg
+  if (op === 'cancel') {
+    s.sheet = ''
+    s.pending = null
+  }
+  if (op === 'confirm' && s.pending !== null) applySwitch(s.pending)
+  if (op === 'open') {
+    const [name, type] = examples[+arg]
+    if (type === 'invalid') {
+      s.error = '找不到工作区清单，当前工作区未切换。'
+      return
+    }
+    const found = s.spaces.findIndex((x) => x.name === name)
+    requestSwitch(found === -1 ? space(name, type) : found)
+  }
+  if (op === 'create') {
+    const name = newName.trim()
+    if (!name || /[\\/]/.test(name) || name === '.' || name === '..') {
+      s.error = '请输入有效的工作区名称。'
+      return
+    }
+    if (s.spaces.some((x) => x.name === name) || examples.some(([n]) => n === name)) {
+      s.error = '该示例目录已存在，请换一个名称。'
+      return
+    }
+    requestSwitch(space(name, 'empty'))
+  }
+  if (op === 'video' && w.enabled && !temporary()) go('video')
+  if (op === 'enable') w.enabled = !w.enabled
+  if (op === 'save') {
+    w.script = w.edit
+    w.project = true
+    w.unknown = false
+  }
+}
+function chooser(action = 'pop:all') {
+  return btn(
+    action,
+    '',
+    cut(current().name) + spacer + '<small>切换</small>' + svg('swap'),
+    'name switcher',
+    false,
+    'title="切换工作区" aria-haspopup="dialog"',
+  )
+}
+function nodes(w) {
+  const rows = threads(w)
+  const view = w.project
+    ? btn(
+        'video',
+        'file',
+        cut(w.title || '短剧工程') +
+          (w.enabled ? (w.title ? '<small>短剧</small>' : '') : '<small>已停用</small>'),
+        '',
+        !w.enabled,
+        'title="进入当前工作区的短剧工程"',
+      )
+    : ''
+  return (
+    '<div class="nodes">' +
+    view +
+    (w.unknown ? '<p class="warn">短剧工程状态未知</p>' : '') +
+    (w.published.length
+      ? btn('nav:assets', 'layers', '已发布产物' + spacer + '<small>' + w.published.length + '</small>')
+      : '') +
+    rows
+      .map(({ name, id }) =>
+        btn(
+          'nav:' + id,
+          'bubble',
+          cut(name) + (w.drafts[id] ? '<small>草稿</small>' : ''),
+          s.page === String(id) ? 'selected' : '',
+          false,
+          'title="' + esc(name) + '"',
+        ),
+      )
+      .join('') +
+    '</div>'
+  )
+}
+const twist = (open) => svg(open ? 'down' : 'right')
+function area(v) {
+  const w = current()
+  const other = s.spaces
+    .map((x, i) =>
+      i && i !== s.id
+        ? btn(
+            'switch:' + i,
+            'folder',
+            cut(x.name) + '<small>切换</small>',
+            '',
+            '',
+            'title="切换到' + esc(x.name) + '"',
+          )
+        : '',
+    )
+    .join('')
+  const has = hasContent(w)
+  const open = has && w.expanded
+  const flag =
+    'aria-expanded="' + open + '" title="' + (open ? '收起' : '展开') + ' ' + esc(w.name) + ' 的内容"'
+  const summary =
+    (w.project ? '短剧工程' : '') +
+    (w.unknown ? '工程状态未知' : '') +
+    (threads(w).length ? ' ' + threads(w).length + ' 条对话' : '') +
+    (w.published.length ? ' · 已发布产物' : '')
+  const blank = temporary() ? '暂无临时对话' : '暂无对话或工程'
+  const children = open
+    ? nodes(w)
+    : has
+      ? '<p class="noData cut" title="' + esc(summary) + '">' + esc(summary) + '</p>'
+      : '<p class="noData">' + blank + '</p>'
+  let head, body
+  if (v === 'a' || temporary()) {
+    head = '<div class="groupHead row">当前工作区</div><div class="wsline row">' + chooser() + '</div>'
+    body = (has ? btn('toggle', '', twist(open) + '内容', 'treeToggle', false, flag) : '') + children
+  } else if (v === 'b') {
+    head =
+      '<div class="groupHead row">工作区' +
+      spacer +
+      btn('pop:manage', '', '管理', 'mini') +
+      '</div>' +
+      '<div class="wsline row">' +
+      btn(
+        'toggle',
+        '',
+        (has ? twist(open) : '') +
+          svg('folder') +
+          cut(w.name) +
+          '<small class="activeMark">当前</small>',
+        'name',
+        !has,
+        has ? flag : '',
+      ) +
+      '</div>'
+    body = children + '<div class="moreRows">' + other + '</div>'
+  } else {
+    head =
+      '<div class="groupHead row">工作区' +
+      spacer +
+      btn('pop:switch', '', '切换', 'mini') +
+      icon('pop:add', 'plus', '新建或打开工作区') +
+      '</div>' +
+      '<div class="wsline row">' +
+      (has
+        ? btn('toggle', '', twist(open) + svg('folder') + cut(w.name), 'name', false, flag)
+        : '<strong class="staticName cut grow" title="' +
+          esc(w.name) +
+          '">' +
+          esc(w.name) +
+          '</strong>') +
+      icon('pop:more', 'more', '当前工作区操作') +
+      '</div>'
+    body = children
+  }
+  return (
+    '<div class="workspaceArea ' + v + '">' + head + '<div class="scroller">' + body + '</div></div>'
+  )
+}
+function sidebar() {
+  const w = current()
+  const nav = (page, k, t) => btn('nav:' + page, k, t, s.page === page ? 'selected' : '')
+  return (
+    '<aside><div class="base"><div class="brand">' +
+    btn('nav:home', '', mark + '<b>太初</b>') +
+    spacer +
+    icon('collapse', 'side', '收起侧栏') +
+    icon('pop:find', 'search', '搜索') +
+    '</div>' +
+    nav('home', 'chat', '新对话') +
+    (temporary()
+      ? ''
+      : nav('assets', 'layers', '素材') +
+        (w.enabled ? '<div class="section">能力</div>' + btn('video', 'video', '短剧制作') : '')) +
+    '</div>' +
+    area(variant) +
+    '<div class="sep"></div>' +
+    nav('manage', 'puzzle', '能力中心') +
+    nav('settings', 'gear', '设置') +
+    '</aside>'
+  )
+}
+function topBar() {
+  const w = current()
+  const inStudio = s.page === 'video'
+  const title =
+    { home: '首页', video: '短剧制作', manage: '能力中心', settings: '设置', assets: '素材' }[s.page] ??
+    w.threads[s.page]
+  return (
+    '<header><div class="lights"></div>' +
+    (inStudio
+      ? cut(w.name) + svg('right')
+      : s.folded
+        ? icon('collapse', 'expand', '展开侧栏') +
+          btn('pop:all', '', cut(w.name) + svg('down'), 'name', false, 'title="切换工作区"') +
+          svg('right')
+        : '') +
+    (s.folded || !['home', 'manage'].includes(s.page)
+      ? '<strong class="cut">' + esc(title) + '</strong>'
+      : '') +
+    spacer +
+    (s.folded && !inStudio
+      ? icon('nav:home', 'chat', '新对话') + icon('pop:find', 'search', '搜索')
+      : '') +
+    '<span class="small">离线草稿</span>' +
+    icon('sheet:records', 'reset', '工作区记录') +
+    '</header>'
+  )
+}
+function content() {
+  const w = current(),
+    page = s.page
+  const bar = btn('nav:home', 'back', '工作台')
+  if (page === 'video')
+    return (
+      '<div class="row back">' +
+      bar +
+      spacer +
+      '<small>VideoPack · 模拟编辑器</small></div><div class="editor">' +
+      '<h1>' +
+      (w.unknown ? '暂时无法读取工程' : w.project ? w.title || '短剧工程' : '开始一部短剧') +
+      '</h1>' +
+      (w.unknown
+        ? '<p>工程读取失败，请稍后重试。</p>'
+        : '<div class="row"><h2>剧本</h2>' +
+          spacer +
+          '<small id="dirty"></small>' +
+          btn('save', 'check', w.project ? '保存' : '创建工程', 'open') +
+          '</div>' +
+          '<textarea aria-label="模拟短剧修改" placeholder="输入一段剧本，试试未保存时切换工作区"></textarea><h2>短剧素材</h2><div class="files">' +
+          (w.media.join('、') || '尚未导入素材') +
+          '</div>') +
+      '</div>'
+    )
+  if (page === 'assets')
+    return (
+      '<section class="pane"><h1>项目素材</h1><p>工作区已发布产物</p><div class="files">' +
+      (w.published.join('、') || '当前工作区还没有已发布的产物。') +
+      '</div></section>'
+    )
+  if (page === 'manage')
+    return (
+      '<section class="center"><div class="bar"><h1>能力中心</h1><small>已接入 ' +
+      Number(!temporary()) +
+      ' 项</small></div>' +
+      (temporary()
+        ? '<div class="empty">尚未接入能力包</div>'
+        : '<div class="rows"><div class="item"><div class="art">' +
+          svg('video') +
+          '</div><div class="fill"><b>短剧制作</b>　<small>' +
+          (w.enabled ? '已就绪' : '已停用') +
+          '</small><p>编写剧本、编排镜头、生成候选和导出成片。</p><small>内置 · VideoPack　v1</small></div>' +
+          btn('video', '', '进入', 'open', !w.enabled) +
+          btn('enable', '', w.enabled ? '停用' : '启用', 'outline') +
+          '</div></div>') +
+      '</section>'
+    )
+  if (page === 'settings')
+    return (
+      '<section class="pane"><h1>设置</h1><div class="entryRow"><h2>' +
+      esc(w.name) +
+      '</h2><p>工作区指令</p><p>当前为离线演示，不会写入本地目录。</p></div>' +
+      btn('sheet:records', 'reset', '工作区记录') +
+      '</section>'
+    )
+  const composer =
+    '<div class="write"><div class="composer"><textarea aria-label="对话草稿" placeholder="先写下想法，连接模型后发送…"></textarea><div>' +
+    svg('plus') +
+    '<i class="dot"></i>选择模型' +
+    svg('down') +
+    '<span class="send">' +
+    svg('up') +
+    '</span></div></div></div>'
+  return (
+    '<section class="home">' +
+    (page === 'home'
+      ? '<div class="intro">' + ridges + mark + '<h1>我们要创作什么？</h1></div>'
+      : '<section class="pane grow"><h2>' +
+        esc(w.threads[page]) +
+        '</h2><p>从第一幕开始。清晨的站台上，远处传来列车进站的声音。</p></section>') +
+    composer +
+    '</section>'
+  )
+}
+
+function menu(type) {
+  const all = type === 'all'
+  const items = []
+  if (all || type === 'switch' || type === 'find') {
+    const others = s.spaces
+      .map((x, i) =>
+        i !== s.id && i
+          ? btn(
+              'switch:' + i,
+              'folder',
+              cut(x.name),
+              '',
+              false,
+              'data-result title="' + esc(x.name) + '"',
+            )
+          : '',
+      )
+      .join('')
+    const search = type === 'find'
+    const rows = search
+      ? threads(current())
+          .map((t) => btn('nav:' + t.id, 'bubble', cut(t.name), '', false, 'data-result'))
+          .join('')
+      : ''
+    if (others || search)
+      items.push(
+        '<label class="filter">' +
+          svg('search') +
+          '<input aria-label="搜索工作区" placeholder="' +
+          (search ? '搜索工作区或对话' : '搜索工作区') +
+          '"></label>' +
+          rows +
+          (others ? '<div class="section">其他工作区</div>' + others : '') +
+          '<p class="none" ' +
+          (others || rows ? 'hidden' : '') +
+          '>未找到匹配项</p>',
+      )
+    else if (!temporary()) items.push('<p class="none">暂无其他工作区</p>')
+    if (!temporary() && !search) items.push(btn('switch:0', 'bubble', '临时对话'))
+  }
+  if (type === 'manage' && !temporary()) items.push(btn('switch:0', 'bubble', '临时对话'))
+  if (all || type === 'manage' || type === 'more') {
+    if (items.length) items.push('<hr>')
+    items.push(btn('sheet:records', 'reset', '工作区记录'))
+    if (!temporary()) items.push(btn('nav:settings', 'gear', '工作区指令'))
+  }
+  if (all || type === 'manage' || type === 'add') {
+    if (items.length) items.push('<hr>')
+    items.push(btn('sheet:new', 'plus', '新建工作区…'), btn('sheet:local', 'dir', '打开本地工作区…'))
+  }
+  return items.join('')
+}
+function showMenu(type, anchor) {
+  const same = s.menu === type
+  dismiss()
+  if (same) return
+  s.menu = type
+  const el = document.createElement('div')
+  el.className = 'picker'
+  el.setAttribute('role', 'dialog')
+  el.setAttribute('aria-label', '工作区操作')
+  el.innerHTML = menu(type)
+  $('#app').append(el)
+  const r = anchor.getBoundingClientRect(),
+    a = $('aside'),
+    h = $('#app').clientHeight
+  const left = a && a.contains(anchor) ? a.offsetWidth + 5 : r.left
+  el.style.left = Math.max(6, Math.min(left, innerWidth - el.offsetWidth - 8)) + 'px'
+  el.style.top =
+    Math.max(6, Math.min(a && a.contains(anchor) ? r.top : r.bottom + 6, h - el.offsetHeight - 6)) +
+    'px'
+  el.querySelector('input,button')?.focus({ preventScroll: true })
+}
+function dismiss() {
+  $('.picker')?.remove()
+  s.menu = ''
+}
+function sheet() {
+  const name = s.sheet
+  let text = '',
+    title = ''
+  const cancel = btn('cancel', '', '取消', 'outline')
+  if (name === 'compare') {
+    title = '同一工作区，三种入口'
+    const note = hasContent(current())
+      ? [
+          '点名称切换环境，点「内容」展开。',
+          '点当前目录展开。点其他目录直接切换。',
+          '点名称展开，切换与管理各有入口。',
+        ]
+      : [
+          '名称用于切换。下方说明当前没有内容。',
+          '空目录不可展开，仍然显示文件夹。',
+          '名称只作标识。创建或打开工作区请点 ＋。',
+        ]
+    text =
+      '<div class="columns">' +
+      ['a', 'b', 'c']
+        .map(
+          (v, i) =>
+            '<section><h2>' +
+            shortTitle[i] +
+            '</h2><aside inert>' +
+            area(v) +
+            '</aside><p>' +
+            note[i] +
+            '</p>' +
+            btn('variant:' + v, '', '体验 ' + v.toUpperCase(), 'open') +
+            '</section>',
+        )
+        .join('') +
+      '</div>'
+  } else if (name === 'new') {
+    title = '新建工作区'
+    text =
+      '<p>模拟新建目录，仅在本页有效。</p><input id="newname" placeholder="输入工作区名称" maxlength="64" aria-label="工作区名称"><div class="actions row">' +
+      cancel +
+      btn('create', '', '新建并切换', 'open') +
+      '</div>'
+  } else if (name === 'local') {
+    title = '打开本地工作区'
+    text =
+      '<p>以下为模拟目录，不会访问本机文件。</p>' +
+      examples.map(([n], i) => btn('open:' + i, 'folder', n, 'outline')).join('') +
+      '<div class="actions row">' +
+      cancel +
+      '</div>'
+  } else if (name === 'records') {
+    title = '工作区记录'
+    text =
+      '<p class="read">' +
+      esc(current().name) +
+      '</p><p>工作区指令与已发布产物的保存记录</p><div class="files">' +
+      (current().published.join('、') || '暂无工作区记录') +
+      '</div>'
+  } else if (name === 'confirm') {
+    title = '切换工作区？'
+    text =
+      '<p>「' +
+      esc(current().name) +
+      '」中有未保存的短剧修改。切换后将放弃这些修改。</p><div class="actions row">' +
+      cancel +
+      btn('confirm', '', '放弃修改并切换', 'outline') +
+      '</div>'
+  }
+  return (
+    '<div class="veil"><section class="sheet ' +
+    (name === 'compare' ? 'compare' : '') +
+    '" role="dialog" aria-modal="true" aria-label="' +
+    title +
+    '"><div class="row"><h2>' +
+    title +
+    '</h2>' +
+    spacer +
+    icon('cancel', 'close', '关闭') +
+    '</div>' +
+    text +
+    '<p role="alert" class="bad" hidden></p></section></div>'
+  )
+}
+function controls() {
+  const i = 'abc'.indexOf(variant)
+  $('footer').innerHTML =
+    '<span class="tag">工作区原型</span>' +
+    icon('prev', 'left', '上一方案') +
+    '<div class="choices">' +
+    shortTitle
+      .map((t, n) =>
+        btn(
+          'variant:' + 'abc'[n],
+          '',
+          t,
+          n === i ? 'selected' : '',
+          false,
+          'aria-pressed="' + (i === n) + '"',
+        ),
+      )
+      .join('') +
+    '</div>' +
+    icon('next', 'right', '下一方案') +
+    '<div class="sep"></div><label><select aria-label="场景">' +
+    Object.entries(cases)
+      .map(
+        ([k, t]) =>
+          '<option value="' +
+          k +
+          '" ' +
+          (k === sample ? 'selected' : '') +
+          '>场景 · ' +
+          t +
+          '</option>',
+      )
+      .join('') +
+    '</select>' +
+    svg('down') +
+    '</label>' +
+    btn('sheet:compare', 'list', '并排看', '', temporary()) +
+    btn('reset', 'reset', '重置') +
+    '<span class="count" title="仅统计工作台内的按钮点击，切换方案后清零"></span>'
+  const url = new URL(location.href)
+  url.searchParams.set('variant', variant)
+  url.searchParams.set('sample', sample)
+  if (url.href !== location.href) history.replaceState(null, '', url)
+}
+function count() {
+  $('.count').textContent = s.steps + ' 次点击'
+}
+function render() {
+  const y = $('#app').dataset.space === String(s.id) ? $('aside .scroller')?.scrollTop || 0 : 0
+  $('#app').dataset.space = String(s.id)
+  const hidden = s.folded || s.page === 'video'
+  $('#app').innerHTML =
+    '<div style="display:contents" ' +
+    (s.sheet ? 'inert' : '') +
+    '>' +
+    topBar() +
+    '<div class="shell">' +
+    (hidden ? '' : sidebar()) +
+    '<main>' +
+    content() +
+    '</main></div></div>' +
+    (s.sheet ? sheet() : '')
+  if ($('aside .scroller')) $('aside .scroller').scrollTop = y
+  const input = $('main textarea')
+  if (input) input.value = s.page === 'video' ? current().edit : (current().drafts[s.page] ?? '')
+  if ($('#dirty')) $('#dirty').textContent = current().edit !== current().script ? '未保存' : ''
+  controls()
+  count()
+  if (s.sheet) ($('.sheet input') || $('.sheet button'))?.focus({ preventScroll: true })
+}
+function change(v) {
+  variant = v
+  s.steps = 0
+  s.menu = ''
+  s.error = ''
+  s.sheet = ''
+  s.pending = null
+  render()
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]')
+  if (!b) {
+    if (!e.target.closest('.picker')) dismiss()
+    if (e.target.matches('.veil')) {
+      transition('cancel')
+      render()
+    }
+    return
+  }
+  const a = b.dataset.act
+  if (a === 'sheet:compare' && s.sheet) {
+    transition('cancel')
+    render()
+    return
+  }
+  if (a === 'prev' || a === 'next')
+    return change('abc'[('abc'.indexOf(variant) + (a === 'next' ? 1 : 2)) % 3])
+  if (a.startsWith('variant:')) return change(a.split(':')[1])
+  if (a === 'reset') {
+    reset()
+    render()
+    return
+  }
+  if (!b.closest('footer,.compare')) {
+    s.steps++
+    count()
+  }
+  if (a.startsWith('pop:')) return showMenu(a.slice(4), b)
+  dismiss()
+  transition(a, $('#newname')?.value)
+  if (s.error) {
+    $('.bad').hidden = false
+    $('.bad').textContent = s.error
+    return
+  }
+  render()
+})
+document.addEventListener('input', (e) => {
+  const input = e.target
+  if (input.matches('.picker input')) {
+    const results = [...document.querySelectorAll('.picker [data-result]')]
+    const q = input.value.toLowerCase().trim()
+    results.forEach((row) => (row.hidden = !row.textContent.toLowerCase().includes(q)))
+    $('.picker .none').hidden = results.some((row) => !row.hidden)
+  }
+  if (input.matches('.editor textarea')) {
+    current().edit = input.value
+    $('#dirty').textContent = current().edit !== current().script ? '未保存' : ''
+  }
+  if (input.matches('.composer textarea')) {
+    current().drafts[s.page] = input.value
+    const areaEl = $('aside .workspaceArea')
+    if (areaEl) {
+      const pos = areaEl.querySelector('.scroller').scrollTop
+      areaEl.outerHTML = area(variant)
+      $('aside .scroller').scrollTop = pos
+    }
+  }
+})
+document.addEventListener('change', (e) => {
+  if (!e.target.matches('footer select')) return
+  sample = e.target.value
+  reset()
+  render()
+})
+document.addEventListener('keydown', (e) => {
+  if (e.isComposing) return
+  if (e.key === 'Escape') {
+    if (s.menu) {
+      const anchor = $('[data-act="pop:' + s.menu + '"]')
+      dismiss()
+      anchor?.focus()
+    } else if (s.sheet) {
+      transition('cancel')
+      render()
+    }
+    return
+  }
+  if (e.target.matches('#newname') && e.key === 'Enter')
+    return document.querySelector('[data-act="create"]').click()
+  if (e.target.closest('input,textarea,select,[contenteditable]') || e.altKey || e.ctrlKey || e.metaKey)
+    return
+  if (['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    e.preventDefault()
+    change('abc'[('abc'.indexOf(variant) + (e.key === 'ArrowRight' ? 1 : 2)) % 3])
+  }
+})
+reset()
+render()
+</script>
+</html>

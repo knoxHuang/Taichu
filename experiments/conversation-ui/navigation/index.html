@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>太初 · 工作台导航对照</title>
+<style>
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
+:root{color-scheme:dark;--bg:#151619;--panel:linear-gradient(142deg,#212329,#191a1e 78%);--line:#ffffff13;--rim:#ffffff24;--text:#d5d7df;--ink:#f6f7f9;--sub:#a2a7b2;--accent:#d0f890;--chosen:#d0f89019;--hover:#ffffff0e;--side:clamp(184px,16.5vw,238px);font:13px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:var(--bg);color:var(--text)}
+body,h1,h2,p{margin:0}body,#app,aside,main,.home,.center,.rows,.flat,.group,.picker,.sheet{display:flex;flex-direction:column;min-height:0}
+body{height:100dvh}#app,main,.home,.grow,.rows,.fill{flex:1;min-width:0}
+#app{position:relative;overflow:hidden}
+header,.row,.shell,button,footer,label,.item,.brand,.composer div,.bar,.tools{display:flex;align-items:center;gap:8px}
+.shell{align-items:stretch;flex:1;min-height:0;gap:0}
+header{height:35px;flex:none;background:#191a1e;border-bottom:1px solid var(--line);box-shadow:inset 0 1px #ffffff0e;padding:0 12px 0 16px;color:var(--sub);font-size:12px}
+.lights{width:12px;height:12px;background:#fa6057;box-shadow:20px 0 #f6bc3d,40px 0 #39c847;border-radius:50%;margin-right:50px;flex:none}
+button,input,textarea,select{background:none;color:inherit;border:none;font:inherit;min-width:0}
+button,select{cursor:pointer;border-radius:8px;white-space:nowrap;flex:none}
+button{padding:4px 9px;min-height:28px;justify-content:center;transition:background .12s}
+button:hover:enabled,select:hover{background:var(--hover);color:var(--ink)}
+button:disabled{opacity:.46;cursor:default}
+:focus-visible{outline:1.5px solid var(--accent);outline-offset:-2px}
+input:focus,textarea:focus{outline:none}
+svg{width:16px;height:16px;flex:none}
+.mark{color:var(--accent);width:23px;height:23px}
+.icon{width:28px;padding:0;color:var(--sub)}
+.small,small{font-size:12px;color:var(--sub)}
+h1,h2,strong,b{color:var(--ink);font-weight:600}
+h1{font-size:21px}h2{font-size:17px}
+aside{background:var(--panel);width:var(--side);border-right:1px solid var(--line);padding:9px 8px 8px;gap:2px;overflow:auto;flex:none}
+aside button:not(.icon),.picker button{justify-content:flex-start;min-height:30px}
+aside button svg{color:var(--sub)}
+.brand{margin:0 0 7px 4px;gap:3px}
+.brand button:first-child{font-size:16px;letter-spacing:.05em;padding:0 5px}
+.selected,.selected svg,.current svg:last-child,.good{color:var(--accent)}
+.selected{background:var(--chosen)}
+.section{margin:11px 9px 3px;color:var(--sub);font-size:11px;letter-spacing:.04em;font-weight:550}
+.sep{height:1px;margin:6px;background:var(--line);flex:none}
+.flat,.group,.rows,.picker{overflow:auto;overscroll-behavior:contain}
+.flat,.group{flex:0 1 auto;gap:2px;min-height:30px}
+.group{max-height:158px}
+.current{color:var(--ink);font-weight:550}
+.dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+aside .dot{margin-left:auto;background:var(--accent)}
+.home{align-items:center;padding:0 22px 18px;background:radial-gradient(ellipse at 50% 37%,#bedf8010,transparent 54%)}
+.intro{flex:1;display:grid;place-content:center;text-align:center;position:relative;width:100%;min-height:0;padding-bottom:2%}
+.intro .mark{width:44px;height:44px;margin:0 auto 27px}
+.intro h1{font-size:22px;letter-spacing:.04em}
+.ridges{position:absolute;left:50%;top:calc(50% - 116px);transform:translateX(-50%);width:min(680px,100%);height:130px;color:var(--accent);pointer-events:none}
+.write{width:min(100%,clamp(680px,59vw,820px))}
+.write>button{margin-bottom:6px}
+.composer{background:linear-gradient(158deg,#303338,#25282d 48%);border:1px solid #ffffff29;border-radius:16px;padding:12px 12px 9px;box-shadow:0 6px 18px #0004,inset 0 1px #ffffff0a;color:var(--sub)}
+textarea{width:100%;resize:none;height:32px;color:var(--text)}
+textarea::placeholder{color:var(--sub)}
+.composer div{font-size:12px;gap:12px}
+.send{margin-left:auto;border-radius:50%;background:#ffffff10;width:27px;height:27px;display:grid;place-items:center}
+.pane,.center{width:min(100%,900px);margin:0 auto;padding:clamp(18px,3vw,40px);overflow:auto}
+.center{height:100%;overflow:hidden}
+.bar{margin-bottom:18px;flex-wrap:wrap}
+.filter{border:1px solid var(--rim);border-radius:8px;padding:6px 9px;gap:6px;color:var(--sub);min-width:0}
+.filter:focus-within{border-color:var(--accent)}
+.filter input{width:135px;color:var(--ink)}
+.item{gap:14px;padding:17px 4px;border-top:1px solid var(--line);flex:none}
+.item:first-child{border-top:0}
+.rows{border-block:1px solid var(--line)}
+.art{background:var(--chosen);border-radius:11px;width:38px;height:38px;display:grid;place-items:center;flex:none;color:var(--accent)}
+.art svg{width:21px;height:21px}
+.off .art{background:var(--hover);color:var(--sub)}
+.item b{font-size:14px}
+.item p,.pane p,.sheet p{color:var(--sub);margin:4px 0 5px}
+.meta{color:var(--sub);font-size:11.5px}
+.status{font-size:12px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.warn{color:#efc28c}
+.outline{border:1px solid var(--rim)}
+.open{background:var(--chosen);color:var(--accent)}
+.tools{gap:6px}
+.empty,.studio{display:grid;place-content:center;text-align:center;justify-items:center;gap:12px;flex:1;padding:24px;color:var(--sub)}
+.studio .art,.empty .art{width:52px;height:52px;border-radius:15px}
+.studio svg,.empty svg{width:28px;height:28px}
+.params{width:min(300px,42%);background:#1d1f23;border-left:1px solid var(--line);padding:18px;overflow:auto}
+.params p{color:var(--sub);margin:8px 0 24px}.params input{width:100%;accent-color:var(--accent);margin:12px 0}.params output{background:#121315;border-radius:5px;padding:3px 12px}
+.back{padding:7px 10px;border-bottom:1px solid var(--line)}
+.veil{position:absolute;inset:0;background:#08090bb0;display:grid;place-items:center;z-index:5}
+.sheet,.picker{background:#26282d;border:1px solid #ffffff30;border-radius:14px;box-shadow:0 16px 48px #0006,inset 0 1px #ffffff0f}
+.sheet{width:min(540px,94%);max-height:84%;padding:20px}
+.sheet .center{padding:0;height:auto;max-height:calc(84dvh - 100px)}
+.sheet .item{gap:10px;padding:13px 0}
+.sheet .rows{flex:auto}
+.sheet .empty button{color:var(--text)}
+.sheet .bar{margin-bottom:12px}
+.picker{position:absolute;z-index:7;padding:6px;gap:2px;width:230px;max-height:min(360px,80%);border-radius:10px}
+.picker button{width:100%}
+.picker .filter{margin-bottom:3px}
+.picker input{width:100%}
+footer{background:#202227;border-top:1px solid #ffffff25;padding:9px 10px;justify-content:center;flex-wrap:wrap;gap:6px;font-size:12px;position:relative;z-index:9}
+footer label{position:relative;gap:0}
+footer select{appearance:none;min-height:30px;border:1px solid var(--rim);background:#191b20;padding:4px 25px 4px 10px}
+footer label svg{position:absolute;right:7px;width:12px;pointer-events:none}
+footer label.active select{border-color:#bdde8d80;color:var(--accent)}
+footer .sep{height:20px;width:1px}
+footer .tag{color:var(--sub);margin-right:6px}
+[hidden]{display:none!important}
+@media(max-width:900px){footer{gap:3px}footer .tag,footer .sep{display:none}.item{gap:9px}.tools{flex-direction:column}.bar{margin-bottom:11px}.item p{font-size:12px}.center{padding:18px}.bar h1{font-size:18px}}
+@media(max-width:620px){aside{width:158px;padding-inline:5px}.brand{margin-left:0}.brand button:first-child{padding:0}.item{flex-wrap:wrap}.item .art,.lights,header .small{display:none}.tools{width:100%;flex-direction:row}.filter{width:100%}.home{padding-inline:10px}.item .row{flex-wrap:wrap}.intro h1{font-size:16px}.center{padding:10px}.sheet{padding:12px}footer select{padding-left:5px}.bar{gap:4px}}
+</style>
+<div id="app"></div>
+<footer aria-label="原型对照"></footer>
+<script>
+const paths = {
+  game: 'M7 6h10q3 0 4 5l1 6q0 4-4 2l-3-3H9l-3 3q-4 2-4-2l1-6q1-5 4-5zM6 11h4M8 9v4M15 12h.1M17 10h.1',
+  side: 'M3 4h18v16H3zM10 4v16M16 9l-3 3 3 3',
+  expand: 'M3 4h18v16H3zM10 4v16M14 9l3 3-3 3',
+  search: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5',
+  chat: 'M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M9 15l1-4 9-9 3 3-9 9z',
+  folder: 'M2 6q0-2 2-2h5l2 2h9q2 0 2 2v10q0 2-2 2H4q-2 0-2-2z',
+  video: 'M3 10h18v9q0 2-2 2H5q-2 0-2-2zM3 10 2 6l18-4 1 4zM7 5l3 3M13 4l3 3',
+  layers: 'm2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+  puzzle: 'M4 4h5a3 3 0 1 1 6 0h5v5a3 3 0 1 0 0 6v5h-5a3 3 0 1 0-6 0H4v-5a3 3 0 1 1 0-6z',
+  tool: 'M3 6h7m4 0h7M3 12h12m4 0h2M3 18h3m4 0h11M10 4v4M15 10v4M6 16v4',
+  gear: 'M10 3h4l1 2 2 1 2-.5 2 3-1 2v3l1 2-2 3-2-.5-2 1-1 2h-4l-1-2-2-1-2 .5-2-3 1-2v-3l-1-2 2-3 2 .5 2-1zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  left: 'm15 6-6 6 6 6',
+  right: 'm9 6 6 6-6 6',
+  down: 'm6 9 6 6 6-6',
+  back: 'M20 12H4m6-6-6 6 6 6',
+  up: 'M12 20V4m-7 7 7-7 7 7',
+  plus: 'M12 4v16M4 12h16',
+  close: 'M5 5l14 14M19 5 5 19',
+  check: 'm5 12 5 5 9-10',
+  list: 'M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1',
+  reset: 'M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2',
+}
+const svg = (k) =>
+  '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+  paths[k] +
+  '"/></svg>'
+const mark =
+  '<svg class="mark" viewBox="0 0 42 42" fill="currentColor" aria-hidden="true"><path d="M1 37 17.5 5H27L12 37ZM17 37 29 13 41 37H27l-3-7-3.5 7Z"/></svg>'
+const ridges =
+  '<svg class="ridges" viewBox="0 0 680 130" aria-hidden="true"><defs><linearGradient id="sky"><stop stop-color="currentColor" stop-opacity="0"/><stop offset=".27" stop-color="currentColor"/><stop offset=".73" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>' +
+  Array.from(
+    { length: 22 },
+    (_, i) =>
+      `<path fill="none" stroke="url(#sky)" opacity="${0.54 - 0.018 * i}" stroke-width=".7" d="M0 ${96 + i * 1.2} C90 ${96 + i * 1.1} 120 ${30 + i * 3.3} 177 ${35 + i * 3.5} S258 ${97 + i * 1.4} 340 ${97 + i} S458 ${22 + i * 3.2} 514 ${13 + i * 3.6} S610 ${85 + 1.5 * i} 680 ${66 + 2 * i}"/>`,
+  ).join('') +
+  '</svg>'
+
+// Each sample is immutable. Only the simulated workspace session owns enablement and drafts.
+const packs = [
+  ['短剧制作', 'VideoPack', '编写剧本、编排镜头、生成候选和导出成片。', 'video'],
+  ['游戏制作', 'GamePack', '模拟游戏编辑器，用于对照同名面板。', 'game'],
+  ['配音制作', 'Voice', '编排对白和配音片段。', 'video'],
+  ['分镜绘制', 'Board', '绘制和整理分镜。', 'layers'],
+  ['音轨编辑', 'Audio', '调整音轨与混音。', 'tool'],
+  ['字幕编排', 'Caption', '安排对白字幕与时间。', 'chat'],
+  ['动画制作', 'Motion', '编排关键帧动画。', 'video'],
+  ['海报设计', 'Poster', '设计宣传海报。', 'layers'],
+  ['图片编辑', 'Image', '裁切与调整照片。', 'layers'],
+  ['角色设计', 'Character', '绘制角色设定。', 'chat'],
+  ['场景设计', 'Scene', '布置场景。', 'layers'],
+  ['对白检查', 'Check', '在对话中检查对白，无独立页面。', 'check'],
+].map(([title, pack, desc, icon], id) => ({
+  id,
+  title,
+  pack,
+  desc,
+  icon,
+  view: id !== 11,
+  blocked: id === 9,
+}))
+// Only the isolated mixed fixture has a separately registered canvas provider.
+const control = {
+  id: 1,
+  title: '参数面板',
+  pack: 'Control',
+  desc: '独立测试控件，仅用于复现混合目录。',
+  icon: 'tool',
+  view: true,
+  utility: true,
+}
+const spaces = ['留灯', '一滴']
+const axes = [
+  ['顶部', '保留', '精简', '按场景'],
+  ['入口', '一级直达', '分组直达', '统一列表'],
+  ['管理', '分流', '统一弹窗', '统一页面'],
+]
+const params = new URLSearchParams(location.search)
+const choices = /^[abc]{3,4}$/.test(params.get('variant')) ? params.get('variant') : 'cbc'
+let modes = [...choices].map((c) => 'abc'.indexOf(c)),
+  axis = 1
+modes[3] ??= 2
+const counts = [0, 1, 2, 12, 'pair']
+const pair = () => count === 'pair'
+const samplePacks = () => (count === 2 ? [packs[0], control] : packs.slice(0, pair() ? 2 : count))
+let count = counts.find((n) => String(n) === params.get('n')) ?? 1
+if (pair()) axis = 3
+let s
+function reset() {
+  s = {
+    panel: false,
+    values: spaces.map(() => [1, 1]),
+    ws: 0,
+    collapsed: false,
+    page: 'home',
+    popup: '',
+    from: 'home',
+    disabled: spaces.map(() => new Set([10])),
+    drafts: ['', ''],
+    query: '',
+  }
+}
+function inventory() {
+  return samplePacks().map((p) => {
+    const enabled = !s.disabled[s.ws].has(p.id)
+    return { ...p, enabled, ready: enabled && !p.blocked }
+  })
+}
+function entries() {
+  const views = inventory().filter((p) => p.view && p.enabled && !p.utility)
+  if (!pair() || modes[3] === 2) return views
+  return views.flatMap((p) => [
+    p,
+    {
+      ...p,
+      local: true,
+      icon: 'tool',
+      title: modes[3] === 0 ? '参数面板' : p.title.slice(0, 2) + ' · 参数面板',
+    },
+  ])
+}
+const studio = () => typeof s.page === 'number'
+const dialog = () => s.page === 'manage' && (modes[2] === 1 || (modes[2] === 0 && count !== 2))
+function go(page) {
+  if (typeof page === 'number' && !inventory().some((p) => p.id === page && p.view && p.ready)) return
+  if (page === 'manage' && s.page !== 'manage') s.from = studio() ? 'home' : s.page
+  s.panel = false
+  s.page = page
+  s.query = ''
+  s.popup = ''
+}
+function change(action) {
+  const [key, v] = action.split(':')
+  const id = Number(v)
+  s.popup = ''
+  if (key === 'ws') {
+    s.ws = id
+    go('home')
+  }
+  if (key === 'fold') s.collapsed = !s.collapsed
+  if (key === 'go') go(v)
+  if (key === 'enter') go(id)
+  if (key === 'panel' && pair()) {
+    go(id)
+    s.panel = s.page === id
+  }
+  if (key === 'hide') s.panel = false
+  if (key === 'close') go(s.from)
+  if (key === 'toggle' && s.page === 'manage') {
+    const set = s.disabled[s.ws]
+    if (set.has(id)) set.delete(id)
+    else set.add(id)
+  }
+  if (key === 'reset') reset()
+}
+const $ = (q) => document.querySelector(q)
+const icon = (a, k, label) =>
+  `<button class="icon" data-act="${a}" title="${label}" aria-label="${label}">${svg(k)}</button>`
+const btn = (a, k, t, cls = '', disabled = false, extra = '') =>
+  `<button data-act="${a}" class="${cls}" ${disabled ? 'disabled' : ''} ${extra}>${k ? svg(k) : ''}${t}</button>`
+const spacer = '<span class="grow"></span>'
+function workspace(side = false, compose = false) {
+  return btn(
+    'pop:spaces',
+    side || compose ? 'folder' : '',
+    spaces[s.ws] + svg('down') + (side ? '<i class="dot"></i>' : ''),
+    side ? 'current' : 'small',
+    false,
+    'data-ws title="切换工作区"',
+  )
+}
+function title(page, hidden) {
+  const home = page === 'home'
+  const name =
+    typeof page === 'number'
+      ? samplePacks()[page].title
+      : { home: '首页', manage: '能力中心', assets: '素材', settings: '设置' }[page]
+  const display = modes[0] === 0 || (modes[0] === 2 && hidden)
+  const segment = display
+    ? (modes[0] === 2 && !studio() ? workspace() : `<span data-ws>${spaces[s.ws]}</span>`) +
+      svg('right')
+    : ''
+  return `<header><div class="lights"></div>
+ ${s.collapsed && !studio() ? icon('fold', 'expand', '展开侧栏') : ''}
+ ${segment}${display || !home ? '<strong>' + name + '</strong>' : ''}${spacer}
+ ${hidden && !studio() ? icon('go:home', 'chat', '新对话') + icon('pop:search', 'search', '搜索') : ''}
+ <span class="small">离线草稿</span>${icon('pop:history', 'reset', '工作区记录')}</header>`
+}
+const launch = (p) =>
+  btn(
+    (p.local ? 'panel:' : 'enter:') + p.id,
+    p.icon,
+    p.title + (p.blocked ? '<small>暂不可用</small>' : ''),
+    '',
+    !p.ready,
+    p.blocked ? 'title="依赖未就绪"' : '',
+  )
+function sidebar(page) {
+  const nav = (id, k, t) => btn('go:' + id, k, t, page === id ? 'selected' : '')
+  const list = entries().map(launch).join('')
+  const assets = nav('assets', 'layers', '素材')
+  const group = list
+    ? [
+        '<div class="flat">' + list + assets + '</div>',
+        '<div class="section">能力　' +
+          entries().length +
+          '</div><div class="group">' +
+          list +
+          '</div>',
+        btn('pop:list', 'list', '能力列表' + spacer + svg('right')),
+      ][modes[1]]
+    : ''
+  return `<aside>
+ <div class="brand">${btn('go:home', '', mark + '<b>太初</b>')}${spacer}${icon('fold', 'side', '收起侧栏')}${icon('pop:search', 'search', '搜索')}</div>
+ ${nav('home', 'chat', '新对话')}${modes[1] === 0 && list ? '' : assets}${group}
+ <div class="section">工作区</div>${workspace(true)}
+ ${btn('ws:' + (1 - s.ws), 'folder', spaces[1 - s.ws])}
+ ${spacer}<div class="sep"></div>${nav('manage', 'puzzle', '能力中心')}${nav('settings', 'gear', '设置')}
+ </aside>`
+}
+function home() {
+  return `<section class="home"><div class="intro">${ridges}${mark}<h1>我们要创作什么？</h1></div>
+ <div class="write">${modes[0] === 2 ? '' : workspace(false, true)}
+ <div class="composer"><textarea aria-label="模拟草稿" placeholder="先写下想法，连接模型后发送…"></textarea>
+ <div>${svg('plus')} <i class="dot"></i>选择模型${svg('down')}<span class="send">${svg('up')}</span></div></div></div></section>`
+}
+const art = (k) => '<div class="art">' + svg(k) + '</div>'
+function card(p) {
+  const state = !p.enabled ? '已停用' : p.blocked ? '依赖未就绪' : '可用'
+  const source = p.id === 0 ? '内置' : '模拟'
+  return `<article class="item ${p.ready ? '' : 'off'}" data-id="${p.id}">
+ ${art(p.icon)}<div class="fill"><div class="row"><b>${p.title}</b>
+ <span class="status ${!p.enabled ? 'small' : p.blocked ? 'warn' : 'good'}"><i class="dot"></i>${state}</span></div>
+ <p>${p.desc}</p><div class="meta">${source} · ${p.pack}　v1${p.view ? '' : '　·　对话内使用'}</div></div>
+ <div class="tools">${p.view ? btn('enter:' + p.id, '', '进入', 'open', !p.ready, 'aria-label="进入' + p.title + '"') : ''}
+ ${btn('toggle:' + p.id, '', p.enabled ? '停用' : '启用', 'outline', false, 'aria-label="' + (p.enabled ? '停用' : '启用') + p.title + '"')}</div></article>`
+}
+function center() {
+  const split = modes[2] === 0
+  const list = inventory().filter((p) => !split || (count === 2 ? p.utility : p.id === 0))
+  const close = dialog() ? icon('close', 'close', '关闭') : ''
+  const bar = '<div class="bar"><h1>能力中心</h1>' + spacer
+  if (split && count !== 2 && list.length) {
+    const p = list[0]
+    return (
+      bar +
+      close +
+      '</div><div class="empty">' +
+      art('puzzle') +
+      '<b>VideoPack · 短剧制作</b><p>' +
+      p.desc +
+      '</p>' +
+      btn('enter:0', '', '进入短剧制作', '', !p.ready) +
+      btn('toggle:0', '', p.enabled ? '停用' : '启用') +
+      '</div>'
+    )
+  }
+  const heading =
+    bar +
+    (list.length
+      ? `<small>已接入 ${list.length} 项</small><label class="filter">${svg('search')}<input aria-label="搜索能力" placeholder="搜索名称或能力包"></label>`
+      : '') +
+    close +
+    '</div>'
+  return (
+    '<section class="center">' +
+    heading +
+    (list.length
+      ? '<div class="rows">' +
+        list.map(card).join('') +
+        '<div class="empty" hidden>未找到匹配能力</div></div>'
+      : '<div class="empty">' +
+        art('puzzle') +
+        '<h2>尚未接入能力包</h2><p>当前工作区没有可管理的能力。</p></div>') +
+    '</section>'
+  )
+}
+function content(page) {
+  if (page === 'home') return home()
+  if (page === 'manage') return center()
+  if (page === 'assets')
+    return '<section class="pane"><h1>项目素材</h1><p>当前工作区还没有已发布的产物。</p></section>'
+  if (page === 'settings')
+    return (
+      '<section class="pane"><h1>设置</h1><p>管理当前工作区接入的能力。</p>' +
+      btn('go:manage', 'puzzle', '能力中心', 'outline') +
+      '</section>'
+    )
+  const p = samplePacks()[page]
+  if (pair()) {
+    const field = page === 0 ? '镜头时长（秒）' : '角色速度（格/秒）'
+    const val = s.values[s.ws][page]
+    const editor =
+      '<section class="studio">' +
+      art(p.icon) +
+      '<small>' +
+      p.pack +
+      '　/　模拟编辑器</small><h1>' +
+      p.title +
+      '</h1><p>' +
+      (page === 0 ? '镜头 01' : '角色 01') +
+      '</p></section>'
+    const panel =
+      '<section class="params"><div class="row"><b>参数面板</b>' +
+      spacer +
+      icon('hide', 'close', '收起参数面板') +
+      '</div><p>' +
+      p.title +
+      ' / ' +
+      (page === 0 ? '镜头 01' : '角色 01') +
+      '</p><label>' +
+      field +
+      spacer +
+      '<output>' +
+      val +
+      '</output></label><input aria-label="' +
+      field +
+      '" type="range" min="1" max="4" value="' +
+      val +
+      '"></section>'
+    return (
+      '<div class="back row">' +
+      btn('go:home', 'back', '工作台') +
+      spacer +
+      btn(s.panel ? 'hide' : 'panel:' + page, 'tool', '参数面板', s.panel ? 'selected' : '') +
+      '</div><div class="shell">' +
+      editor +
+      (s.panel ? panel : '') +
+      '</div>'
+    )
+  }
+  return (
+    '<div class="back">' +
+    btn('go:home', 'back', '工作台') +
+    '</div><section class="studio">' +
+    art(p.icon) +
+    '<small>' +
+    p.pack +
+    '　/　' +
+    p.title +
+    '</small><h1>' +
+    (p.id === 0 ? '开始一部短剧' : p.title) +
+    '</h1><p>' +
+    p.desc +
+    '</p><small>已进入模拟页面，原型仅演示导航</small></section>'
+  )
+}
+
+function filter(input) {
+  const root = input.closest('.picker,.center')
+  const q = input.value.trim().toLowerCase()
+  const rows = [...root.querySelectorAll('.item,button[data-result]')]
+  rows.forEach((el) => (el.hidden = !el.textContent.toLowerCase().includes(q)))
+  root.querySelector('.empty').hidden = rows.some((el) => !el.hidden)
+  if (root.matches('.center')) s.query = input.value
+}
+function popup(type, target) {
+  if (s.popup === type) return dismiss()
+  dismiss()
+  s.popup = type
+  const picker = document.createElement('div')
+  picker.className = 'picker'
+  picker.setAttribute('role', 'dialog')
+  const ws = spaces
+    .map((name, i) => btn('ws:' + i, 'folder', name + (s.ws === i ? spacer + svg('check') : '')))
+    .join('')
+  if (type === 'spaces') picker.innerHTML = '<div class="section">切换工作区</div>' + ws
+  if (type === 'list')
+    picker.innerHTML = '<div class="section">能力列表</div>' + entries().map(launch).join('')
+  if (type === 'history')
+    picker.innerHTML =
+      '<div class="section">工作区记录</div><p style="padding:10px">原型没有真实操作记录。</p>'
+  if (type === 'search') {
+    picker.innerHTML =
+      '<label class="filter">' +
+      svg('search') +
+      '<input placeholder="搜索工作区或能力"></label>' +
+      ws +
+      entries().map(launch).join('') +
+      btn('go:manage', 'puzzle', '能力中心') +
+      '<p class="empty" hidden>无匹配内容</p>'
+    picker.querySelectorAll('button').forEach((b) => (b.dataset.result = ''))
+  }
+  $('#app').append(picker)
+  const r = target.getBoundingClientRect()
+  picker.style.left = Math.max(6, Math.min(r.left, innerWidth - picker.offsetWidth - 8)) + 'px'
+  picker.style.top =
+    Math.max(6, Math.min(r.bottom + 4, $('#app').offsetHeight - picker.offsetHeight - 6)) + 'px'
+  picker.querySelector('input,button')?.focus({ preventScroll: true })
+}
+function dismiss() {
+  $('.picker')?.remove()
+  s.popup = ''
+}
+function controls() {
+  const select = (label, values, i, current) =>
+    `<label class="${i === axis ? 'active' : ''}"><select aria-label="${label}" data-axis="${i}">${values.map((v, j) => `<option ${j === current ? 'selected' : ''} value="${j}">${label} · ${v}</option>`).join('')}</select>${svg('down')}</label>`
+  $('footer').innerHTML =
+    '<span class="tag">离线原型</span>' +
+    icon('prev', 'left', '上一方案 ←') +
+    axes.map(([label, ...values], i) => select(label, values, i, modes[i])).join('') +
+    (pair() ? select('面板', ['全局同名', '加前缀', '编辑器内'], 3, modes[3]) : '') +
+    icon('next', 'right', '下一方案 →') +
+    '<div class="sep"></div>' +
+    select('样例', ['空', '1 项', '混合 2 项', '12 项', '同名面板'], 4, counts.indexOf(count)) +
+    btn('reset', 'reset', '重置')
+  const url = new URL(location.href)
+  url.searchParams.set(
+    'variant',
+    modes
+      .slice(0, pair() ? 4 : 3)
+      .map((v) => 'abc'[v])
+      .join(''),
+  )
+  url.searchParams.set('n', count)
+  if (url.href !== location.href) history.replaceState(null, '', url)
+}
+function render() {
+  const page = dialog() ? s.from : s.page
+  const hidden = s.collapsed || studio()
+  const y = $('.rows')?.scrollTop || 0
+  const old = $('aside .group,aside .flat')?.scrollTop || 0
+  $('#app').innerHTML =
+    '<div style="display:contents" ' +
+    (dialog() ? 'inert' : '') +
+    '>' +
+    title(page, hidden) +
+    '<div class="shell">' +
+    (hidden ? '' : sidebar(page)) +
+    '<main>' +
+    content(page) +
+    '</main></div></div>' +
+    (dialog()
+      ? '<div class="veil"><div class="sheet" role="dialog" aria-label="能力中心">' +
+        center() +
+        '</div></div>'
+      : '')
+  if ($('aside .group,aside .flat')) $('aside .group,aside .flat').scrollTop = old
+  if ($('textarea')) $('textarea').value = s.drafts[s.ws]
+  const search = $('.center input')
+  if (search) {
+    search.value = s.query
+    filter(search)
+    $('.rows').scrollTop = y
+  }
+}
+function variant(i, value) {
+  axis = i
+  modes[i] = (value + 3) % 3
+  dismiss()
+  if (i === 2 && s.page !== 'manage') go('manage')
+  controls()
+  render()
+}
+document.addEventListener('focusin', (e) => {
+  if (!e.target.matches('select') || +e.target.dataset.axis === 4) return
+  axis = +e.target.dataset.axis
+  document
+    .querySelectorAll('footer label')
+    .forEach((el, i) => el.classList.toggle('active', i === axis))
+})
+document.addEventListener('change', (e) => {
+  if (!e.target.matches('select')) return
+  const i = +e.target.dataset.axis,
+    v = +e.target.value
+  if (i === 4) {
+    count = counts[v]
+    axis = pair() ? 3 : 1
+    const manage = s.page === 'manage'
+    reset()
+    if (manage) go('manage')
+    controls()
+    render()
+  } else variant(i, v)
+})
+document.addEventListener('input', (e) => {
+  if (e.target.matches('textarea')) s.drafts[s.ws] = e.target.value
+  if (e.target.matches('input[type=range]')) {
+    s.values[s.ws][s.page] = +e.target.value
+    $('output').value = e.target.value
+  } else if (e.target.matches('input')) filter(e.target)
+})
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]')
+  if (!b) {
+    if (e.target.matches('.veil')) {
+      go(s.from)
+      render()
+    }
+    if (!e.target.closest('.picker')) dismiss()
+    return
+  }
+  const a = b.dataset.act
+  if (a.startsWith('pop:')) return popup(a.slice(4), b)
+  if (a === 'prev' || a === 'next') return variant(axis, modes[axis] + (a === 'next' ? 1 : -1))
+  change(a)
+  render()
+  if (a.startsWith('toggle:')) $('[data-act="' + a + '"]')?.focus({ preventScroll: true })
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (s.popup) dismiss()
+    else if (dialog()) {
+      go(s.from)
+      render()
+    }
+    return
+  }
+  if (e.target.closest('textarea,input,select,[contenteditable]') || e.altKey || e.metaKey || e.ctrlKey)
+    return
+  if (['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    e.preventDefault()
+    variant(axis, modes[axis] + (e.key === 'ArrowRight' ? 1 : -1))
+  }
+})
+reset()
+controls()
+render()
+</script>
+</html>

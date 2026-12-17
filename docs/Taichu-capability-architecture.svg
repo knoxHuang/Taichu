@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1080" viewBox="0 0 1360 1080" role="img" aria-labelledby="title desc">
+  <title id="title">太初能力架构 · 从创建到执行</title>
+  <desc id="desc">创建 Skill 辅助起草能力包。审核并启用后，Core 注册动作。工作台、Pi 和外部 Agent 通过同一授权入口，调用视图、任务或外部服务。依据实际结果返回回执。</desc>
+  <defs>
+    <style>
+      text {font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;fill:#17332f;font-size:21px}
+      .h {font-size:41px;font-weight:650;letter-spacing:1px}
+      .label {font-size:23px;font-weight:600}
+      .tag {font-size:17px;font-weight:600;letter-spacing:1.1px}
+      .sub {font-size:18px;fill:#50665e}
+      .note {font-size:17px;fill:#50665e}
+      .card {fill:#fff;stroke:#c9d5d0;stroke-width:1.6}
+      .future {fill:#fff;stroke:#8d9f9a;stroke-width:1.8;stroke-dasharray:7 5}
+      .path {fill:none;stroke:#287964;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+      .arrow {marker-end:url(#arrow)}
+      .guide {fill:none;stroke:#996020;stroke-width:2.6;stroke-dasharray:7 6;marker-end:url(#guide)}
+      .green {fill:#176b55}
+      .white {fill:white}
+      .muted {fill:#c6e1d6;font-size:18px}
+      .amber {fill:#925316}
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10L2.6 5Z" fill="#287964"/>
+    </marker>
+    <marker id="guide" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10L2.6 5Z" fill="#996020"/>
+    </marker>
+  </defs>
+  <rect width="1360" height="1080" fill="#f6f8f5"/>
+  <path d="M48 77L70 32H83L61 77ZM68 77L84 45L100 77H86L84 71L81 77Z" fill="#21694e"/>
+  <text x="119" y="72" class="h">太初能力架构</text>
+  <text x="423" y="70" class="sub">一次定义业务动作，多个入口共用</text>
+  <rect x="1139" y="32" width="173" height="47" rx="23" fill="#e0eee5"/>
+  <text x="1226" y="62" text-anchor="middle" class="tag green">目标设计 · 非现状</text>
+  <path d="M48 103H1312" stroke="#cbd8d0"/>
+  <g id="author">
+    <text x="48" y="145" class="label green">01　创建能力</text>
+    <text x="247" y="144" class="sub">开发阶段 · Skill 辅助起草，审核后才能接入</text>
+    <rect x="48" y="168" width="265" height="111" rx="15" fill="#fcefdc" stroke="#e4bf8f"/>
+    <text x="71" y="211" class="label amber">能力创建 Skill</text>
+    <text x="71" y="247" class="sub">从需求中识别缺少的动作</text>
+    <rect x="366" y="168" width="266" height="111" rx="15" class="card"/>
+    <text x="389" y="211" class="label">能力包草案</text>
+    <text x="389" y="247" class="sub">动作契约、实现与样例</text>
+    <rect x="685" y="168" width="266" height="111" rx="15" class="card"/>
+    <text x="708" y="211" class="label">验证、审核与启用</text>
+    <text x="708" y="247" class="sub">来源、依赖、权限、结果</text>
+    <rect x="1004" y="168" width="308" height="111" rx="15" fill="#dfefe6" stroke="#a6cbba"/>
+    <text x="1028" y="211" class="label green">Core 登记就绪动作</text>
+    <text x="1028" y="247" class="sub">就绪动作进入统一能力目录</text>
+    <path class="path arrow" d="M313 224H359"/>
+    <path class="path arrow" d="M632 224H678"/>
+    <path class="path arrow" d="M951 224H997"/>
+    <path class="path arrow" d="M1158 280V320H821V381"/>
+  </g>
+  <g id="runtime">
+    <text x="48" y="337" class="label green">02　使用能力</text>
+    <text x="247" y="336" class="sub">运行阶段 · 可见工具随目标变化，每次执行都复核授权</text>
+    <text x="49" y="390" class="tag">调用入口</text>
+    <text x="971" y="390" class="tag">能力提供者</text>
+    <rect x="48" y="411" width="342" height="104" rx="16" class="card"/>
+    <text x="72" y="453" class="label">工作台 / CLI</text>
+    <text x="72" y="487" class="sub">手动控件、快捷键、命令行</text>
+    <rect x="48" y="545" width="342" height="144" rx="16" fill="#e7f1ea" stroke="#9bc2af" stroke-width="1.6"/>
+    <text x="72" y="586" class="label green">Pi Agent ＋ 适配器</text>
+    <text x="72" y="622" class="sub">运行时 Skill 提供专业步骤</text>
+    <text x="72" y="656" class="sub">Agent 选择工具并提交参数</text>
+    <rect x="48" y="719" width="342" height="104" rx="16" class="future"/>
+    <text x="72" y="761" class="label">外部 Agent</text>
+    <text x="72" y="795" class="sub">通过太初 MCP Server 请求</text>
+
+    <rect x="486" y="389" width="388" height="455" rx="22" fill="#103e34"/>
+    <text x="516" y="438" class="white" style="font-size:29px;font-weight:600">太初 Core</text>
+    <text x="842" y="436" class="tag" text-anchor="end" style="fill:#ace0c5">统一授权与派发</text>
+    <path d="M516 461H844M516 584H844M516 709H844" stroke="#45695e" stroke-width="1.5"/>
+    <text x="516" y="503" class="label white">筛选当前可用动作</text>
+    <text x="516" y="535" class="muted">工作区 · 目标 · 能力版本 · 就绪状态</text>
+    <text x="516" y="565" class="muted">按需提供 Tool 描述与资料</text>
+    <text x="516" y="628" class="label white">复核每次操作</text>
+    <text x="516" y="661" class="muted">身份 · 参数 · 权限 · 副作用</text>
+    <text x="516" y="691" class="muted">需要确认时等待用户决定</text>
+    <text x="516" y="753" class="label white">派发并跟踪执行</text>
+    <text x="516" y="787" class="muted">绑定请求与目标修订</text>
+    <text x="516" y="817" class="muted">取消 · 去重 · 拒绝过期结果</text>
+
+    <rect x="970" y="411" width="342" height="104" rx="16" class="card"/>
+    <text x="994" y="453" class="label">交互式视图</text>
+    <text x="994" y="487" class="sub">声明式控件与预览</text>
+    <rect x="970" y="545" width="342" height="144" rx="16" class="card"/>
+    <text x="994" y="586" class="label">受信任务处理器</text>
+    <text x="994" y="622" class="sub">受信计算、结果校验</text>
+    <text x="994" y="656" class="sub">返回结果或暂存产物</text>
+    <rect x="970" y="719" width="342" height="104" rx="16" class="future"/>
+    <text x="994" y="761" class="label">外部应用与服务</text>
+    <text x="994" y="795" class="sub">太初 MCP Client 调用对端工具</text>
+
+    <path class="path" d="M390 463H422V771H390"/>
+    <path class="path arrow" d="M390 642H479"/>
+    <circle cx="422" cy="642" r="5" fill="#287964"/>
+    <path class="guide" d="M486 553H458V580H397"/>
+    <path class="path" d="M874 771H922V463"/>
+    <path class="path arrow" d="M922 463H963"/>
+    <path class="path arrow" d="M922 617H963"/>
+    <path class="path arrow" d="M922 771H963"/>
+    <circle cx="922" cy="617" r="5" fill="#287964"/>
+    <path class="path arrow" d="M1141 515V530H1334V874H1087V919"/>
+    <path class="path" d="M1312 617H1334M1312 771H1334"/>
+    <circle cx="1334" cy="617" r="4.5" fill="#287964"/>
+    <circle cx="1334" cy="771" r="4.5" fill="#287964"/>
+  </g>
+  <g id="result">
+    <text x="48" y="895" class="label green">03　回读结果</text>
+    <text x="247" y="894" class="sub">每次回执关联原请求，预览成功不等于作品已发布</text>
+    <rect x="48" y="926" width="1264" height="96" rx="16" fill="#dfefe6"/>
+    <text x="1090" y="965" class="label green" text-anchor="middle">执行者返回实际结果</text>
+    <text x="1090" y="997" class="sub" text-anchor="middle">读数、修改差异或产物引用</text>
+    <path class="path arrow" d="M895 974H810"/>
+    <text x="648" y="965" class="label green" text-anchor="middle">Core 核对证据</text>
+    <text x="648" y="997" class="sub" text-anchor="middle">区分成功、失败和结果未明</text>
+    <path class="path arrow" d="M480 974H395"/>
+    <text x="217" y="965" class="label green" text-anchor="middle">回到发起方</text>
+    <text x="217" y="997" class="sub" text-anchor="middle">更新界面或让 Agent 继续</text>
+    <path class="path arrow" d="M52 1052H93"/>
+    <text x="109" y="1058" class="note">处理方向</text>
+    <path class="guide" d="M266 1052H307"/>
+    <text x="322" y="1058" class="note">按需提供工具描述</text>
+    <rect x="552" y="1042" width="42" height="20" rx="5" class="future"/>
+    <text x="608" y="1058" class="note">可选的 MCP 连接</text>
+    <text x="1310" y="1058" class="note" text-anchor="end">Skill 不授予权限，模型不持有执行票据</text>
+  </g>
+</svg>

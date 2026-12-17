@@ -1,0 +1,15 @@
+{
+  "id": "videopack",
+  "api": 1,
+  "release": 1,
+  "minHost": 2,
+  "version": 1,
+  "requires": [],
+  "kind": "studio",
+  "permission": "project",
+  "action": "video",
+  "input": "document",
+  "output": "media",
+  "title": "短剧制作",
+  "description": "编写剧本、编排镜头、生成候选和导出成片。"
+}

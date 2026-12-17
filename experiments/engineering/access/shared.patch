@@ -1,0 +1,78 @@
+diff --git a/src/renderer/chat/Composer.tsx b/src/renderer/chat/Composer.tsx
+index e6060d6..dc9d2b6 100644
+--- a/src/renderer/chat/Composer.tsx
++++ b/src/renderer/chat/Composer.tsx
+@@ -121,7 +121,7 @@ export function Composer({
+   const more = menu === 'more' || menu === 'files'
+   return (
+     <div className="entry" ref={root}>
+-      {current && s && <Panel key={selected} s={s} pack={current} close={()=>{select('');field.current?.focus()}} />}
++      {current && s && <Panel key={selected} s={s} pack={current} {...chat.panelDraft(current)} close={()=>{select('');field.current?.focus()}} />}
+       <ChatError chat={chat} online={canChat} />
+       <div className="composeBlock">
+         <div className="composer">
+diff --git a/src/renderer/chat/Panel.tsx b/src/renderer/chat/Panel.tsx
+index 6f52473..e791c35 100644
+--- a/src/renderer/chat/Panel.tsx
++++ b/src/renderer/chat/Panel.tsx
+@@ -4,9 +4,14 @@ import { LiftGrid } from './LiftGrid.tsx'
+ 
+ const views = new Map([['lift-grid', LiftGrid]])
+ 
+-export function Panel({ s, pack, close }: {s: Snapshot; pack: PanelInfo; close: () => void}) {
++export function Panel({ s, pack, close, input, edit }: {
++  s: Snapshot
++  pack: PanelInfo
++  close: () => void
++  input: string
++  edit: (value: string) => void
++}) {
+   const View = pack.view && views.get(pack.view)
+-  const [input, edit] = useState(pack.example)
+   const [goal, setGoal] = useState('')
+   const [busy, wait] = useState(false)
+   const [status, report] = useState('')
+@@ -18,7 +23,7 @@ export function Panel({ s, pack, close }: {s: Snapshot; pack: PanelInfo; close:
+       const result = await window.taichu.panel({op:'panel', id:pack.id, generation:pack.generation,
+         workspaceId:s.workspaceId, base:s.revision, epoch:s.epoch, command:crypto.randomUUID(),
+         mode, input:mode === 'suggest' ? goal : input})
+-      if (result.suggestion) edit(result.suggestion)
++      if (result.suggestion && ref.current?.open) edit(result.suggestion)
+       report(result.error || (mode === 'suggest' ? '请核对参数' : '已发布'))
+     } finally { wait(false) }
+   }
+diff --git a/src/renderer/chat/useChat.ts b/src/renderer/chat/useChat.ts
+index d53f91e..f139fe4 100644
+--- a/src/renderer/chat/useChat.ts
++++ b/src/renderer/chat/useChat.ts
+@@ -1,6 +1,6 @@
+ import { useMemo, useState, useRef } from 'react'
+ import { threadSummaries } from '../../shared/threads.ts'
+-import type { Snapshot, Offer, CanvasState } from '../../shared/protocol.ts'
++import type { Snapshot, Offer, CanvasState, PanelInfo } from '../../shared/protocol.ts'
+ import { scope } from '../workspace.ts'
+ type Input = { text: string; files: File[]; error?: string; retry?: boolean; plan?: boolean }
+ // The desktop sends text fragments, but only the active answer needs to
+@@ -36,6 +36,14 @@ export function useChat(
+   const key = scope(s)
+   const [selection, setSelection] = useState<Record<string, string>>({})
+   const [inputs, setInputs] = useState<Record<string, Input>>({})
++  const [panelInputs, setPanelInputs] = useState<Record<string, string>>({})
++  function panelDraft(pack: PanelInfo) {
++    const owner = JSON.stringify([key, pack.id, pack.generation])
++    return {
++      input: panelInputs[owner] ?? pack.example,
++      edit: (value: string) => setPanelInputs(all => ({ ...all, [owner]: value })),
++    }
++  }
+   const [pending, setPending] = useState<Pending>()
+   const reading = useRef(false)
+   const initial = useMemo(() => crypto.randomUUID(), [key])
+@@ -170,6 +178,7 @@ export function useChat(
+   }
+   return {
+     thread,
++    panelDraft,
+     threads: threads
+       .filter((t) => !archived.has(t.id))
+       .map((t) => ({ ...t, pinned: !!s?.threadMeta?.[t.id]?.pinned }))

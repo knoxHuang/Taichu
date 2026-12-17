@@ -1,0 +1,7 @@
+[
+  {
+    "id": "gamepack", "feature": "gamepack", "action": "gamepack",
+    "imports": ["zod", "node:fs"], "data": "export",
+    "tools": [{ "name": "gamepack_pad", "version": 1, "effect": "read" }]
+  }
+]

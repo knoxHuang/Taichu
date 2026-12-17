@@ -1,0 +1,16 @@
+{
+  "project": {
+    "format": 1,
+    "name": "工具验收",
+    "idea": "",
+    "style": "",
+    "cast": [],
+    "locations": [],
+    "episodes": [
+      { "id": "episode1", "name": "第一集", "script": "", "shots": [], "sounds": [] }
+    ],
+    "captions": { "size": 46, "bottom": 12, "color": "white", "enabled": true },
+    "budget": { "limit": 0, "shotLimit": 0, "batch": 3 }
+  },
+  "queries": { "video_summary": {}, "video_check": {}, "video_episodes": {} }
+}

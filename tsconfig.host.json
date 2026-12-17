@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.check.json",
+  "exclude": ["tests/studio.test.ts", "tests/fixtures/videoService.ts"]
+}

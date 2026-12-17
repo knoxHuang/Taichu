@@ -1,0 +1,2969 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>太初 · 对话工作台</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      --ink: #202f32;
+      --muted: #647471;
+      --edge: #dee5e1;
+      --green: #116f62;
+      --pale: #e4f1ec;
+      --paper: #fafbf9;
+      font:
+        14px/1.55 -apple-system,
+        BlinkMacSystemFont,
+        'PingFang SC',
+        'Microsoft YaHei',
+        sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    body,
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    button,
+    select,
+    input,
+    textarea {
+      font: inherit;
+      color: inherit;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button {
+      background: transparent;
+      border: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      white-space: nowrap;
+      padding: 7px 11px;
+      border-radius: 9px;
+      transition:
+        background 0.15s,
+        color 0.15s;
+    }
+    button:hover {
+      background: #182e2910;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid #359388;
+      outline-offset: 2px;
+    }
+    svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      stroke-width: 1.75;
+    }
+    button.it {
+      padding: 7px;
+    }
+    small,
+    .sub {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 400;
+    }
+    .line,
+    .bar,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .bar {
+      justify-content: space-between;
+    }
+    .grow {
+      flex: 1;
+      min-width: 0;
+    }
+    .wrap {
+      flex-wrap: wrap;
+    }
+    .primary,
+    .primary:disabled {
+      background: var(--green);
+      color: white;
+      font-weight: 500;
+    }
+    .primary:hover:enabled {
+      background: #075a4e;
+    }
+    .outline,
+    select,
+    input[type='number'] {
+      background: white;
+      border: 1px solid var(--edge);
+      border-radius: 9px;
+    }
+    .on,
+    .on:hover {
+      color: var(--green);
+      background: var(--pale);
+      font-weight: 550;
+    }
+    #app {
+      display: grid;
+      grid-template-columns: 218px minmax(0, 1fr);
+      height: calc(100dvh - 48px);
+      overflow: hidden;
+    }
+    aside {
+      display: flex;
+      flex-direction: column;
+      overflow: auto;
+      border-right: 1px solid var(--edge);
+      padding: 18px 14px;
+      background: #f1f4f1;
+      gap: 4px;
+    }
+    .brand {
+      padding: 0 2px 19px 9px;
+      font-weight: 650;
+      font-size: 21px;
+      letter-spacing: 2px;
+    }
+    .logo {
+      width: 33px;
+      height: 33px;
+    }
+    aside > button {
+      justify-content: flex-start;
+      gap: 12px;
+      padding: 10px 13px;
+      font-weight: 450;
+    }
+    aside .new {
+      margin-bottom: 10px;
+      background: #dbece5;
+      color: #155f51;
+      font-weight: 550;
+    }
+    aside .new:hover {
+      background: #cee5da;
+    }
+    aside h3 {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 450;
+      margin: 22px 12px 5px;
+    }
+    aside .end {
+      margin-top: 10px;
+      border-top: 1px solid #d8dfda;
+      padding: 17px 6px 0;
+      justify-content: flex-start;
+      text-align: left;
+      border-radius: 0;
+    }
+    .avatar {
+      width: 33px;
+      height: 33px;
+      display: grid;
+      place-items: center;
+      background: white;
+      border: 1px solid var(--edge);
+      border-radius: 10px;
+      color: var(--green);
+    }
+    #app.small {
+      grid-template-columns: 1fr;
+    }
+    .small aside {
+      display: none;
+    }
+    main {
+      position: relative;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      isolation: isolate;
+      overflow: hidden;
+    }
+    header {
+      padding: 13px 24px;
+      height: 59px;
+      flex: none;
+      font-size: 13px;
+    }
+    header span {
+      color: var(--muted);
+    }
+    .status {
+      font-size: 12px;
+      color: #465e56;
+      gap: 7px;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      background: #2a9078;
+      border-radius: 50%;
+    }
+    #body {
+      min-height: 0;
+      flex: 1;
+      display: flex;
+    }
+    .home {
+      flex: 1;
+      overflow: auto;
+      position: relative;
+      padding: 0 24px 36px;
+    }
+    .hero {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: clamp(395px, 59vh, 850px);
+      background: var(--hero) center center/100% 100%;
+      z-index: -1;
+      mask-image: linear-gradient(black 52%, transparent 100%);
+    }
+    .landing {
+      width: min(720px, 100%);
+      margin: clamp(78px, 13.7vh, 240px) auto 0;
+    }
+    h1 {
+      text-align: center;
+      font-weight: 550;
+      font-size: clamp(30px, 3vw, 41px);
+      letter-spacing: 1px;
+      line-height: 1.35;
+      margin-bottom: 30px;
+      color: #163931;
+    }
+    .composer {
+      padding: 15px 16px 12px;
+      background: #fff;
+      border: 1px solid #d4ddd7;
+      border-radius: 20px;
+      box-shadow:
+        0 7px 23px #263c3010,
+        0 2px 5px #263c3005;
+    }
+    .composer:focus-within {
+      border-color: #80b6a5;
+      box-shadow: 0 5px 21px #3b705319;
+    }
+    .composer textarea {
+      display: block;
+      width: 100%;
+      border: 0;
+      resize: none;
+      outline: none;
+      font-size: 15px;
+      line-height: 1.55;
+      height: 62px;
+      padding: 3px 3px 5px;
+      background: transparent;
+    }
+    textarea::placeholder {
+      color: #89938f;
+    }
+    .composer .line {
+      gap: 5px;
+    }
+    .composer .send {
+      border-radius: 50%;
+      height: 36px;
+      width: 36px;
+    }
+    .send svg {
+      width: 21px;
+      height: 21px;
+      stroke-width: 2.2;
+    }
+    .pill {
+      padding: 4px 7px;
+      gap: 6px;
+      font-size: 13px;
+      border-radius: 7px;
+    }
+    .pill svg {
+      width: 15px;
+      height: 15px;
+    }
+    .thumb {
+      width: 26px;
+      height: 24px;
+      border-radius: 5px;
+      object-fit: cover;
+    }
+    .pill .it {
+      padding: 3px;
+    }
+    .tag {
+      background: #f1f5f2;
+      display: flex;
+      align-items: center;
+      border-radius: 9px;
+    }
+    .suggestions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 18px;
+    }
+    .suggestions button {
+      background: #ffffffc9;
+      border: 1px solid #dbe3de;
+      padding: 7px 14px;
+      font-size: 13px;
+      border-radius: 20px;
+      color: #354743;
+    }
+    .suggestions svg {
+      color: var(--green);
+      width: 16px;
+      height: 16px;
+    }
+    .suggestions button:hover {
+      background: white;
+      border-color: #98b7ad;
+    }
+    .gallery {
+      margin: clamp(42px, 9vh, 125px) auto 0;
+      max-width: 820px;
+    }
+    .gallery .bar {
+      margin-bottom: 13px;
+    }
+    .gallery .bar button {
+      font-size: 13px;
+      color: var(--muted);
+      padding: 4px;
+    }
+    h2 {
+      font-size: 16px;
+      font-weight: 570;
+    }
+    .gallery svg {
+      width: 15px;
+      height: 15px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .art {
+      padding: 0;
+      flex-direction: column;
+      align-items: stretch;
+      text-align: left;
+      gap: 9px;
+      white-space: normal;
+    }
+    .art:hover {
+      background: transparent;
+      color: var(--green);
+    }
+    .art:hover img {
+      transform: scale(1.035);
+    }
+    .art span {
+      display: block;
+      overflow: hidden;
+      border-radius: 13px;
+    }
+    .art img {
+      width: 100%;
+      height: clamp(105px, 15vh, 175px);
+      display: block;
+      object-fit: cover;
+      transition: transform 0.25s;
+    }
+    .art b {
+      font-size: 14px;
+      font-weight: 520;
+      padding-left: 2px;
+    }
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-top: 1px solid var(--edge);
+      background: #fff;
+      height: 48px;
+      gap: 5px;
+      font-size: 12px;
+      color: #61706e;
+    }
+    footer button {
+      padding: 5px 11px;
+      font-size: 13px;
+    }
+    footer small {
+      position: absolute;
+      left: 20px;
+    }
+    footer .reset {
+      position: absolute;
+      right: 15px;
+    }
+    .split {
+      display: grid;
+      width: 100%;
+      min-height: 0;
+      grid-template-columns: minmax(358px, 36%) minmax(0, 1fr);
+      border-top: 1px solid var(--edge);
+    }
+    .chat {
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      position: relative;
+    }
+    .split .chat {
+      border-right: 1px solid var(--edge);
+      background: #fff;
+    }
+    .scroll {
+      flex: 1;
+      overflow: auto;
+      padding: 20px 22px;
+    }
+    .stream,
+    .dock {
+      max-width: 720px;
+      margin: auto;
+      width: 100%;
+    }
+    .dock {
+      padding: 12px 18px 20px;
+      max-width: 756px;
+    }
+    .dock .composer {
+      padding: 12px;
+      box-shadow: 0 3px 11px #29392b0a;
+      border-radius: 15px;
+    }
+    .dock textarea {
+      height: 55px;
+      font-size: 14px;
+    }
+    .dock .send {
+      width: 31px;
+      height: 31px;
+    }
+    .split .suggestions {
+      justify-content: flex-start;
+      gap: 8px;
+    }
+    .split .suggestions button {
+      padding: 6px 12px;
+    }
+    .intro {
+      padding-top: 8vh;
+    }
+    .intro .logo {
+      width: 48px;
+      height: 48px;
+    }
+    .intro h2 {
+      font-size: 23px;
+      margin: 14px 0 9px;
+    }
+    .ai {
+      color: var(--green);
+      font-weight: 570;
+      margin-bottom: 10px;
+    }
+    .ai .logo {
+      width: 24px;
+      height: 24px;
+    }
+    .mine {
+      margin: 20px 0 23px auto;
+      max-width: 90%;
+      width: fit-content;
+      border-radius: 15px 15px 4px 15px;
+      background: #e9f2ee;
+      padding: 10px 15px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .reply {
+      margin-bottom: 17px;
+    }
+    .reply p {
+      margin-bottom: 9px;
+    }
+    .review {
+      border-radius: 13px;
+      border: 1px solid #cdded7;
+      padding: 15px;
+      background: #f7fbf9;
+      margin-top: 12px;
+    }
+    .review p {
+      font-size: 13px;
+      color: #536762;
+      margin: 8px 0 14px;
+    }
+    .review button {
+      font-size: 13px;
+    }
+    .review strong {
+      font-size: 16px;
+    }
+    .review .line {
+      gap: 5px;
+    }
+    .review .line button {
+      padding: 7px 9px;
+    }
+    .mini {
+      display: inline-flex;
+      align-items: center;
+      font-size: 12px;
+      color: var(--green);
+      gap: 4px;
+      background: var(--pale);
+      border-radius: 6px;
+      padding: 3px 7px;
+    }
+    .work {
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 16px 20px;
+      background: #f0f3f1;
+      gap: 13px;
+      overflow: auto;
+    }
+    .work .bar {
+      flex-wrap: wrap;
+    }
+    .work button,
+    .tools button {
+      font-size: 13px;
+    }
+    .work .title {
+      font-weight: 550;
+    }
+    .work .it {
+      padding: 5px;
+    }
+    .work svg {
+      width: 16px;
+      height: 16px;
+    }
+    .stage {
+      display: flex;
+      flex-direction: column;
+      min-height: 200px;
+      flex: 1;
+      justify-content: center;
+      gap: 9px;
+    }
+    .frame {
+      aspect-ratio: 1400 / 760;
+      width: 100%;
+      max-height: 100%;
+      min-height: 135px;
+      border-radius: 10px;
+      overflow: hidden;
+      position: relative;
+      background: #e4e9e6;
+    }
+    .frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      position: absolute;
+      inset: 0;
+    }
+    .label {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: #13261ead;
+      color: white;
+      font-size: 12px;
+      border-radius: 6px;
+      padding: 4px 9px;
+      pointer-events: none;
+    }
+    .label.right {
+      left: auto;
+      right: 12px;
+    }
+    .divider {
+      width: 2px;
+      background: white;
+      top: 0;
+      bottom: 0;
+      position: absolute;
+      pointer-events: none;
+    }
+    .divider b {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      background: white;
+      color: #1b4940;
+      border-radius: 50%;
+      width: 32px;
+      height: 32px;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 1px 5px #0002;
+    }
+    #compare {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: ew-resize;
+      margin: 0;
+    }
+    .frame:focus-within {
+      outline: 2px solid var(--green);
+    }
+    .frame.raw img {
+      image-rendering: pixelated;
+      background: #edf1ee;
+    }
+    .tools {
+      background: white;
+      border: 1px solid var(--edge);
+      border-radius: 13px;
+      padding: 14px;
+      display: grid;
+      gap: 13px;
+    }
+    .tools .line {
+      flex-wrap: wrap;
+    }
+    .tools input[type='range'] {
+      flex: 1;
+      min-width: 86px;
+      accent-color: var(--green);
+    }
+    input[type='number'],
+    select {
+      padding: 4px 6px;
+    }
+    input[type='number'] {
+      width: 57px;
+    }
+    .inline {
+      border: 1px solid var(--edge);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 14px;
+      overflow: visible;
+    }
+    .inline .stage {
+      flex: none;
+      align-items: center;
+    }
+    .inline .stage > .bar {
+      width: 100%;
+    }
+    .inline .frame {
+      max-width: 516px;
+      max-height: 280px;
+    }
+    .inline.reviewing .frame {
+      max-height: clamp(140px, calc(100vh - 505px), 280px);
+      max-width: clamp(258px, calc((100vh - 505px) * 1.842), 516px);
+    }
+    .inline.reviewing .tools {
+      display: none;
+    }
+    .inline.reviewing .stage {
+      min-height: 0;
+    }
+    .work:not(.inline) .frame {
+      max-width: max(340px, calc((100dvh - 390px) * 1.842));
+      align-self: center;
+    }
+    .inline.reviewing {
+      padding: 9px 12px;
+      gap: 6px;
+      margin-bottom: 9px;
+    }
+    .inline.reviewing .stage {
+      gap: 4px;
+    }
+    .inline.reviewing .it {
+      padding: 3px;
+    }
+    .inline.reviewing .bar button {
+      padding-top: 4px;
+      padding-bottom: 4px;
+    }
+    .scroll:has(.inline.reviewing) {
+      padding-bottom: 9px;
+    }
+    #body > .grow .frame {
+      max-width: max(340px, calc((100dvh - 440px) * 1.842));
+    }
+    @media (max-width: 740px) {
+      .work:not(.inline) .frame,
+      #body > .grow .frame {
+        max-width: 100%;
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .enter .work {
+        animation: appear 0.24s ease-out;
+      }
+      @keyframes appear {
+        from {
+          opacity: 0;
+          transform: translateY(5px);
+        }
+      }
+    }
+    .spin {
+      animation: spin 1s infinite linear;
+    }
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+    dialog {
+      width: min(520px, 93vw);
+      border-radius: 18px;
+      border: 1px solid var(--edge);
+      color: inherit;
+      box-shadow: 0 14px 80px #14261e29;
+      padding: 22px;
+    }
+    dialog::backdrop {
+      background: #162a2540;
+    }
+    dialog > .bar {
+      margin-bottom: 16px;
+    }
+    dialog .art img {
+      height: 84px;
+    }
+    dialog .grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin: 14px 0 22px;
+    }
+    .item {
+      border-top: 1px solid var(--edge);
+      padding: 14px 0;
+      overflow-wrap: anywhere;
+    }
+    dialog p {
+      margin: 8px 0;
+    }
+    #notice {
+      position: fixed;
+      bottom: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 10px 19px;
+      color: white;
+      background: #243d36;
+      border-radius: 10px;
+      font-size: 13px;
+      pointer-events: none;
+      z-index: 5;
+    }
+    #notice:empty {
+      display: none;
+    }
+    @media (max-width: 1100px) {
+      #app {
+        grid-template-columns: 184px minmax(0, 1fr);
+      }
+      aside {
+        padding: 16px 9px;
+      }
+      .brand {
+        padding-left: 5px;
+      }
+      .work {
+        padding: 12px;
+      }
+      .split .scroll {
+        padding: 14px;
+      }
+      .grid {
+        gap: 12px;
+      }
+      .split .dock {
+        padding: 10px;
+      }
+      .split .composer .it {
+        padding: 5px;
+      }
+      .split .composer .line {
+        gap: 3px;
+      }
+    }
+    @media (max-width: 950px) {
+      #app {
+        grid-template-columns: 1fr;
+      }
+      aside {
+        display: none;
+      }
+      #app.show aside {
+        display: flex;
+        position: fixed;
+        inset: 0 auto 48px 0;
+        width: 220px;
+        z-index: 4;
+        box-shadow: 6px 0 24px #0001;
+      }
+      footer small {
+        display: none;
+      }
+    }
+    @media (max-height: 760px) {
+      .landing {
+        margin-top: 9vh;
+      }
+      .gallery {
+        margin-top: 5vh;
+      }
+      .art img {
+        height: 14vh;
+      }
+      h1 {
+        margin-bottom: 22px;
+      }
+      .hero {
+        height: 62vh;
+      }
+    }
+    @media (max-width: 740px) {
+      .split {
+        display: flex;
+        flex-direction: column;
+        overflow: auto;
+      }
+      .split .chat {
+        min-height: 370px;
+        flex: 1;
+      }
+      .split .work {
+        min-height: 385px;
+        flex: none;
+        order: -1;
+      }
+      .intro {
+        padding-top: 0;
+      }
+      .intro .logo {
+        display: none;
+      }
+      .frame {
+        max-height: 210px;
+      }
+      .stage {
+        min-height: 100px;
+      }
+      .hero {
+        height: 370px;
+      }
+      .home {
+        padding: 0 12px 26px;
+      }
+      .landing {
+        margin-top: 62px;
+      }
+      h1 {
+        font-size: 25px;
+      }
+      footer {
+        gap: 1px;
+      }
+      footer button {
+        padding: 5px;
+        font-size: 11px;
+      }
+      footer .reset {
+        position: static;
+      }
+      .reset span,
+      .status span,
+      .wide {
+        display: none;
+      }
+      header {
+        padding: 8px 12px;
+      }
+      .grid {
+        gap: 9px;
+      }
+      .art img {
+        height: 90px;
+      }
+      .suggestions {
+        gap: 5px;
+      }
+      .suggestions button {
+        font-size: 12px;
+        padding: 6px 8px;
+      }
+      .scroll {
+        padding: 12px;
+      }
+      .work {
+        gap: 7px;
+      }
+      .tools {
+        gap: 8px;
+        padding: 9px;
+      }
+      .gallery {
+        margin-top: 44px;
+      }
+      .work .bar {
+        gap: 4px;
+      }
+      .inline .frame {
+        max-height: none;
+      }
+      .art b {
+        font-size: 12px;
+      }
+      .review .line {
+        flex-wrap: wrap;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+    .gallery .grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .gallery .art img {
+      height: auto;
+      aspect-ratio: 1.64;
+    }
+    .art .sample {
+      display: inline-flex;
+      font-size: 11px;
+      background: #e1f1e9;
+      color: #16725e;
+      padding: 1px 6px;
+      margin-left: 6px;
+      border-radius: 5px;
+    }
+    .gallery .art b {
+      display: flex;
+      align-items: center;
+    }
+    .farm {
+      gap: 12px;
+    }
+    .fieldZone {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 8px;
+    }
+    .fieldZone > .bar {
+      min-height: 27px;
+    }
+    .plot {
+      position: relative;
+      width: 100%;
+      margin: auto auto 0;
+      max-width: max(340px, calc((100dvh - 454px) * 1.777));
+      border-radius: 12px;
+      overflow: hidden;
+      aspect-ratio: 16/9;
+      background: #abd568;
+      box-shadow: 0 1px 4px #273e2f12;
+    }
+    .fieldZone > .bar {
+      margin-bottom: auto;
+    }
+    .farm:not(:has(.knobs)) .plot {
+      max-width: max(340px, calc((100dvh - 336px) * 1.777));
+    }
+    #field {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+    }
+    .pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+    }
+    .anchor {
+      border: 2px solid white;
+      color: white;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: 50%;
+      box-shadow: 0 1px 6px #102d2980;
+      background: #263e3b;
+      font-weight: 650;
+      position: relative;
+      bottom: 10px;
+    }
+    .anchor:hover,
+    .anchor.selected {
+      background: #007963;
+      box-shadow: 0 0 0 4px #eefff555;
+    }
+    .crop {
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      display: block;
+    }
+    .crop:hover {
+      outline: 2px solid white;
+      border-radius: 50%;
+    }
+    .flag {
+      position: absolute;
+      top: 9px;
+      left: 10px;
+      background: #18372de6;
+      color: #fff;
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-size: 12px;
+    }
+    .farmControls {
+      display: grid;
+      gap: 11px;
+      padding: 13px 15px;
+      background: white;
+      border: 1px solid var(--edge);
+      border-radius: 14px;
+    }
+    .choices {
+      display: flex;
+      gap: 6px;
+      background: #f3f5f4;
+      border-radius: 9px;
+      padding: 3px;
+    }
+    .choices button {
+      flex: 1;
+      padding: 5px;
+    }
+    .choices .on {
+      background: white;
+      box-shadow: 0 1px 4px #20322b18;
+    }
+    .knobs {
+      font-size: 13px;
+    }
+    .knobs input {
+      accent-color: var(--green);
+      vertical-align: middle;
+    }
+    .knobs input[type='range'] {
+      flex: 1;
+      min-width: 60px;
+    }
+    .knobs output {
+      min-width: 54px;
+      font-variant-numeric: tabular-nums;
+    }
+    button[data-act='farmHold'] {
+      touch-action: none;
+      user-select: none;
+    }
+    .farm.inline .plot {
+      max-width: 500px;
+    }
+    .farm.inline {
+      gap: 5px;
+    }
+    .farm.inline .farmControls {
+      gap: 7px;
+    }
+    @media (max-width: 740px) {
+      .gallery .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .farmControls {
+        padding: 9px;
+      }
+      .farm button {
+        font-size: 12px;
+      }
+      .farmControls .line {
+        gap: 3px;
+      }
+      .farmControls .bar {
+        flex-wrap: wrap;
+      }
+      .farm .plot {
+        max-width: 100%;
+      }
+      .split .farm {
+        min-height: fit-content;
+      }
+    }
+
+    .anchor.draft:after {
+      content: '';
+      position: absolute;
+      right: -3px;
+      top: -3px;
+      background: #ffb443;
+      width: 8px;
+      height: 8px;
+      border: 1px solid white;
+      border-radius: 50%;
+    }
+  </style>
+  <div id="app"></div>
+  <footer></footer>
+  <dialog></dialog>
+  <div id="notice" role="status"></div>
+  <script>
+    /*
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+*/
+    const icons = {
+      Sprout:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sprout" aria-hidden="true"><path d="M14 9.536V7a4 4 0 0 1 4-4h1.5a.5.5 0 0 1 .5.5V5a4 4 0 0 1-4 4 4 4 0 0 0-4 4c0 2 1 3 1 5a5 5 0 0 1-1 3"></path><path d="M4 9a5 5 0 0 1 8 4 5 5 0 0 1-8-4"></path><path d="M5 21h14"></path></svg>',
+      PanelLeft:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-panel-left lucide-sidebar" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg>',
+      SquarePen:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square-pen lucide-pen-box lucide-edit lucide-pen-square" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"></path></svg>',
+      Images:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-images" aria-hidden="true"><path d="m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16"></path><path d="M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2"></path><circle cx="13" cy="7" r="1" fill="currentColor"></circle><rect x="8" y="2" width="14" height="14" rx="2"></rect></svg>',
+      History:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-rotate-ccw-clock lucide-history" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></svg>',
+      Sun: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sun" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></svg>',
+      Package:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-package" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"></path><path d="M12 22V12"></path><polyline points="3.29 7 12 12 20.71 7"></polyline><path d="m7.5 4.27 9 5.15"></path></svg>',
+      Bookmark:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bookmark" aria-hidden="true"><path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z"></path></svg>',
+      MessageSquare:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-message-square" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"></path></svg>',
+      Settings2:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings-2" aria-hidden="true"><path d="M14 17H5"></path><path d="M19 7h-9"></path><circle cx="17" cy="17" r="3"></circle><circle cx="7" cy="7" r="3"></circle></svg>',
+      Folder:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-folder" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg>',
+      ChevronsUpDown:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevrons-up-down" aria-hidden="true"><path d="m7 15 5 5 5-5"></path><path d="m7 9 5-5 5 5"></path></svg>',
+      X: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>',
+      ImagePlus:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-image-plus" aria-hidden="true"><path d="M16 5h6"></path><path d="M19 2v6"></path><path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5"></path><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"></path><circle cx="9" cy="9" r="2"></circle></svg>',
+      Plus: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>',
+      Square:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect></svg>',
+      ArrowUp:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up" aria-hidden="true"><path d="m5 12 7-7 7 7"></path><path d="M12 19V5"></path></svg>',
+      SunMedium:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sun-medium" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v1"></path><path d="M12 20v1"></path><path d="M3 12h1"></path><path d="M20 12h1"></path><path d="m18.364 5.636-.707.707"></path><path d="m6.343 17.657-.707.707"></path><path d="m5.636 5.636.707.707"></path><path d="m17.657 17.657.707.707"></path></svg>',
+      Sparkles:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sparkles lucide-stars" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"></path><path d="M20 2v4"></path><path d="M22 4h-4"></path><circle cx="4" cy="20" r="2"></circle></svg>',
+      SlidersHorizontal:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sliders-horizontal" aria-hidden="true"><path d="M10 5H3"></path><path d="M12 19H3"></path><path d="M14 3v4"></path><path d="M16 17v4"></path><path d="M21 12h-9"></path><path d="M21 19h-5"></path><path d="M21 5h-7"></path><path d="M8 10v4"></path><path d="M8 12H3"></path></svg>',
+      ChevronRight:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>',
+      LoaderCircle:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-loader-circle lucide-loader-2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>',
+      Image:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-image" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"></path></svg>',
+      Columns2:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-columns-2 lucide-columns" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M12 3v18"></path></svg>',
+      Minimize2:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-minimize-2" aria-hidden="true"><path d="m14 10 7-7"></path><path d="M20 10h-6V4"></path><path d="m3 21 7-7"></path><path d="M4 14h6v6"></path></svg>',
+      Maximize2:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true"><path d="M15 3h6v6"></path><path d="m21 3-7 7"></path><path d="m3 21 7-7"></path><path d="M9 21H3v-6"></path></svg>',
+      ChevronsLeftRight:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevrons-left-right" aria-hidden="true"><path d="m9 7-5 5 5 5"></path><path d="m15 7 5 5-5 5"></path></svg>',
+      Scan: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-scan" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"></path><path d="M17 3h2a2 2 0 0 1 2 2v2"></path><path d="M21 17v2a2 2 0 0 1-2 2h-2"></path><path d="M7 21H5a2 2 0 0 1-2-2v-2"></path></svg>',
+      Play: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-play" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"></path></svg>',
+      Pause:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-pause" aria-hidden="true"><rect x="14" y="3" width="5" height="18" rx="1"></rect><rect x="5" y="3" width="5" height="18" rx="1"></rect></svg>',
+      Camera:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-camera" aria-hidden="true"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"></path><circle cx="12" cy="13" r="3"></circle></svg>',
+      ChevronLeft:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-left" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>',
+      RotateCcw:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-rotate-ccw" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>',
+    }
+    // Deterministic illustration fixtures. No image data is sent anywhere.
+    function landscape(k) {
+      const hero = k === 3,
+        dusk = k === 1,
+        night = k === 2
+      const c = document.createElement('canvas'),
+        w = (c.width = hero ? 2000 : 1400),
+        h = (c.height = hero ? 800 : 760)
+      const ctx = c.getContext('2d')
+      let seed = 779 + k * 383
+      function rand() {
+        seed = (seed * 16807) % 2147483647
+        return seed / 2147483647
+      }
+      const hue = hero
+        ? ['#e2eee8', '#fff7e3', '#a1c5bc', '#6a9f97', '#40817b', '#226358', '#124e43']
+        : dusk
+          ? ['#b67c93', '#ffcd89', '#ec9576', '#bc6962', '#814b58', '#513e55', '#30283f']
+          : night
+            ? ['#151e4b', '#a2b7dc', '#7d8ec1', '#53699d', '#364880', '#232f5a', '#101932']
+            : ['#75b6ba', '#ffeabe', '#84b1ac', '#518e91', '#256a71', '#135260', '#0c3842']
+      function rect(x, y, a, b, color) {
+        ctx.fillStyle = color
+        ctx.fillRect(x, y, a, b)
+      }
+      function grad(y, e, ...cs) {
+        let g = ctx.createLinearGradient(0, y, 0, e)
+        cs.forEach((s, i) => g.addColorStop(i / (cs.length - 1), s))
+        return g
+      }
+      function disk(x, y, r, col) {
+        ctx.fillStyle = col
+        ctx.beginPath()
+        ctx.arc(x, y, r, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      function poly(col, ...p) {
+        ctx.fillStyle = col
+        ctx.beginPath()
+        for (let i = 0; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1])
+        ctx.closePath()
+        ctx.fill()
+      }
+      const water = hero ? 540 : 505,
+        sun = hero ? 1490 : dusk ? 530 : night ? 965 : 870,
+        sy = hero ? 192 : dusk ? 370 : night ? 156 : 212
+      rect(0, 0, w, h, grad(0, water, hue[0], hue[1]))
+      if (night) for (let i = 0; i < 650; i++) disk(rand() * w, rand() * 380, rand() * 1.8, '#fff9')
+      const glow = ctx.createRadialGradient(sun, sy, 30, sun, sy, 340)
+      glow.addColorStop(0, night ? '#fff5' : '#fff4beab')
+      glow.addColorStop(1, '#fff0')
+      rect(0, 0, w, h, glow)
+      disk(
+        sun,
+        sy,
+        hero ? 49 : night ? 68 : 80,
+        night ? '#fffce9' : dusk ? '#ffefbb' : hero ? '#edac76' : '#ffa16a',
+      )
+      for (let j = 0; j < 45; j++) {
+        const x = rand() * w,
+          y = rand() * water,
+          len = rand() * 320
+        for (let i = 0; i < 20; i++)
+          rect(x + rand() * len, y + rand() * 13, rand() * len, rand() * 3, night ? '#ffffff07' : '#fffdf316')
+      }
+      function pine(x, y, size, col) {
+        rect(x - size * 0.018, y - size, size * 0.036, size, col)
+        for (let i = 0; i < 24; i++) {
+          let t = i / 24,
+            v = y - size + t * size * 0.83,
+            b = size * (0.02 + 0.17 * t) * (0.5 + rand() * 0.65)
+          poly(
+            col,
+            x,
+            v - size * 0.1,
+            x - b,
+            v + size * 0.09,
+            x,
+            v + size * 0.05,
+            x + b * rand() * 1.3,
+            v + size * 0.1,
+          )
+        }
+      }
+      function ridge(points, color, rough, trees = 0, snow = false) {
+        let pts = []
+        function seg(x, y, u, v, r) {
+          if (u - x < 3) {
+            pts.push(x, y)
+            return
+          }
+          let a = (x + u) / 2,
+            b = (y + v) / 2 + (rand() - 0.5) * r
+          seg(x, y, a, b, r * 0.62)
+          seg(a, b, u, v, r * 0.62)
+        }
+        for (let i = 1; i < points.length; i++)
+          seg(
+            (w * (i - 1)) / (points.length - 1),
+            points[i - 1],
+            (w * i) / (points.length - 1),
+            points[i],
+            rough,
+          )
+        poly(color, 0, h, ...pts, w, points.at(-1), w, h)
+        for (let i = 0; i < pts.length; i += 2) {
+          let x = pts[i],
+            y = pts[i + 1]
+          if (snow && y < 305) poly('#c2d3e8aa', x, y, x + 6, y + 2, x - 60 * rand(), y + rand() * (310 - y))
+          if (trees && rand() < 0.55) pine(x, y + 4, trees * (0.12 + rand() * 0.88), color)
+        }
+      }
+      if (hero) {
+        ctx.globalAlpha = 0.46
+        ridge([184, 225, 300, 272, 373, 449, 361, 335, 245, 296, 170], hue[2], 125)
+        ctx.globalAlpha = 0.65
+        ridge([273, 227, 381, 349, 495, 525, 460, 394, 363, 255, 224], hue[3], 105, 14)
+        ctx.globalAlpha = 1
+      } else if (dusk) {
+        ridge([385, 407, 460, 481, 520, 458, 418, 380], hue[2], 55)
+        ridge([410, 450, 490, 520, 518, 490, 445], hue[3], 48)
+      } else {
+        ridge([310, 208, 287, night ? 105 : 183, 285, 360, 335, 220], hue[2], 120, 0, night)
+        ridge([190, 318, 277, 382, 308, 421, 367, 290], hue[3], 85, 13)
+      }
+      rect(0, 260, w, 255, grad(260, 510, '#ffffff00', night ? '#bec1d36a' : '#fffbdfaa'))
+      if (!dusk)
+        ridge(
+          hero
+            ? [315, 380, 450, 535, 565, 555, 543, 490, 433, 335, 302]
+            : [271, 361, 398, 472, 520, 470, 387, 356],
+          hue[4],
+          64,
+          27,
+        )
+      rect(0, water, w, h - water, grad(water, h, hue[1], dusk ? '#dc7866' : hue[3], hue[5]))
+      for (let i = 0; i < 4200; i++) {
+        let y = rand() * (h - water),
+          x = rand() * w
+        rect(
+          x,
+          water + y,
+          5 + rand() * 55,
+          rand() * 3,
+          Math.abs(x - sun) < rand() * 120 ? '#fff5c89e' : rand() > 0.42 ? '#fff9df30' : '#1528411f',
+        )
+      }
+      function house(x, y, s) {
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.scale(s, s)
+        if (dusk) {
+          poly('#fff1d5', -11, -123, 11, -123, 20, 0, -20, 0)
+          poly('#af4744', -14, -90, 14, -90, 16, -64, -16, -64)
+          rect(-16, -147, 32, 24, hue[6])
+          rect(-11, -143, 22, 16, '#ffe298')
+          poly(hue[6], -22, -146, 0, -164, 22, -146)
+          rect(-21, -124, 42, 5, hue[6])
+        } else {
+          rect(-52, -43, 104, 43, hue[6])
+          for (let i = -44; i < 45; i += 15) rect(i, -33, 10, 20, '#ffbf6e')
+          poly(hue[6], -70, -41, -35, -78, 35, -78, 70, -41)
+          rect(-30, -93, 11, 22, hue[6])
+          if (night) poly('#adbfdd', -69, -42, -36, -81, 35, -81, 56, -57, 6, -64, -20, -59)
+        }
+        ctx.restore()
+      }
+      if (!dusk) {
+        ridge([392, 458, 531, 570, 600, 678, 709, 704, 670, 550, 490], hue[5], 53, 63)
+        ridge([461, 551, 615, 722, 801, 781, 750, 635, 601, 535], hue[6], 58, 38)
+        for (let i = 0; i < 75; i++) {
+          const x = rand() ** 2 * 0.206
+          pine((rand() > 0.5 ? 1 - x : x) * w, 620 + x * 420, 70 + rand() * (310 - x * 1200), hue[6])
+        }
+        if (!hero) house(night ? 1030 : 370, 625, 1.25)
+      } else {
+        ridge([701, 752, 780, 745, 710, 640, 478, 409, 433, 410], hue[5], 60)
+        house(1100, 435, 1.6)
+        ridge([662, 715, 761, 797, 752, 685, 592, 510, 438], hue[6], 70)
+        for (let i = 0; i < 60; i++) pine(1260 + rand() * 140, 535, rand() * 190, hue[6])
+      }
+      if (!night)
+        for (let j = 0; j < 8; j++) {
+          let x = (hero ? 417 : 410) + rand() * 210,
+            y = (hero ? 139 : 104) + rand() * 87,
+            b = 6 + rand() * 13
+          poly(
+            hue[5],
+            x - b,
+            y - b * 0.45,
+            x - 2,
+            y - 3,
+            x,
+            y,
+            x + b * 0.4,
+            y - b * 0.44,
+            x + b,
+            y - b * 0.49,
+            x,
+            y + 4,
+          )
+        }
+      if (hero) rect(0, 0, w, h, grad(0, h, '#ffffff20', '#f8fff630', '#f0f6ed36'))
+      let pixels = ctx.getImageData(0, 0, w, h)
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        let n = (rand() - 0.5) * 13
+        for (let j = 0; j < 3; j++) pixels.data[i + j] += n
+      }
+      ctx.putImageData(pixels, 0, 0)
+      return c.toDataURL('image/jpeg', 0.92)
+    }
+
+    const names = ['雾隐山居', '落日灯塔', '月下松林']
+    const state = () => ({
+      target: 0,
+      farm: false,
+      levels: [1, 1, 1],
+      text: '',
+      turns: [],
+      pending: null,
+      opened: false,
+      compare: true,
+      split: 50,
+      raw: false,
+      paused: false,
+      trial: null,
+      focus: false,
+      baseline: 1,
+      saved: null,
+      versions: [],
+      goal: '',
+      records: [],
+      pi: true,
+      gain: true,
+      pack: true,
+      against: null,
+    })
+    let s = state()
+    const value = () => s.levels[s.target]
+    const active = () => s.pending?.phase === 'review'
+    const after = () => (active() ? s.pending.to : (s.trial ?? value()))
+    const before = () => s.against ?? (s.pending || s.trial !== null ? value() : s.baseline)
+    function parse(text, from) {
+      const msg = text.normalize('NFKC').toLowerCase()
+      const digits = msg.match(/[+-]?\d+(?:\.\d+)?/g) || []
+      const up = /提亮|调亮|变亮|太暗|有点暗|有些暗|亮一点|亮一些|亮点|brighter/.test(msg)
+      const down = /调暗|变暗|太亮|暗一点|暗一些|暗点|darker/.test(msg)
+      const n = digits.length ? Number(digits[0]) : from + Number(up) - Number(down)
+      if (
+        (!up && !down && !/亮度|明暗|brightness/.test(msg)) ||
+        /不|别|禁止|取消|don't|do not|[，,、和及].*(?:调到|设为|调至)/.test(msg) ||
+        digits.length > 1 ||
+        (up && down) ||
+        (up && n <= from) ||
+        (down && n >= from)
+      )
+        return '模拟 AI 只支持单个亮度指令。可以试试「把亮度调到 3」。'
+      if (!Number.isInteger(n) || n < 1 || n > 4) return '亮度范围是 1–4 档。请换一个档位，预览没有改变。'
+      if (n === from) return '当前亮度已经是 ' + n + ' 档。请指定其他档位。'
+      return n
+    }
+    function endTurn(note) {
+      if (s.pending) s.pending.note = note
+      s.pending = null
+    }
+    function request() {
+      if (!s.text.trim() || s.pending || s.trial !== null) return
+      const turn = { text: s.text.trim(), id: s.target, from: value(), time: Date.now(), phase: 'wait' }
+      s.turns.push(turn)
+      s.text = ''
+      s.pending = turn
+      s.opened = true
+      s.against = null
+      setTimeout(() => {
+        if (s.pending !== turn) return
+        const answer = parse(turn.text, turn.from)
+        if (typeof answer === 'string') endTurn(answer)
+        else if (Date.now() - turn.time >= 60000) endTurn('提案已过期，请重新发送。')
+        else {
+          turn.phase = 'review'
+          turn.to = answer
+          s.compare = true
+          s.split = 50
+        }
+        render()
+      }, 1100)
+      setTimeout(() => {
+        if (s.pending === turn) {
+          endTurn('提案已过期，请重新发送。')
+          render()
+        }
+      }, 60000)
+    }
+    function apply(n) {
+      s.baseline = value()
+      s.levels[s.target] = n
+      s.compare = true
+      s.split = 50
+      s.against = null
+      s.trial = null
+    }
+    function approve() {
+      const t = s.pending
+      if (!active()) return
+      if (
+        Date.now() - t.time >= 60000 ||
+        t.id !== s.target ||
+        t.from !== value() ||
+        !s.gain ||
+        !s.pi ||
+        s.paused
+      ) {
+        endTurn('提案已失效，请重新发送。')
+        return
+      }
+      apply(t.to)
+      endTurn(
+        '已应用到当前预览，亮度 ' +
+          t.from +
+          ' → ' +
+          t.to +
+          '。红色通道 ' +
+          50 * t.to +
+          ' 已模拟回传。原素材未变。',
+      )
+    }
+    function selectTarget(id) {
+      if (s.target !== id) {
+        endTurn('已切换素材，原请求失效。')
+        s.trial = null
+        s.target = id
+        s.baseline = value()
+        s.against = null
+        s.paused = false
+      }
+      s.opened = id !== null
+    }
+    function invalidate() {
+      endTurn('工作区已变化，请重新发送。')
+      s.trial = null
+    }
+
+    const $ = (q) => document.querySelector(q)
+    const esc = (t) =>
+      String(t)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+    const variants = ['A · 对话内嵌', 'B · 并列画布', 'C · 动态展开']
+    let v = ['a', 'b', 'c'].indexOf(new URL(location.href).searchParams.get('variant')?.toLowerCase())
+    if (v < 0) v = 2
+    const logo =
+      '<svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><circle fill="#eea55f" cx="25" cy="8" r="5"/><path fill="#198773" d="M1 28 13 6q2-3 4 0l6 12-5 8-4-8-5 10Z"/><path fill="#0b574e" d="M10 30 24 15q2-2 4 1l7 14H24l-1-6-5 6Z"/></svg>'
+    const images = names.map((_, i) => landscape(i))
+    document.documentElement.style.setProperty('--hero', 'url(' + landscape(3) + ')')
+    const raw = [1, 2, 3, 4].map((n) => {
+      const c = document.createElement('canvas')
+      c.width = c.height = 16
+      const ctx = c.getContext('2d')
+      ctx.fillStyle = 'rgb(' + 50 * n + ',0,0)'
+      ctx.fillRect(0, 0, 16, 16)
+      return c.toDataURL()
+    })
+    let compact = false,
+      menu = false,
+      toastTimer
+    function notify(msg) {
+      $('#notice').textContent = msg
+      clearTimeout(toastTimer)
+      toastTimer = setTimeout(() => ($('#notice').textContent = ''), 3200)
+    }
+    function btn(act, label, icon = '', cls = '', disabled = false, title = '') {
+      return (
+        '<button type="button" data-act="' +
+        act +
+        '" class="' +
+        cls +
+        '" ' +
+        (disabled ? 'disabled' : '') +
+        (title ? ' title="' + esc(title) + '" aria-label="' + esc(title) + '"' : '') +
+        '>' +
+        (icons[icon] || '') +
+        label +
+        '</button>'
+      )
+    }
+    const it = (act, icon, title, off = false) => btn(act, '', icon, 'it', off, title)
+    const thumb = (id) => '<img alt="" class="thumb" data-img="' + id + '">'
+    const item = (text, right = '') =>
+      '<div class="bar item"><div class="grow">' + text + '</div>' + right + '</div>'
+    // Original pixel scene. Draw the land once; animate only the water and crops.
+    const sprinklers = { A: [102, 121], B: [212, 121] }
+    const harvest = [
+      [74, 100],
+      [131, 100],
+      [74, 146],
+      [184, 100],
+      [240, 146],
+      [184, 146],
+    ]
+    const freshFarm = () => ({
+      selected: null,
+      detail: false,
+      paused: false,
+      picked: [],
+      busy: null,
+      hold: false,
+      A: { draft: null, applied: null, history: [], time: 0 },
+      B: { draft: null, applied: null, history: [], time: 0 },
+    })
+    let garden = freshFarm()
+    function makeField() {
+      const out = document.createElement('canvas')
+      out.width = 352
+      out.height = 198
+      const c = out.getContext('2d')
+      let seed = 1839
+      const rnd = (n) => Math.floor(((seed = (seed * 16807) % 2147483647) / 2147483647) * n)
+      function r(x, y, w, h, color) {
+        c.fillStyle = color
+        c.fillRect(x, y, w, h)
+      }
+      function oval(x, y, w, h, color) {
+        for (let j = -h; j <= h; j++) {
+          const l = Math.round(Math.sqrt(1 - (j * j) / (h * h)) * w)
+          r(x - l, y + j, l * 2 + 1, 1, color)
+        }
+      }
+      function clump(x, y, sz, dark, mid, light) {
+        oval(x, y, sz, sz, dark)
+        oval(x - 1, y - 2, sz - 1, sz - 1, mid)
+        oval(x - 2, y - 4, sz - 3, sz - 3, light)
+        for (let i = 0; i < sz; i++)
+          r(x + rnd(sz * 2 - 4) - sz + 2, y + rnd(sz) - sz + 1, 2, 2, i % 2 ? mid : light)
+      }
+      function tree(x, y) {
+        oval(x + 3, y, 15, 4, '#76ac57')
+        r(x - 3, y - 16, 7, 16, '#703e39')
+        r(x - 2, y - 12, 3, 11, '#bd7044')
+        for (let [u, j, k] of [
+          [0, -17, 14],
+          [-9, -15, 8],
+          [9, -16, 9],
+          [0, -26, 10],
+        ])
+          clump(x + u, y + j, k, '#246552', '#439556', '#85bf50')
+        for (let i = 0; i < 5; i++) {
+          let a = x + rnd(21) - 10,
+            b = y - rnd(14) - 12
+          r(a, b, 3, 3, '#bc4540')
+          r(a, b, 2, 2, '#ff9050')
+        }
+      }
+      function fence(x, y, n) {
+        r(x, y, n, 6, '#a45c39')
+        r(x, y + 1, n, 2, '#ffcd80')
+        r(x, y + 4, n, 1, '#e49951')
+        for (let j = 0; j <= n; j += 12) {
+          r(x + j - 2, y - 3, 5, 12, '#79493c')
+          r(x + j - 1, y - 4, 3, 11, '#df9651')
+          r(x + j - 2, y - 3, 5, 2, '#ffe09c')
+        }
+      }
+      r(0, 0, 352, 198, '#b4d961')
+      for (let i = 0; i < 1100; i++) r(rnd(352), rnd(198), rnd(9) + 1, 2, i % 3 ? '#a5d261' : '#c5e374')
+      for (let i = 0; i < 570; i++) {
+        const x = rnd(352),
+          y = rnd(198)
+        r(x, y, 1, 2, '#82bd54')
+        r(x + 2, y - 1, 1, 3, '#94c44a')
+        if (i % 5 === 0) {
+          r(x - 1, y - 1, 3, 2, i % 2 ? '#fff5c9' : '#ff9072')
+          r(x, y - 2, 1, 2, '#ffe467')
+        }
+      }
+      for (let y = 0; y < 198; y++) {
+        const center = 301 + Math.round(8 * Math.sin(y / 28))
+        r(center - 20, y, 42, 1, '#cd9958')
+        r(center - 18, y, 38, 1, '#89e0cb')
+        r(center - 16, y, 34, 1, '#4ebac3')
+        r(center - 13, y, 28, 1, '#42a7b7')
+        if (rnd(4) === 0) r(center + rnd(24) - 11, y, rnd(7) + 1, 1, '#94e4d1')
+      }
+      for (let y = 40; y < 198; y++) {
+        let x = y < 70 ? Math.round(163 + (70 - y) * 1.75) : 157
+        r(x - 10 - rnd(3), y, 22 + rnd(4), 1, '#eaba72')
+        r(x - 9, y, 18, 1, '#f6ce85')
+        if (rnd(4) === 0) r(x - 6 + rnd(12), y, 3, 1, '#dcaa67')
+      }
+      for (let x = 0; x < 352; x++) {
+        if (x >= 281 && x < 325) continue
+        r(x, 170 - rnd(4), 1, 14 + rnd(4), '#ebba73')
+        r(x, 171, 1, 11, '#f7d18b')
+      }
+      for (let x = 275; x < 333; x += 5) {
+        r(x, 164, 5, 23, '#8d523b')
+        r(x, 164, 4, 20, '#e49f5c')
+        r(x, 166, 1, 15, '#f9c277')
+      }
+      fence(275, 162, 57)
+      fence(275, 182, 57)
+      for (let x = -10; x < 360; x += 19) tree(x, 11 + rnd(12))
+      for (let x of [7, 36, 66, 91, 115, 139, 263, 338]) tree(x, 33 + rnd(14))
+      for (let y = 53; y < 198; y += 24) {
+        tree(rnd(19), y)
+        tree(346 + rnd(10), y)
+      }
+      // Farmhouse with a tiled roof, honey-colored windows and porch.
+      r(170, 27, 73, 33, '#814438')
+      r(173, 28, 67, 30, '#fbcd84')
+      for (let y = 33; y < 58; y += 4) r(173, y, 67, 1, '#e9a65a')
+      for (let x of [178, 221]) {
+        r(x - 2, 38, 16, 15, '#fff1bb')
+        r(x, 39, 12, 12, '#72413e')
+        for (let u of [1, 7]) {
+          r(x + u, 40, 4, 9, '#5d9ba9')
+          r(x + u, 46, 4, 3, '#ffd275')
+        }
+      }
+      r(198, 37, 16, 23, '#623738')
+      r(200, 39, 12, 20, '#a05d42')
+      r(209, 49, 2, 2, '#ffd460')
+      r(193, 59, 26, 3, '#9e6342')
+      r(191, 62, 30, 3, '#da9559')
+      for (let i = 0; i < 24; i++) {
+        const x = 179 - Math.floor(i * 0.6),
+          width = 412 - x * 2
+        r(x - 2, 7 + i, width + 4, 3, '#783b39')
+        r(x, 6 + i, width, 1, i % 5 === 0 ? '#bd4c37' : i % 5 === 1 ? '#ff9461' : '#ea6240')
+        for (let j = 0; j < width; j += 9) r(x + j, 6 + i, 1, 1, '#ca523b')
+      }
+      r(225, 0, 8, 15, '#a55240')
+      r(223, 1, 12, 3, '#fbcb8d')
+      for (let [x, y] of [
+        [150, 55],
+        [55, 55],
+        [267, 56],
+        [49, 142],
+        [320, 118],
+        [324, 81],
+      ])
+        tree(x, y)
+      fence(40, 65, 101)
+      fence(177, 65, 94)
+      for (const [x, y] of Object.values(sprinklers)) {
+        r(x - 43, y - 42, 87, 84, '#b57945')
+        r(x - 43, y - 43, 87, 83, '#e5aa61')
+        for (let j = -1; j < 2; j++) {
+          const by = y + j * 23
+          r(x - 41, by - 9, 83, 20, '#995036')
+          r(x - 40, by - 10, 81, 17, '#c07445')
+          for (let k = 0; k < 60; k++)
+            r(x - 38 + rnd(76), by - 9 + rnd(16), 2, 1, k % 2 ? '#a9603a' : '#e08d4e')
+          for (let i = -2; i <= 2; i++) {
+            if (!j && !i) continue
+            const bx = x + i * 14
+            oval(bx, by + 3, 6, 2, '#925237')
+            for (let [dx, dy] of [
+              [-3, 0],
+              [3, 0],
+              [0, -3],
+            ]) {
+              oval(bx + dx, by + dy, 3, 3, '#3e8340')
+              oval(bx + dx, by + dy - 1, 2, 2, '#95c944')
+              r(bx + dx - 1, by + dy - 3, 2, 1, '#d3ea61')
+            }
+          }
+        }
+      }
+      for (let x of [4, 21, 42, 64, 93, 116, 208, 233, 265, 340]) tree(x, 207 + rnd(12))
+      return out
+    }
+    const land = makeField()
+    let frameId,
+      elapsed = 0,
+      previous = 0
+    const currentObject = () => garden[garden.selected]
+    const candidate = () => currentObject()?.draft
+    const shown = () => candidate() || currentObject()?.applied
+    const styles = ['轻柔弧线', '跃动水花']
+    function drawScene(ctx, t, detail = false, hold = false) {
+      const { width, height } = ctx.canvas
+      const selected = garden.selected
+      const [cx, cy] = sprinklers[selected] || [0, 0]
+      ctx.imageSmoothingEnabled = false
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.clearRect(0, 0, width, height)
+      if (detail) ctx.translate(88 - cx, 56 - cy)
+      ctx.drawImage(land, 0, 0)
+      function box(x, y, w, h, color) {
+        ctx.fillStyle = color
+        ctx.fillRect(Math.round(x), Math.round(y), w, h)
+      }
+      for (let i = 0; i < 16; i++) {
+        let y = (i * 23 + t * 10) % 198
+        if (y < 160 || y > 188) box(293 + 8 * Math.sin(y / 28) + ((i * 13) % 20), y, 4, 1, '#cfefce')
+      }
+      harvest.forEach(([x, y], i) => {
+        if (garden.picked.includes(i)) return
+        box(x - 5, y - 2, 11, 7, '#ad4725')
+        box(x - 4, y - 4, 9, 8, '#ee7421')
+        box(x - 2, y - 4, 4, 7, '#ffab24')
+        box(x - 4, y - 2, 2, 3, '#ffce4a')
+        box(x, y - 6, 2, 3, '#466135')
+      })
+      for (let id in sprinklers) {
+        const [x, y] = sprinklers[id]
+        const cfg = id === selected && !hold ? shown() : garden[id].applied
+        const phase = ((id === selected && !hold ? garden[id].time : t) * (cfg?.speed ?? 12)) / 12
+        const f = Math.floor(phase * 12) / 12
+        const pulse = cfg?.style === 1
+        box(x - 6, y + 3, 14, 4, '#754739')
+        box(x - 5, y, 11, 5, '#314556')
+        box(x - 3, y - 10, 7, 13, '#35647a')
+        box(x - 2, y - 9, 2, 11, '#94ced6')
+        box(x - 6, y - 12, 13, 5, '#373e51')
+        box(x - 5, y - 12, 11, 3, '#e38e39')
+        box(x - 1, y - 14, 3, 3, '#ffde69')
+        if (cfg && !cfg.loop && phase >= 1) continue
+        for (let side of [-1, 1])
+          for (let j = 0; j < (cfg ? 3 : 1); j++) {
+            const reach = cfg ? 27 + j * 5 + 4 * Math.cos(f * 6.28 + j) : 21
+            const peak = cfg ? (pulse ? 26 : 15) + j * 3 : 7
+            for (let i = 0; i < (cfg ? 21 : 10); i++) {
+              const u = pulse ? (f + i * 0.012 + j * 0.045) % 1 : (i / (cfg ? 21 : 10) + f + j * 0.18) % 1
+              if (pulse && u > 0.56) continue
+              const p = pulse ? u / 0.56 : u
+              const dx = side * (5 + reach * p)
+              const dy = -10 + 13 * p - 4 * peak * p * (1 - p)
+              box(x + dx, y + dy, 2, 2, i % 3 ? '#75d9fc' : '#fff')
+              if (p > 0.87) box(x + dx + side * 2, y + dy - 2, 1, 1, '#fff')
+            }
+          }
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+    }
+    function animateField(time) {
+      const canvas = $('#field')
+      if (!canvas) return
+      if (previous && !garden.paused && !dialog.open) {
+        const delta = Math.min(80, time - previous) / 1000
+        elapsed += delta
+        for (const id of ['A', 'B']) garden[id].time += delta
+      }
+      previous = time
+      drawScene(canvas.getContext('2d'), elapsed, garden.detail, garden.hold)
+      frameId = requestAnimationFrame(animateField)
+    }
+    function startScene() {
+      cancelAnimationFrame(frameId)
+      garden.hold = false
+      previous = 0
+      if ($('#field')) animateField(performance.now())
+    }
+    function cover() {
+      const c = document.createElement('canvas')
+      c.width = 352
+      c.height = 198
+      drawScene(c.getContext('2d'), 0.15)
+      return c.toDataURL()
+    }
+    // A bounded offline conversation. Each sprinkler owns its preview and undo history.
+    function stopFarm(reason = '已停止生成。') {
+      if (garden.busy) garden.busy.note = reason
+      garden.busy = null
+    }
+    function enterFarm() {
+      if (!s.farm) {
+        endTurn('切换到农场，原提案失效。')
+        s.farm = true
+      }
+      s.focus = false
+      s.opened = true
+    }
+    function leaveFarm() {
+      stopFarm()
+      s.farm = false
+      s.focus = false
+    }
+    function chooseObject(id) {
+      stopFarm('切换了对象，已停止本轮生成。')
+      garden.selected = id
+      garden.detail = !!id
+      garden.paused = false
+      if (id) garden[id].time = 0
+    }
+    function logFarm(note, text = '') {
+      const t = { scene: '晴谷农场' + (garden.selected ? ' · 洒水器 ' + garden.selected : ''), text, note }
+      s.turns.push(t)
+      return t
+    }
+    function askFarm(text, opening = false) {
+      if (!s.pi) return settings()
+      if (garden.busy) return notify('请先停止当前请求')
+      if (s.pending || s.trial !== null) return notify('请先处理亮度提案或试调')
+      if (!text.trim()) return notify('请描述要调整的动画')
+      const cmd = text.trim().normalize('NFKC')
+      enterFarm()
+      s.text = ''
+      const object = cmd.match(/洒水器\s*([AB])/i)?.[1].toUpperCase()
+      if (object && object !== garden.selected) chooseObject(object)
+      const t = logFarm('', text)
+      const count = cmd.match(/[+-]?\d+(?:\.\d+)?/g) || []
+
+      const second = /第二|方案二|跃动|第\s*2\s*个/.test(cmd)
+      const first = /第一|方案一|轻柔|第\s*1\s*个/.test(cmd)
+      const speed =
+        cmd.match(/(\d+(?:\.\d+)?)\s*(?:fps|帧)/i) || cmd.match(/(?:速度|帧率).*?([+-]?\d+(?:\.\d+)?)/)
+      const ambiguous =
+        (cmd.match(/洒水器\s*[AB]/gi) || []).length > 1 ||
+        /不要|禁止|别|两个都|全部|同时|写入|删除/.test(cmd) ||
+        (first && second) ||
+        (/慢/.test(cmd) && /快/.test(cmd))
+      if (ambiguous) t.note = '请一次只修改一台洒水器。这里仅演示喷水动画，不能写入工程。'
+      else if ((opening || /农场|全景|回到游戏/.test(cmd)) && !/洒水|喷水/.test(cmd)) {
+        garden.detail = false
+        t.note = '已打开「晴谷农场」模拟样例。点橙色南瓜可以收获，点 A 或 B 可以调整对应的喷水动画。'
+      } else if (!garden.selected) {
+        t.note = '请选择画面中的洒水器 A 或 B，再告诉我想调整什么。'
+      } else if (!/喷|洒|动画|水花|自然|快|慢|循环|速度|帧|fps|第[一二12]|轻柔|跃动/i.test(cmd)) {
+        t.note = '这个样例可以比较两种喷水动画、调整速度和设置循环。试试「第二个慢一点」。'
+      } else if (
+        (count.length && !first && !second && !speed) ||
+        count.length > (/第\s*[12]\s*个/.test(cmd) ? 2 : 1) ||
+        /[-+]\d/.test(cmd) ||
+        (speed && (!Number.isInteger(+speed[1]) || +speed[1] < 1 || +speed[1] > 24))
+      ) {
+        t.note = '播放速度支持 1–24 的整数，例如「调到 8 fps」。本次没有改动。'
+      } else {
+        const base = shown() || { style: 0, speed: 12, loop: true }
+        const next = { ...base }
+        if (first || second) next.style = second ? 1 : 0
+        if (speed) next.speed = +speed[1]
+        else if (/慢|快/.test(cmd))
+          next.speed = Math.min(24, Math.max(1, base.speed + (/慢/.test(cmd) ? -3 : 3)))
+        if (/循环/.test(cmd)) next.loop = !/关闭|取消|不循环/.test(cmd)
+        const id = garden.selected
+        garden.busy = t
+        t.note = '正在准备两种喷水效果…'
+        setTimeout(() => {
+          if (garden.busy !== t || garden.selected !== id || !s.farm) return
+          garden.busy = null
+          garden[id].draft = next
+          garden.detail = true
+          garden.paused = false
+          currentObject().time = 0
+          t.note =
+            '已在洒水器 ' +
+            id +
+            ' 上预览「' +
+            styles[next.style] +
+            '」 · ' +
+            next.speed +
+            ' fps。可切换方案，按住对比原版，或回到全景查看。'
+          render()
+        }, 950)
+      }
+      render()
+    }
+    function farmAction(a) {
+      if (a === 'farmStart') {
+        if (s.text.trim()) return notify('已有草稿，可以直接发送或清空')
+        return askFarm('做一个可以收获南瓜的农场小游戏', true)
+      }
+      if (a === 'farmOpen') {
+        if (garden.busy) return notify('生成中，请先停止当前请求')
+        if (s.trial !== null || s.pending) return notify('请先处理亮度提案或试调')
+        enterFarm()
+        garden.detail = false
+        if (!s.turns.some((t) => t.scene)) logFarm('已打开农场样例。点击南瓜进行收获，或选择洒水器开始调整。')
+      }
+      if (a === 'farmStop') stopFarm()
+      if (a === 'farmMake' || a === 'farmSlow') {
+        if (s.text.trim()) return notify('请先发送或清空草稿')
+        return askFarm(a === 'farmMake' ? '让喷水动画更自然，保留灌溉规则' : '第二个慢一点')
+      }
+      if (a === 'farmA' || a === 'farmB') chooseObject(a.slice(-1))
+      if (a === 'farmClear') chooseObject(null)
+      if (a === 'farmBack') garden.detail = false
+      if (a === 'farmZoom') garden.detail = true
+      if (a === 'farmPause') garden.paused = !garden.paused
+      if (a === 'farmReplay') {
+        currentObject().time = 0
+        garden.paused = false
+      }
+      if (a === 'farmHarvest') {
+        garden.picked = []
+      }
+      if (a.startsWith('farmCrop')) {
+        const i = +a.slice(8)
+        if (!garden.picked.includes(i)) garden.picked.push(i)
+        if (garden.picked.length === 6) notify('本轮收获了 6 个南瓜！')
+      }
+      const obj = currentObject()
+      if (a === 'farm0' || a === 'farm1') {
+        obj.draft = { ...shown(), style: +a.slice(-1) }
+        currentObject().time = 0
+        garden.paused = false
+      }
+      if (a === 'farmDrop') {
+        obj.draft = null
+        logFarm('已放弃此对象的候选。')
+      }
+      if (a === 'farmReview' && obj.draft) {
+        const d = obj.draft
+        return panel(
+          '确认应用到演示预览？',
+          '<p>晴谷农场 / 洒水器 ' +
+            garden.selected +
+            '</p>' +
+            item('喷水动画', styles[d.style]) +
+            item('速度与播放', d.speed + ' fps · ' + (d.loop ? '循环' : '单次')) +
+            '<p class="sub">仅更改当前页面中这台洒水器的预览。另一台、作物和灌溉规则不变。不会生成文件或写回工程。</p><div class="bar">' +
+            btn('dismiss', '返回精调') +
+            btn('farmApply', '授权并应用', '', 'primary') +
+            '</div>',
+        )
+      }
+      if (a === 'farmApply' && obj.draft) {
+        dialog.close()
+        obj.history.push(obj.applied)
+        obj.applied = obj.draft
+        obj.draft = null
+        logFarm(
+          '已应用「' +
+            styles[obj.applied.style] +
+            '」 · ' +
+            obj.applied.speed +
+            ' fps，仅影响洒水器 ' +
+            garden.selected +
+            ' 的演示预览。可撤销。',
+        )
+        garden.detail = false
+        currentObject().time = 0
+        garden.paused = false
+      }
+      if (a === 'farmUndo' && obj.history.length && !obj.draft) {
+        obj.applied = obj.history.pop()
+        logFarm('已撤销本次应用，恢复到上一个预览。')
+        currentObject().time = 0
+      }
+      render()
+    }
+    function farmTag() {
+      const id = garden.selected
+      return (
+        '<div class="tag">' +
+        btn(id ? 'farmZoom' : 'farmBack', icons.Sprout + (id ? '洒水器 ' + id : '晴谷农场'), '', 'pill') +
+        (id ? it('farmClear', 'X', '移除对象引用') : '') +
+        '</div>'
+      )
+    }
+    function farmPanel(inline) {
+      const id = garden.selected,
+        d = candidate(),
+        obj = currentObject(),
+        busy = !!garden.busy
+      const point = ([x, y], el) =>
+        '<div class="pin" style="left:' + x / 3.52 + '%;top:' + y / 1.98 + '%">' + el + '</div>'
+      const markers = Object.entries(sprinklers)
+        .map(([key, p]) =>
+          point(
+            [p[0], p[1] - 13],
+            btn(
+              'farm' + key,
+              key,
+              '',
+              'anchor ' + ((id === key ? 'selected ' : '') + (garden[key].draft ? 'draft' : '')),
+              false,
+              '选择洒水器 ' + key,
+            ),
+          ),
+        )
+        .join('')
+      const crops = harvest
+        .map((p, i) =>
+          garden.picked.includes(i)
+            ? ''
+            : point(p, btn('farmCrop' + i, '', '', 'crop', false, '收获南瓜 ' + (i + 1))),
+        )
+        .join('')
+      const title = garden.detail ? '洒水器 ' + id : '晴谷农场'
+      const progress =
+        garden.picked.length === harvest.length
+          ? btn('farmHarvest', '重新种植', 'Sprout', 'outline')
+          : '<small>已收获 ' + garden.picked.length + ' / 6</small>'
+      return (
+        '<section class="work farm ' +
+        (inline ? 'inline' : '') +
+        '"><div class="bar">' +
+        '<div class="line">' +
+        (garden.detail ? btn('farmBack', '全景', 'ChevronLeft', 'outline') : icons.Sprout) +
+        '<b>' +
+        title +
+        '</b><span class="mini">模拟</span></div>' +
+        '<div class="line">' +
+        it('farmPause', garden.paused ? 'Play' : 'Pause', garden.paused ? '播放动画' : '暂停动画') +
+        it('focus', s.focus ? 'Minimize2' : 'Maximize2', s.focus ? '返回对话' : '放大预览') +
+        '</div></div>' +
+        '<div class="fieldZone"><div class="plot"><canvas id="field" width="' +
+        (garden.detail ? 176 : 352) +
+        '" height="' +
+        (garden.detail ? 99 : 198) +
+        '" aria-label="' +
+        title +
+        ' 动画预览"></canvas>' +
+        (!garden.detail ? markers + crops : '') +
+        (d ? '<span class="flag">洒水器 ' + id + ' · 候选未应用</span>' : '') +
+        '</div>' +
+        '<div class="bar"><small>' +
+        (garden.detail
+          ? '局部放大 · 2×　' + (d ? '试播中' : obj.applied ? '已应用' : '原版')
+          : '点击南瓜收获，选择 A 或 B 精调喷水动画') +
+        '</small>' +
+        (garden.detail ? it('farmReplay', 'RotateCcw', '从头播放') : progress) +
+        '</div></div>' +
+        (id
+          ? '<div class="farmControls"><div class="bar"><div class="line"><b>洒水器 ' +
+            id +
+            '</b><small>' +
+            (busy ? '准备中…' : d ? '候选' : obj.applied ? '已应用 · ' + styles[obj.applied.style] : '原版') +
+            '</small></div>' +
+            '<div class="line">' +
+            (!garden.detail ? btn('farmZoom', '局部精调', 'Scan', 'outline') : '') +
+            (obj.history.length && !d ? btn('farmUndo', '撤销', 'RotateCcw', '', busy) : '') +
+            (!d
+              ? btn('farmMake', obj.applied ? '再做一版' : '生成候选', 'Sparkles', 'primary', busy || !s.pi)
+              : '') +
+            '</div></div>' +
+            (d
+              ? '<div class="choices">' +
+                styles
+                  .map((name, i) => btn('farm' + i, i + 1 + '　' + name, '', d.style === i ? 'on' : '', busy))
+                  .join('') +
+                '</div>' +
+                '<div class="line knobs"><span>速度</span><input id="fps" aria-label="动画速度" type="range" min="1" max="24" value="' +
+                d.speed +
+                '" ' +
+                (busy ? 'disabled' : '') +
+                '><output>' +
+                d.speed +
+                ' fps</output><label><input id="loop" type="checkbox" ' +
+                (d.loop ? 'checked' : '') +
+                ' ' +
+                (busy ? 'disabled' : '') +
+                '> 循环</label></div>' +
+                '<div class="bar">' +
+                btn('farmHold', '按住看原版', 'Columns2', 'outline') +
+                '<div class="line">' +
+                btn('farmDrop', '放弃', '', '', busy) +
+                btn('farmReview', '应用到预览', '', 'primary', busy) +
+                '</div></div>'
+              : '') +
+            '</div>'
+          : '<div class="farmControls"><div class="bar"><b>选择要调整的对象</b><div class="line">' +
+            ['A', 'B']
+              .map((id) =>
+                btn('farm' + id, '洒水器 ' + id + (garden[id].draft ? ' · 草稿' : ''), '', 'outline'),
+              )
+              .join('') +
+            '</div></div></div>') +
+        (s.focus ? btn('focus', '返回对话', 'MessageSquare', 'primary') : '') +
+        '</section>'
+      )
+    }
+    function farmPrompt() {
+      if (garden.busy || !garden.selected || !s.pi) return ''
+      return (
+        '<div class="suggestions">' +
+        (candidate()
+          ? btn('farmSlow', '第二个慢一点', 'Sparkles')
+          : btn('farmMake', '让喷水动画更自然', 'Sparkles')) +
+        '</div>'
+      )
+    }
+    function changeFarmControl(el) {
+      const d = candidate()
+      if (!d || garden.busy) return
+      if (el.id === 'fps') {
+        currentObject().time *= d.speed / +el.value
+        d.speed = +el.value
+        $('.knobs output').textContent = d.speed + ' fps'
+      } else {
+        d.loop = el.checked
+        currentObject().time = 0
+      }
+    }
+    function holdOriginal(hold) {
+      const b = $('[data-act=farmHold]')
+      if (!b) return
+      garden.hold = hold
+      b.classList.toggle('on', hold)
+      b.lastChild.textContent = hold ? '正在看原版' : '按住看原版'
+      if ($('.flag'))
+        $('.flag').textContent = hold ? '当前原版' : '洒水器 ' + garden.selected + ' · 候选未应用'
+    }
+    document.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('[data-act=farmHold]')) holdOriginal(true)
+    })
+    for (const type of ['pointerup', 'pointercancel', 'blur'])
+      window.addEventListener(type, () => {
+        if (garden.hold) holdOriginal(false)
+      })
+    for (const type of ['keydown', 'keyup'])
+      document.addEventListener(type, (e) => {
+        if (e.target.matches('[data-act=farmHold]') && [' ', 'Enter'].includes(e.key)) {
+          e.preventDefault()
+          holdOriginal(type === 'keydown')
+        }
+      })
+
+    images.push(cover())
+    function sidebar() {
+      return (
+        '<aside><div class="line brand">' +
+        logo +
+        '太初<div class="grow"></div>' +
+        it('side', 'PanelLeft', '收起侧栏') +
+        '</div>' +
+        btn('new', '新对话', 'SquarePen', 'new') +
+        btn('assets', '素材与版本', 'Images') +
+        btn('records', '工作区记录', 'History') +
+        '<h3>创作空间</h3>' +
+        btn('farmOpen', '晴谷农场', 'Sprout', s.farm ? 'on' : '') +
+        btn('open', '亮度预览', 'Sun', !s.farm && (s.opened || v === 1) ? 'on' : '') +
+        btn('gzip', '文件压缩', 'Package') +
+        (s.saved ? btn('reuse', '已存亮度工具', 'Bookmark') : '') +
+        (s.turns.length
+          ? '<h3>本次会话</h3>' +
+            btn('chat', '创作对话 · ' + s.turns.length + ' 条', 'MessageSquare', s.opened ? '' : 'on')
+          : '') +
+        '<div class="grow"></div>' +
+        btn('settings', '能力与权限', 'Settings2') +
+        btn(
+          'workspace',
+          '<span class="avatar">' +
+            icons.Folder +
+            '</span><div class="grow">我的工作区<br><small>本地演示工作区</small></div>' +
+            icons.ChevronsUpDown,
+          '',
+          'end',
+        ) +
+        '</aside>'
+      )
+    }
+    function gallery() {
+      return (
+        '<div class="grid">' +
+        btn(
+          'farmOpen',
+          '<span><img data-img="3" alt=""></span><b>晴谷农场<span class="sample">交互</span></b>',
+          '',
+          'art',
+        ) +
+        names
+          .map((n, i) =>
+            btn('pick' + i, '<span><img data-img="' + i + '" alt=""></span><b>' + n + '</b>', '', 'art'),
+          )
+          .join('') +
+        '</div>'
+      )
+    }
+    function context() {
+      if (s.farm) return farmTag()
+      if (!s.opened && !s.turns.length && v !== 1) return btn('assets', '选择作品', 'ImagePlus', 'pill')
+      return s.target === null
+        ? btn('assets', '选择素材', 'ImagePlus', 'pill')
+        : '<div class="tag">' +
+            btn('open', thumb(s.target) + names[s.target], '', 'pill', false, '查看当前素材') +
+            it('remove', 'X', '移除素材引用') +
+            '</div>'
+    }
+    function compose() {
+      const busy = !!s.pending || garden.busy
+      return (
+        '<div class="composer"><textarea aria-label="创作指令" maxlength="500" placeholder="' +
+        (s.farm
+          ? garden.selected
+            ? '试试「让喷水动画更自然」或「第二个慢一点」'
+            : '选择 A 或 B，或输入「让洒水器 A 喷水更自然」'
+          : active()
+            ? '发送新要求将替换待审提案…'
+            : s.turns.length
+              ? '继续描述想要的变化…'
+              : '描述你的想法，例如「做一个农场小游戏」') +
+        '">' +
+        esc(s.text) +
+        '</textarea>' +
+        '<div class="line">' +
+        it('assets', 'Plus', '选择素材') +
+        context() +
+        '<div class="grow"></div>' +
+        it('save', 'Bookmark', '保存为目标草稿') +
+        (busy && !active()
+          ? btn(garden.busy ? 'farmStop' : 'cancel', '停止', 'Square', 'outline pill')
+          : btn(
+              'send',
+              '',
+              'ArrowUp',
+              'primary send',
+              false,
+              active() ? '发送新指令，替换待审提案' : '发送指令',
+            )) +
+        '</div></div>'
+      )
+    }
+    const chips = () =>
+      '<div class="suggestions">' +
+      btn('farmStart', '做一个农场游戏', 'Sprout') +
+      btn('three', '亮度调到 3', 'Sparkles') +
+      btn('tune', '手动精调', 'SlidersHorizontal') +
+      '</div>'
+    function home() {
+      return (
+        '<div class="hero"></div><div class="home"><div class="landing"><h1>今天，想创作什么？</h1>' +
+        compose() +
+        chips() +
+        '</div>' +
+        '<section class="gallery"><div class="bar"><div class="line"><h2>工作区作品</h2><small>模拟样例</small></div>' +
+        btn('assets', '查看全部 ' + icons.ChevronRight) +
+        '</div>' +
+        gallery() +
+        '</section></div>'
+      )
+    }
+    function review() {
+      return (
+        '<div class="review"><div class="bar"><strong>亮度　' +
+        value() +
+        ' → ' +
+        after() +
+        '</strong><span class="mini">待授权</span></div>' +
+        '<p>仅改变「' +
+        names[s.target] +
+        '」的当前预览。将模拟回传红色读数 ' +
+        after() * 50 +
+        '，不会写入原素材。</p>' +
+        '<div class="line wrap">' +
+        btn('remember', '保存工具', 'Bookmark', '', false, '保存后提案失效，使用时重新授权') +
+        '<div class="grow"></div>' +
+        btn('cancel', '拒绝', '', 'outline') +
+        btn('approve', '授权并应用', '', 'primary') +
+        '</div></div>'
+      )
+    }
+    function thread(inline) {
+      let html = ''
+      for (const t of s.turns) {
+        if (t.scene) {
+          html +=
+            (t.text ? '<div class="mine"><small>' + t.scene + '</small><br>' + esc(t.text) + '</div>' : '') +
+            '<div class="reply"><div class="line ai">' +
+            logo +
+            '太初 <small>' +
+            t.scene +
+            '</small></div><p class="line">' +
+            (garden.busy === t ? '<span class="spin">' + icons.LoaderCircle + '</span>' : '') +
+            esc(t.note) +
+            '</p></div>'
+          continue
+        }
+        html +=
+          '<div class="mine"><small>' +
+          names[t.id] +
+          ' · 亮度 ' +
+          t.from +
+          '</small><br>' +
+          esc(t.text) +
+          '</div><div class="reply"><div class="line ai">' +
+          logo +
+          '太初 <small>模拟 AI</small></div>'
+        if (t === s.pending) {
+          html += active()
+            ? '<p>建议将亮度调到 ' + t.to + ' 档。可以对比效果，再决定是否应用。</p>'
+            : '<div class="line"><span class="spin">' + icons.LoaderCircle + '</span>正在生成亮度提案…</div>'
+        } else html += '<p>' + esc(t.note) + '</p>'
+        html += '</div>'
+      }
+      if (s.farm) return html + farmPrompt() + (inline ? work(true) : '')
+      if (inline && s.opened && s.target !== null) html += work(true)
+      if (active()) html += review()
+      if (s.turns.length && !s.opened && s.target !== null)
+        html += btn('open', '查看当前预览', 'Image', 'outline')
+      return html
+    }
+    function chat(inline = false) {
+      return (
+        '<div class="chat"><div class="scroll"><div class="stream">' +
+        (!s.turns.length
+          ? '<section class="intro">' +
+            logo +
+            '<h2>今天，想创作什么？</h2><p class="sub">描述创作目标，或选择下方任务。</p>' +
+            chips() +
+            '</section>'
+          : '') +
+        thread(inline) +
+        '</div></div><div class="dock">' +
+        compose() +
+        '</div></div>'
+      )
+    }
+    function picture(n, left = false) {
+      return (
+        '<img alt="亮度 ' +
+        n +
+        ' 档" ' +
+        (s.raw ? 'src="' + raw[n - 1] + '"' : 'data-img="' + s.target + '"') +
+        ' style="filter:brightness(' +
+        (s.raw ? 1 : [0.74, 0.91, 1.08, 1.24][n - 1]) +
+        ');' +
+        (left ? 'clip-path:inset(0 ' + (100 - s.split) + '% 0 0)' : '') +
+        '">'
+      )
+    }
+    function work(inline = false) {
+      if (s.farm) return farmPanel(inline)
+      if (s.target === null)
+        return (
+          '<section class="work"><div class="stage">' +
+          btn('assets', '选择素材', 'ImagePlus') +
+          '</div></section>'
+        )
+      const diff = before() !== after(),
+        cmp = s.compare && diff
+      const locked = s.pending || s.trial !== null || s.paused || !s.gain
+      const tag = active() ? '候选' : s.trial !== null ? '试调' : '预览'
+      return (
+        '<section class="work ' +
+        (inline ? 'inline' : '') +
+        (s.pending ? ' reviewing' : '') +
+        '"><div class="bar"><div class="line title">' +
+        icons.Image +
+        names[s.target] +
+        '</div><div class="line">' +
+        btn('compare', '对比', 'Columns2', cmp ? 'on' : '', !diff) +
+        it('focus', s.focus ? 'Minimize2' : 'Maximize2', s.focus ? '返回对话' : '放大预览') +
+        (v !== 1 && !s.focus ? it('close', 'X', '收起预览', !!s.pending || s.trial !== null) : '') +
+        '</div></div>' +
+        '<div class="stage"><div class="frame ' +
+        (s.raw ? 'raw' : '') +
+        '">' +
+        picture(after()) +
+        (cmp
+          ? picture(before(), true) +
+            '<span class="label" ' +
+            (s.split < 15 ? 'hidden' : '') +
+            '>' +
+            (s.against !== null ? '快照' : '调整前') +
+            ' · ' +
+            before() +
+            '</span><div class="divider" style="left:' +
+            s.split +
+            '%"><b>' +
+            icons.ChevronsLeftRight +
+            '</b></div><input type="range" id="compare" min="0" max="100" value="' +
+            s.split +
+            '" aria-label="拖动对比线">'
+          : '') +
+        '<span class="label right" ' +
+        (cmp && s.split > 85 ? 'hidden' : '') +
+        '>' +
+        tag +
+        ' · ' +
+        after() +
+        '</span></div>' +
+        '<div class="bar"><small>' +
+        (s.raw ? '16 × 16 验证画布' : '风景效果模拟') +
+        ' · 验证 R ' +
+        value() * 50 +
+        (after() !== value() ? ' → ' + tag + ' R ' + after() * 50 : '') +
+        '</small>' +
+        btn('raw', s.raw ? '切回样图' : '验证画布', 'Scan', 'pill') +
+        '</div></div>' +
+        '<div class="tools"><div class="line">' +
+        icons.Sun +
+        '亮度<input aria-label="亮度滑杆" type="range" min="1" max="4" value="' +
+        after() +
+        '" ' +
+        (s.pending || s.paused || !s.gain ? 'disabled' : '') +
+        '><input type="number" aria-label="亮度档位" min="1" max="4" value="' +
+        after() +
+        '" ' +
+        (s.pending || s.paused || !s.gain ? 'disabled' : '') +
+        '></div>' +
+        '<div class="bar"><small>' +
+        (s.pending
+          ? '拒绝或应用后可手动调整'
+          : s.trial !== null
+            ? '试调未确认'
+            : !s.gain
+              ? '亮度能力已停用'
+              : s.paused
+                ? '预览已暂停'
+                : '仅当前预览 · 1–4 档') +
+        '</small><div class="line">' +
+        (s.trial !== null
+          ? btn('discard', '取消试调') + btn('keep', '确认试调', '', 'primary')
+          : it('pause', s.paused ? 'Play' : 'Pause', s.paused ? '继续预览' : '暂停预览', !!s.pending) +
+            btn('freeze', '冻结快照', 'Camera', 'outline', locked)) +
+        '</div></div></div>' +
+        (s.focus ? btn('focus', '返回对话', 'MessageSquare', 'primary') : '') +
+        '</section>'
+      )
+    }
+    function render() {
+      const unfold = v === 2 && s.opened && !$('.split') && !s.focus
+      const typing = document.activeElement?.matches('textarea'),
+        pos = $('textarea')?.selectionStart
+      const split = v === 1 || (v === 2 && s.opened)
+      const landing = !split && !s.turns.length && !s.opened
+      $('#app').className = (unfold ? 'enter ' : '') + (compact ? 'small ' : '') + (menu ? 'show' : '')
+      $('#app').innerHTML =
+        sidebar() +
+        '<main><header class="bar"><div class="line">' +
+        (compact || matchMedia('(max-width:950px)').matches ? it('side', 'PanelLeft', '展开侧栏') : '') +
+        '<span class="wide">我的工作区</span>' +
+        icons.ChevronRight +
+        (s.farm
+          ? '晴谷农场' + (garden.selected ? '　/　洒水器 ' + garden.selected : '')
+          : s.turns.length
+            ? '亮度调整'
+            : '新对话') +
+        '</div>' +
+        '<div class="line status"><i class="dot"></i>' +
+        (s.pi ? '模拟 AI' : '手动模式') +
+        it('settings', 'SlidersHorizontal', '能力设置') +
+        '</div></header><div id="body">' +
+        (s.focus
+          ? '<div class="grow" style="display:grid;grid-template-rows:minmax(0,1fr);min-height:0">' +
+            work() +
+            '</div>'
+          : landing
+            ? home()
+            : split
+              ? '<div class="split">' + chat() + work() + '</div>'
+              : chat(true)) +
+        '</div></main>'
+      $('footer').innerHTML =
+        '<small>交互原型 · 全程模拟</small>' +
+        it('prev', 'ChevronLeft', '上一方案') +
+        variants.map((l, i) => btn('v' + i, l, '', i === v ? 'on' : '')).join('') +
+        it('next', 'ChevronRight', '下一方案') +
+        btn('reset', '<span>重置</span>', 'RotateCcw', 'reset', false, '重置演示')
+      hydrate()
+      startScene()
+      const scroll = $('.scroll')
+      if (scroll) scroll.scrollTop = scroll.scrollHeight
+      if (typing && $('textarea')) {
+        $('textarea').focus()
+        $('textarea').setSelectionRange(pos, pos)
+      }
+    }
+    function hydrate() {
+      document.querySelectorAll('img[data-img]').forEach((img) => (img.src = images[+img.dataset.img]))
+    }
+
+    const dialog = $('dialog')
+    function panel(title, body) {
+      dialog.innerHTML =
+        '<div class="bar"><h2>' + title + '</h2>' + it('dismiss', 'X', '关闭') + '</div>' + body
+      hydrate()
+      dialog.showModal()
+    }
+    function assets() {
+      panel(
+        '素材与版本',
+        '<p class="sub">选择对话对象。切换样图会结束待审提案或试调。农场草稿按对象保留。</p>' +
+          gallery() +
+          '<h2>冻结快照</h2>' +
+          (s.versions
+            .map((a, i) =>
+              item(
+                names[a.id] +
+                  ' · V' +
+                  (i + 1) +
+                  '<br><small>亮度 ' +
+                  a.n +
+                  ' · RGBA' +
+                  (a.packs.length ? ' · 压缩记录 ' + a.packs.join('、') : '') +
+                  '</small>',
+                btn('ref' + i, '与预览对比', 'Columns2', 'outline', !!s.pending || s.trial !== null),
+              ),
+            )
+            .reverse()
+            .join('') || '<p class="sub">还没有快照。确认预览后，点击「冻结快照」保留版本。</p>'),
+      )
+    }
+    function settings() {
+      panel(
+        '能力与权限',
+        '<p>全部操作仅在本页面模拟。不访问本机项目、模型或文件。</p>' +
+          [
+            ['pi', 'AI 提案', '仅生成建议，应用时单独授权。'],
+            ['gain', '亮度预览', '仅修改预览，冻结后新增独立版本。'],
+            ['pack', '文件压缩', '只读最新快照，保留原始版本。'],
+          ]
+            .map(([k, name, hint]) =>
+              item(
+                name + '<br><small>' + hint + '</small>',
+                btn('switch' + k, s[k] ? '已启用' : '已停用', '', s[k] ? 'on' : 'outline'),
+              ),
+            )
+            .join('') +
+          '<small>更改能力会使待审提案和试调失效。</small>',
+      )
+    }
+    function variant(i) {
+      v = (i + 3) % 3
+      const u = new URL(location.href)
+      u.searchParams.set('variant', 'abc'[v])
+      history.replaceState(null, '', u)
+      render()
+    }
+    function handle(a) {
+      if (a === 'dismiss') {
+        dialog.close()
+        return
+      }
+      if (a === 'prev' || a === 'next' || /^v\d$/.test(a))
+        return variant(a === 'prev' ? v - 1 : a === 'next' ? v + 1 : +a[1])
+      if (a === 'side') {
+        if (matchMedia('(max-width:950px)').matches) menu = !menu
+        else compact = !compact
+        render()
+        return
+      }
+      if (menu) {
+        menu = false
+        $('#app').classList.remove('show')
+      }
+      if (a === 'farmHold') return
+      if (a.startsWith('farm')) {
+        if (a === 'farmOpen') dialog.close()
+        return farmAction(a)
+      }
+      if (a === 'send' && (s.farm || /农场|洒水器/.test(s.text))) return askFarm(s.text, !s.farm)
+      if (s.farm && ['open', 'tune', 'light', 'three'].includes(a)) {
+        leaveFarm()
+        if (s.target === null) s.target = 0
+      }
+      if (s.farm && (a.startsWith('pick') || a.startsWith('ref'))) leaveFarm()
+      if (a === 'assets') return assets()
+      if (a === 'settings') return settings()
+      if (a === 'workspace')
+        return panel(
+          '我的工作区',
+          '<p>本地演示工作区提供农场交互样例及三幅风景图。农场只模拟喷水动画调整和收获，不连接真实引擎。亮度验证画布使用 16 × 16 纯色色块。</p><p>本页仅保留当前会话。刷新会清空模拟记录，保留布局选择。</p>' +
+            btn('reset', '重置演示', 'RotateCcw', 'outline'),
+        )
+      if (a === 'records')
+        return panel(
+          '工作区记录',
+          '<p>当前目标</p>' +
+            item(esc(s.goal || '暂无目标'), btn('restore', '填入对话', '', 'outline', !s.goal)) +
+            '<h2>保存记录</h2>' +
+            (s.records
+              .map((t, i) => item('R' + (i + 1) + ' · ' + t))
+              .reverse()
+              .join('') || '<p class="sub">暂无保存记录</p>'),
+        )
+      if (a === 'gzip') {
+        const snap = s.versions.at(-1)
+        return panel(
+          '文件压缩',
+          !s.pack
+            ? '文件压缩已停用。'
+            : snap
+              ? '<p>只读最新快照 V' +
+                s.versions.length +
+                ' · ' +
+                names[snap.id] +
+                ' · 亮度 ' +
+                snap.n +
+                '。模拟生成独立 GZIP 文件。</p>' +
+                item(
+                  '压缩等级',
+                  '<select aria-label="压缩等级">' +
+                    Array.from(
+                      { length: 9 },
+                      (_, i) => '<option ' + (i === 5 ? 'selected' : '') + '>' + (i + 1) + '</option>',
+                    ).join('') +
+                    '</select>',
+                ) +
+                btn('pack', '压缩最新快照', '', 'primary', !!s.pending || s.trial !== null)
+              : '请先冻结一份预览快照。',
+        )
+      }
+      if (a === 'reuse' && s.saved)
+        return panel(
+          '已存亮度工具',
+          '<p>仅在当前预览使用。每次应用需要重新授权。</p>' +
+            item('亮度档位', '<input id="reuse" type="number" value="' + s.saved + '" min="1" max="4">') +
+            '<div class="bar">' +
+            btn('forget', '删除工具') +
+            btn(
+              'use',
+              '授权当前画布预览',
+              '',
+              'primary',
+              s.target === null || !s.gain || s.paused || !!s.pending || s.trial !== null,
+            ) +
+            '</div>',
+        )
+      if (a === 'reset' || (a === 'new' && (s.turns.length || s.text || s.trial !== null)))
+        return panel(
+          a === 'reset' ? '重置此演示？' : '开始新对话？',
+          '<p>' +
+            (a === 'reset'
+              ? '清空本页模拟数据并恢复初始状态。'
+              : '清空本次对话、输入和试调，保留当前预览与保存记录。') +
+            '</p><div class="bar">' +
+            btn('dismiss', '取消') +
+            btn(a + 'Yes', '确认', '', 'primary') +
+            '</div>',
+        )
+      if (a === 'use' && (!$('#reuse').value || !$('#reuse').checkValidity())) {
+        $('#reuse').reportValidity()
+        return
+      }
+      dialog.close()
+      if (a === 'resetYes') {
+        garden = freshFarm()
+        elapsed = 0
+        s = state()
+        compact = false
+        $('#notice').textContent = ''
+      }
+      if (a === 'new' || a === 'newYes') {
+        leaveFarm()
+        invalidate()
+        s.focus = false
+        s.opened = false
+        s.turns = []
+        s.text = ''
+        s.against = null
+      }
+      if (a.startsWith('switch')) {
+        stopFarm('能力已变化，生成已停止。')
+        const key = a.slice(6)
+        invalidate()
+        s[key] = !s[key]
+        render()
+        return settings()
+      }
+      if (a.startsWith('pick')) {
+        selectTarget(+a[4])
+        s.focus = false
+      }
+      if (a.startsWith('ref')) {
+        const snap = s.versions[+a.slice(3)]
+        selectTarget(snap.id)
+        s.against = snap.n
+        s.compare = true
+        s.split = 50
+        if (!s.focus && snap.n === value()) notify('当前预览与快照亮度一致')
+      }
+      if (a === 'remove') {
+        selectTarget(null)
+        s.focus = false
+      }
+      if (a === 'chat') {
+        s.focus = false
+        if (!s.farm && !s.pending && s.trial === null) s.opened = false
+      }
+      if (a === 'focus') s.focus = !s.focus
+      if (a === 'close') s.opened = false
+      if (a === 'raw') s.raw = !s.raw
+      if (a === 'compare') {
+        s.compare = !s.compare
+        s.split = 50
+      }
+      if (a === 'pause') s.paused = !s.paused
+      if (a === 'save') {
+        if (!s.text.trim()) return notify('请先输入创作目标')
+        s.goal = s.text
+        s.records.push('保存目标')
+        invalidate()
+        notify('已保存目标草稿，未发送')
+      }
+      if (a === 'restore') {
+        s.text = s.goal
+        s.focus = false
+      }
+      if (a === 'freeze') {
+        s.versions.push({ n: value(), id: s.target, packs: [] })
+        s.records.push('冻结快照 V' + s.versions.length)
+        notify('已冻结 V' + s.versions.length + ' · 在素材与版本中查看')
+      }
+      if (a === 'pack') {
+        s.versions.at(-1).packs.push($('select').value + ' 级')
+        s.records.push('压缩快照 V' + s.versions.length + ' · ' + $('select').value + ' 级')
+        notify('已模拟压缩，原快照未变')
+      }
+      if (a === 'forget' || a === 'remember') {
+        s.saved = a === 'forget' ? null : after()
+        s.records.push(s.saved ? '保存工具' : '删除工具')
+        invalidate()
+        notify(s.saved ? '工具已保存。可从创作工具重新授权使用。' : '工具已删除')
+      }
+      if (a === 'use') {
+        if (s.farm) leaveFarm()
+        apply(+$('#reuse').value)
+        s.opened = true
+        notify('已应用到当前预览')
+      }
+      if (a === 'cancel') endTurn(active() ? '已拒绝，预览未改变。' : '已停止生成，预览未改变。')
+      if (a === 'keep') {
+        apply(s.trial)
+        notify('已更新预览，原素材未变')
+      }
+      if (a === 'discard') s.trial = null
+      if (a === 'approve') approve()
+      if (['open', 'tune', 'send', 'light', 'three'].includes(a)) {
+        if (s.target === null) return assets()
+        if (a === 'open' || a === 'tune') {
+          s.opened = true
+          if (a === 'tune') s.focus = false
+        } else {
+          if (s.pending && !active()) return notify('请先处理当前请求')
+          if (s.trial !== null) return notify('请先确认或取消试调')
+          if (!s.gain || !s.pi) return settings()
+          if (s.paused) return notify('请先继续预览')
+          if (a === 'light' || a === 'three') {
+            if (s.text.trim()) return notify('已有草稿，请先发送或清空')
+            s.text = a === 'light' ? '提亮一点' : '把亮度调到 3'
+          }
+          if (!s.text.trim()) {
+            $('textarea').focus()
+            return notify('请输入亮度调整指令')
+          }
+          if (active()) endTurn('新要求已替换此提案，未应用。')
+          request()
+        }
+      }
+      render()
+      if (a === 'tune') $('.tools input')?.focus()
+    }
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('button')
+      if (b && !b.disabled) handle(b.dataset.act)
+    })
+    document.addEventListener('input', (e) => {
+      const el = e.target
+      if (el.matches('textarea')) s.text = el.value
+      if (el.id === 'fps' || el.id === 'loop') changeFarmControl(el)
+      if (el.id === 'compare') {
+        s.split = +el.value
+        $('.divider').style.left = s.split + '%'
+        $('.label').hidden = s.split < 15
+        $('.label.right').hidden = s.split > 85
+        $('.frame img:nth-child(2)').style.clipPath = 'inset(0 ' + (100 - s.split) + '% 0 0)'
+      }
+      if (el.matches('.tools input') && el.value && el.checkValidity()) {
+        if (s.trial === null) s.split = 50
+        s.trial = +el.value
+        s.compare = true
+        s.against = null
+        const holder = document.createElement('div')
+        holder.innerHTML = work(v === 0)
+        $('.stage').replaceWith(holder.querySelector('.stage'))
+        $('.tools .bar').replaceWith(holder.querySelector('.tools .bar'))
+        $('.work [data-act=compare]').replaceWith(holder.querySelector('[data-act=compare]'))
+        document.querySelectorAll('.tools input').forEach((input) => {
+          if (el !== input) input.value = el.value
+        })
+        hydrate()
+      }
+    })
+    document.addEventListener('change', (e) => {
+      if (e.target.matches('.tools input') && (!e.target.value || !e.target.checkValidity())) {
+        e.target.value = after()
+        notify('请输入 1–4 的整数')
+      }
+    })
+    document.addEventListener('keydown', (e) => {
+      if (dialog.open || e.isComposing) return
+      if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+        e.preventDefault()
+        handle('save')
+        return
+      }
+      if (e.target.matches('textarea') && e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault()
+        handle('send')
+        return
+      }
+      if (e.target.matches('textarea,input,select,[contenteditable]')) return
+      if (e.key === 'Escape' && s.focus) handle('focus')
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        variant(v + (e.key === 'ArrowLeft' ? -1 : 1))
+      }
+    })
+    matchMedia('(max-width:950px)').addEventListener('change', () => {
+      menu = false
+      render()
+    })
+    variant(v)
+  </script>
+</html>

@@ -1,0 +1,299 @@
+body {
+  overflow: hidden;
+}
+.lab {
+  height: 48px;
+  flex: none;
+  background: #202228;
+  border-top: 1px solid #ffffff21;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  z-index: 10;
+  font-size: 12px;
+}
+.lab .options {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  background: #141618;
+  border-radius: 10px;
+}
+.lab button {
+  color: #c3c7cd;
+  font-size: 12px;
+  gap: 5px;
+  padding: 4px 8px;
+  --icon: 14px;
+}
+.lab button[aria-pressed='true'] {
+  color: var(--accent);
+}
+.lab .labTag {
+  border-right: 1px solid var(--rim);
+  padding-right: 14px;
+  margin-right: 4px;
+}
+.lab .dims {
+  font-variant-numeric: tabular-nums;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.guide {
+  position: fixed;
+  right: 14px;
+  bottom: 56px;
+  width: min(430px, 88%);
+  background: var(--raised);
+  border-radius: 14px;
+  border: 1px solid var(--rim);
+  box-shadow: var(--floating);
+  padding: 20px;
+  line-height: 1.7;
+  font-size: 13px;
+}
+.guide p {
+  margin-top: 12px;
+}
+.guide button {
+  float: right;
+}
+.lights {
+  position: absolute;
+  left: 15px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fd645b;
+  box-shadow:
+    20px 0 #fbba43,
+    40px 0 #40c454;
+}
+.rail {
+  flex: none;
+  width: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 0;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  position: relative;
+  z-index: 6;
+}
+.rail > button,
+.rail .where > button {
+  width: 33px;
+  height: 32px;
+  color: var(--sub);
+  justify-content: center;
+}
+.rail [title='短剧制作'] {
+  color: var(--accent);
+  background: var(--chosen);
+}
+.rail hr {
+  width: 28px;
+}
+.railMenu,
+.rail .popup.picker {
+  position: fixed;
+  left: 52px;
+  top: 119px;
+  margin: 0;
+  position-anchor: auto;
+  position-area: none;
+  max-height: 52vh;
+  width: 258px;
+  overflow: auto;
+  background: var(--raised);
+  padding: 7px;
+  border: 1px solid var(--rim);
+  border-radius: 12px;
+  box-shadow: var(--floating);
+  z-index: 40;
+}
+.railMenu small {
+  display: block;
+  margin: 5px 9px;
+}
+.railMenu button {
+  display: flex;
+  justify-content: start;
+  width: 100%;
+  min-height: 32px;
+}
+.inStudio .collapse {
+  opacity: 1;
+}
+.labFocus {
+  font-size: 12px;
+  --icon: 14px;
+  margin-right: 4px;
+  border: 1px solid var(--line);
+}
+.focusMode .labFocus {
+  color: var(--accent);
+  background: var(--chosen);
+}
+.vp-work .vp-picture img {
+  object-position: center;
+}
+.vp-top .vp-tabs {
+  min-width: max-content;
+}
+@media (max-width: 1100px) {
+  .inStudio .vp-top {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .inStudio .vp-top .vp-tabs button {
+    padding-inline: 7px;
+  }
+  .inStudio .vp-top button {
+    padding-inline: 6px;
+  }
+  .inStudio .vp-top button.primary span {
+    display: none;
+  }
+  .inStudio .vp-top > select {
+    max-width: 103px;
+  }
+  .inStudio .vp-top > strong {
+    max-width: 100px;
+  }
+  .vp-transport .vp-toolbar {
+    gap: 3px;
+  }
+  .vp-transport button {
+    padding-inline: 5px;
+  }
+  .vp-transport .vp-mono small {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .lab {
+    gap: 2px;
+    padding: 0 6px;
+  }
+  .lab .labTag {
+    display: none;
+  }
+  .lab button {
+    padding-inline: 5px;
+  }
+  .inStudio .vp-top > button:first-child span {
+    display: none;
+  }
+  .inStudio .vp-top > button:first-child {
+    width: 26px;
+  }
+  .inStudio .vp-top > strong {
+    max-width: 68px;
+  }
+  .inStudio .vp .vp-top .vp-tabs button {
+    padding-inline: 5px;
+  }
+  .inStudio .vp-top > i {
+    display: none;
+  }
+  .inStudio .vp-top > button {
+    padding-inline: 4px;
+  }
+  .inStudio:not(.slim):not(.focusMode) .vp {
+    --ins-width: 230px;
+    --rail-width: 154px;
+  }
+  .inStudio:not(.slim):not(.focusMode) .vp-transport {
+    padding-inline: 5px;
+  }
+  .inStudio:not(.slim):not(.focusMode) .vp-transport .vp-toolbar {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    justify-items: center;
+  }
+  .inStudio:not(.slim):not(.focusMode) .vp-transport .vp-toolbar .grow {
+    display: none;
+  }
+  .inStudio:not(.slim):not(.focusMode) .vp-transport .vp-mono {
+    grid-column: 1/-1;
+  }
+  .inStudio:not(.slim):not(.focusMode) .vp .vp-left > .vp-tabs {
+    margin-inline: 4px;
+  }
+  .inStudio:not(.slim):not(.focusMode) .vp .vp-left > .vp-toolbar {
+    padding-inline: 6px;
+  }
+  .inStudio:not(.slim):not(.focusMode) .vp .vp-left > .vp-toolbar button {
+    padding-inline: 4px;
+  }
+  .vp-top > strong {
+    flex-shrink: 1;
+  }
+}
+@media (max-width: 740px) {
+  .lab .dims {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .vp .vp-left > .vp-toolbar {
+    gap: 2px;
+    padding-inline: 8px;
+  }
+  .vp .vp-left > .vp-toolbar button {
+    padding-inline: 5px;
+  }
+  .vp .vp-left > .vp-toolbar small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 900px) {
+  .inStudio:not(.slim):not(.focusMode) .vp-transport .vp-toolbar {
+    grid-template-columns: repeat(4, 1fr) auto;
+    gap: 0;
+  }
+  .inStudio:not(.slim):not(.focusMode) .vp-transport .vp-toolbar button {
+    padding-inline: 2px;
+  }
+  .inStudio:not(.slim):not(.focusMode) .vp-transport .vp-toolbar .vp-round {
+    padding: 5px;
+  }
+}
+.vp-transport .vp-mono {
+  white-space: nowrap;
+}
+.vp-top button:first-child:has(.lucide-arrow-left) {
+  color: var(--sub);
+}
+.lab .dims {
+  pointer-events: none;
+}
+.lab .options button[aria-pressed='true'] {
+  font-weight: 550;
+}
+
+@media (min-width: 1101px) and (max-width: 1220px) {
+  .vp .vp-top {
+    gap: 6px;
+  }
+  .vp .vp-top .vp-tabs button {
+    padding-inline: 10px;
+  }
+}
+.railMenu {
+  overflow: auto;
+}
+.vp-row .cut {
+  flex: 1;
+}
+.lab > button,
+.lab .options button {
+  white-space: nowrap;
+}
+.vp-transport input[type='range'] {
+  --fill: 0%;
+}

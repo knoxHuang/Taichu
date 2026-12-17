@@ -1,0 +1,3 @@
+interface:
+  display_name: "Taichu Diagnosing Bugs"
+  short_description: "复现太初故障，检验反复修复依赖的前提，核对性能退化原因"

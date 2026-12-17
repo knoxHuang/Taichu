@@ -1,0 +1,2206 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>太初 · GamePack × Cocos CLI 能力拼图</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --ink: #123932;
+        --muted: #536e68;
+        --paper: #f5f6f1;
+        --rule: #d7e1da;
+        --green: #126653;
+        --orange: #a75125;
+        --blue: #345785;
+        --sans: system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 16px/1.65 var(--sans);
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      figure,
+      dl,
+      dd {
+        margin: 0;
+      }
+      h1 {
+        text-wrap: balance;
+        font-size: clamp(26px, 3vw, 39px);
+        line-height: 1.32;
+        letter-spacing: -0.02em;
+      }
+      h2 {
+        font-size: 23px;
+        line-height: 1.45;
+      }
+      h3 {
+        font-size: 18px;
+      }
+      p + p {
+        margin-top: 9px;
+      }
+      button,
+      a,
+      input,
+      summary {
+        font: inherit;
+        cursor: pointer;
+        color: inherit;
+      }
+      button {
+        background: white;
+        border: 1px solid #cad9d1;
+        border-radius: 9px;
+        padding: 7px 14px;
+        font-weight: 550;
+      }
+      button:hover {
+        border-color: var(--green);
+        background: #edf5ee;
+      }
+      :focus-visible {
+        outline: 3px solid #dc8336;
+        outline-offset: 3px;
+      }
+      button[aria-pressed='true'],
+      button.primary {
+        background: var(--ink);
+        color: white;
+        border-color: var(--ink);
+      }
+      a {
+        color: #155d85;
+        text-underline-offset: 3px;
+      }
+      header {
+        border-bottom: 1px solid var(--rule);
+        background: #fff;
+      }
+      .wrap {
+        width: min(1260px, 94%);
+        margin: auto;
+      }
+      .row,
+      .brand,
+      nav,
+      .legend,
+      .bottom,
+      .flex {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .row,
+      .bottom {
+        justify-content: space-between;
+      }
+      .brand {
+        font-size: 19px;
+        font-weight: 700;
+        gap: 9px;
+        letter-spacing: 0.01em;
+      }
+      .brand span {
+        color: #99aba6;
+        font-weight: 400;
+      }
+      nav {
+        gap: 20px;
+      }
+      nav a {
+        padding: 19px 4px 16px;
+        white-space: nowrap;
+        color: var(--muted);
+        text-decoration: none;
+        border-bottom: 3px solid transparent;
+        font-size: 15px;
+      }
+      nav a[aria-current] {
+        color: var(--green);
+        font-weight: 700;
+        border-color: var(--green);
+      }
+      main {
+        padding-bottom: 48px;
+      }
+      .lead {
+        padding: 28px 0 21px;
+      }
+      .lead p {
+        margin-top: 8px;
+        color: var(--muted);
+      }
+      small,
+      .small,
+      .legend,
+      footer {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .tag {
+        display: inline-block;
+        background: #e8eee8;
+        border-radius: 6px;
+        font-size: 13px;
+        padding: 3px 9px;
+        line-height: 1.65;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .gold {
+        background: #fbedd5;
+        color: #884817;
+      }
+      .blue {
+        background: #e8eefb;
+        color: var(--blue);
+      }
+      .two {
+        display: grid;
+        grid-template-columns: minmax(0, 1.55fr) minmax(340px, 1fr);
+        gap: 18px;
+        align-items: start;
+      }
+      .box {
+        background: white;
+        border: 1px solid var(--rule);
+        border-radius: 19px;
+        min-width: 0;
+        padding: 24px;
+      }
+      .board {
+        padding: 16px 20px 18px;
+      }
+      .legend {
+        justify-content: space-between;
+        gap: 8px;
+        margin: 0 4px;
+      }
+      .legend span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .legend i {
+        width: 13px;
+        height: 13px;
+        border-radius: 4px;
+      }
+      #puzzle {
+        display: block;
+        width: 100%;
+        margin: 8px auto 10px;
+        max-height: 495px;
+        overflow: visible;
+      }
+      .tile {
+        cursor: pointer;
+        outline: 0;
+      }
+      .tile text {
+        pointer-events: none;
+      }
+      .tile:hover path,
+      .tile:focus-visible path {
+        stroke: #ed9544;
+        stroke-width: 4;
+      }
+      .rail {
+        background: #edf2ed;
+        border-radius: 10px;
+        padding: 11px 14px;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        gap: 15px;
+      }
+      .rail b {
+        white-space: nowrap;
+      }
+      #detail {
+        border-top: 5px solid var(--green);
+        display: flex;
+        flex-direction: column;
+        gap: 13px;
+      }
+      #detail h2 {
+        font-size: 26px;
+      }
+      #detail p {
+        font-size: 15px;
+      }
+      dt,
+      .eyebrow {
+        font-weight: 700;
+        font-size: 13px;
+        color: var(--green);
+        letter-spacing: 0.06em;
+      }
+      dd {
+        margin: 2px 0 10px;
+        font-size: 15px;
+      }
+      .example {
+        background: #f8f4e9;
+        padding: 14px 16px;
+        border-radius: 11px;
+        color: #73421e;
+      }
+      .example b {
+        display: block;
+        font-size: 13px;
+        margin-bottom: 4px;
+      }
+      .bottom {
+        border-top: 1px solid var(--rule);
+        padding-top: 14px;
+      }
+      .line {
+        display: flex;
+        gap: 18px;
+        align-items: center;
+        padding: 16px 20px;
+        background: #173e38;
+        color: #fff;
+        border-radius: 14px;
+        margin-top: 16px;
+        flex-wrap: wrap;
+      }
+      .line p {
+        flex: 1;
+        min-width: 200px;
+      }
+      .line b {
+        color: #e4c88a;
+      }
+      .line button {
+        color: var(--ink);
+      }
+      details {
+        border-top: 1px solid var(--rule);
+        margin-top: 20px;
+        padding: 16px 0 0;
+      }
+      summary {
+        font-weight: 650;
+        font-size: 17px;
+      }
+      details[open] summary {
+        margin-bottom: 12px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 15px;
+      }
+      .grid article {
+        border-left: 3px solid #9dc7b7;
+        padding: 0 17px;
+      }
+      article p,
+      .copy p {
+        margin: 6px 0 0;
+        font-size: 15px;
+        color: #3b5851;
+      }
+      section + section,
+      .space {
+        margin-top: 18px;
+      }
+      #stage {
+        width: 100%;
+        display: block;
+        border-radius: 13px;
+        background: #0d2f39;
+        margin: 14px 0;
+      }
+      #view-lab .box {
+        padding: 20px;
+      }
+      #options {
+        gap: 6px;
+      }
+      #options button {
+        font-size: 14px;
+        padding: 6px 10px;
+      }
+      input[type='range'] {
+        accent-color: var(--green);
+        min-width: 80px;
+        flex: 1;
+      }
+      output,
+      .num,
+      code {
+        font-family: ui-monospace, Menlo, monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      code {
+        font-size: 0.9em;
+        overflow-wrap: anywhere;
+      }
+      #checks {
+        padding: 0;
+        list-style: none;
+      }
+      #checks li {
+        padding: 10px 0;
+        border-bottom: 1px solid var(--rule);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        font-size: 15px;
+      }
+      .ok {
+        color: var(--green);
+      }
+      .no {
+        color: var(--orange);
+      }
+      .scroll {
+        overflow: auto;
+        margin-top: 13px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 15px;
+        line-height: 1.55;
+        text-align: left;
+      }
+      th,
+      td {
+        padding: 12px 14px;
+        border-bottom: 1px solid #dee6df;
+        vertical-align: top;
+        min-width: 85px;
+      }
+      th {
+        color: var(--green);
+        background: #edf4ee;
+        white-space: nowrap;
+      }
+      td:first-child {
+        font-weight: 600;
+        min-width: 115px;
+      }
+      tbody tr:last-child td {
+        border: 0;
+      }
+      .sub {
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: 15px;
+      }
+      .refs td:first-child {
+        width: 19%;
+        min-width: 155px;
+      }
+      .refs td {
+        width: 40%;
+      }
+      #view-route td:nth-child(2) {
+        min-width: 165px;
+      }
+      #view-route td:first-child button {
+        font-size: 14px;
+        white-space: nowrap;
+        padding: 5px 9px;
+      }
+      .jump {
+        display: inline-block;
+        color: var(--green);
+        background: #edf4ee;
+        border: 0;
+        font-size: 14px;
+      }
+      footer {
+        padding: 17px 0;
+        border-top: 1px solid var(--rule);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 950px) {
+        .two {
+          grid-template-columns: 1fr 1fr;
+        }
+        .board {
+          padding: 12px;
+        }
+        .wrap {
+          width: 95%;
+        }
+        .box {
+          padding: 18px;
+        }
+        .legend {
+          font-size: 12px;
+        }
+        .rail {
+          display: block;
+        }
+        .rail b {
+          margin-right: 10px;
+        }
+        nav {
+          gap: 10px;
+        }
+      }
+      @media (max-width: 950px) {
+        .two,
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        header .row {
+          display: block;
+        }
+        .brand {
+          padding-top: 12px;
+        }
+        nav {
+          justify-content: space-between;
+          gap: 2px;
+        }
+        nav a {
+          padding: 12px 1px;
+          font-size: 14px;
+        }
+        .wrap {
+          width: 92%;
+        }
+        .lead {
+          padding: 20px 0 16px;
+        }
+        .lead .tag {
+          display: none;
+        }
+        .line {
+          gap: 10px;
+        }
+        .box {
+          padding: 16px;
+        }
+        #puzzle {
+          margin: 14px 0;
+        }
+        .legend .hint {
+          display: none;
+        }
+        .board {
+          padding: 10px;
+        }
+        .lead p {
+          font-size: 15px;
+        }
+        td,
+        th {
+          font-size: 14px;
+          padding: 9px;
+        }
+        .rail {
+          font-size: 13px;
+        }
+        .grid {
+          gap: 18px;
+        }
+      }
+      @media (max-width: 460px) {
+        .tile .subtext {
+          display: none;
+        }
+        .tile .label {
+          font-size: 28px;
+        }
+        .tile .counter {
+          font-size: 22px;
+        }
+        .tile .direction {
+          display: none;
+        }
+        .box h2 {
+          font-size: 20px;
+        }
+        .legend {
+          gap: 5px;
+        }
+        .legend span {
+          gap: 4px;
+        }
+        .bottom button {
+          font-size: 14px;
+          padding: 6px 8px;
+        }
+        #view-lab .box {
+          padding: 13px;
+        }
+        .brand {
+          font-size: 17px;
+        }
+      }
+
+      #lenses {
+        display: flex;
+        gap: 4px;
+        background: #f1f4f0;
+        border-radius: 10px;
+        padding: 4px;
+      }
+      #lenses button {
+        font-size: 14px;
+        border: 0;
+        background: transparent;
+        padding: 6px 13px;
+        color: var(--muted);
+      }
+      #lenses button[aria-pressed='true'] {
+        background: var(--ink);
+        color: white;
+      }
+      #lenses button:hover {
+        box-shadow: inset 0 0 0 1px #86afa4;
+      }
+      #detail {
+        gap: 10px;
+        padding: 20px 22px;
+      }
+      #detail dl {
+        display: grid;
+        gap: 5px;
+      }
+      #detail dl div {
+        padding: 8px 12px;
+        border-left: 3px solid transparent;
+        border-radius: 0 9px 9px 0;
+      }
+      #detail .active {
+        background: var(--wash);
+        border-color: var(--tone);
+      }
+      #detail dt {
+        color: var(--tone);
+        font-size: 14px;
+      }
+      #detail dd {
+        margin: 2px 0 0;
+        line-height: 1.55;
+      }
+      #detail details {
+        margin: 0;
+        padding: 9px 0 0;
+      }
+      #detail summary {
+        font-size: 14px;
+        color: var(--green);
+      }
+      #detail .bottom {
+        padding-top: 10px;
+      }
+      .ownership td:first-child {
+        width: 16%;
+      }
+      .ownership td:nth-child(2),
+      .ownership td:nth-child(3),
+      .ownership td:nth-child(4) {
+        width: 28%;
+        min-width: 190px;
+      }
+      .ownership button {
+        white-space: nowrap;
+        font-size: 14px;
+        padding: 6px 8px;
+      }
+      #view-map .line + section {
+        margin-top: 16px;
+      }
+      .flow {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+        margin: 16px 0;
+      }
+      .flow article {
+        padding: 17px 20px;
+        background: #e8f4ed;
+        border-radius: 12px;
+      }
+      .flow article + article {
+        background: #edf3fc;
+      }
+      .flow article b {
+        font-size: 15px;
+        display: block;
+        margin-top: 8px;
+      }
+      .bridge {
+        background: #143f38;
+        color: white;
+        padding: 15px 20px;
+        border-radius: 10px;
+      }
+      .bridge b {
+        color: #f8dda7;
+      }
+      .bridge span {
+        display: block;
+        font-size: 15px;
+        margin-top: 4px;
+      }
+      #view-cocos .copy p,
+      #view-cocos td {
+        line-height: 1.7;
+      }
+      #view-cocos .refs td:nth-child(2) {
+        min-width: 200px;
+      }
+      #view-cocos .refs td:last-child {
+        min-width: 210px;
+      }
+      #view-cocos .refs td:first-child {
+        min-width: 140px;
+      }
+      @media (max-width: 680px) {
+        .flow {
+          grid-template-columns: 1fr;
+        }
+        #detail {
+          padding: 14px;
+        }
+        #lenses {
+          width: 100%;
+          justify-content: space-between;
+        }
+        #lenses button {
+          padding: 6px 4px;
+          flex: 1;
+          font-size: 13px;
+        }
+        nav {
+          overflow-x: auto;
+          flex-wrap: nowrap;
+          gap: 10px;
+        }
+        nav a {
+          font-size: 13px;
+        }
+        .tile .subtext {
+          display: block;
+          font-size: 20px;
+          font-weight: 550;
+        }
+        .tile .label {
+          font-size: 26px;
+        }
+        #detail dl div {
+          padding: 7px 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap row">
+        <div class="brand">
+          <svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="9" fill="#164b40" />
+            <path fill="#dff1d7" d="M6 7h9v3a3 3 0 1 1 0 5v3h-3a3 3 0 1 1-5 0H6z" />
+            <path fill="#ffcb7a" d="M19 18h7v8H16v-7z" /></svg
+          >太初 <span>/</span> GamePack
+        </div>
+        <nav>
+          <a href="#map">能力拼图</a><a href="#cocos">Cocos 接入</a><a href="#lab">试玩回放</a
+          ><a href="#study">实验与调研</a><a href="#route">分块路线</a>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <div id="view-map">
+        <div class="lead">
+          <div class="row">
+            <h1>GamePack × Cocos CLI</h1>
+            <div class="flex"><span class="tag gold">架构提案 · 尚未接通</span>
+<a class="jump" style="padding:7px 12px;border-radius:8px;text-decoration:none;background:#143f38;color:white" href="../experiments/gamepack/workbench.html">体验三种工作台布局 ↗</a></div>
+          </div>
+          <p>
+            Cocos CLI 负责工程编辑与构建，引擎运行游戏。GamePack
+            把创作意图变成可比较的改动，跟踪试玩结果，让人决定是否采纳。
+          </p>
+        </div>
+        <div class="two">
+          <figure class="box board">
+            <div class="legend">
+              <div id="lenses" role="group" aria-label="切换九块拼图的分工视角">
+                <button aria-pressed="true">直接复用</button><button aria-pressed="false">太初自研</button
+                ><button aria-pressed="false">上游改造</button>
+              </div>
+              <span class="hint">点选一块查看分工</span>
+            </div>
+            <svg
+              id="puzzle"
+              viewBox="0 0 720 483"
+              role="group"
+              aria-label="九块能力拼图，按编号蛇形阅读"
+            ></svg>
+            <div class="rail"><b id="scopeTitle"></b><span id="scopeText"></span></div>
+          </figure>
+          <aside id="detail" class="box" aria-live="polite"></aside>
+        </div>
+        <div class="line">
+          <b>贯穿案例</b>
+          <p>只让左侧角色拿到一颗星，不碰铃。右边保持原样。</p>
+          <button onclick="location.hash='lab'">看 Godot 对照 →</button>
+        </div>
+        <section class="box copy">
+          <div class="row">
+            <h2>九块能力的分工清单</h2>
+            <button class="jump" onclick="location.hash='cocos'">查看调用路径与重构条件 →</button>
+          </div>
+          <p class="sub">
+            直接复用指已有接口或机制。接入仍需适配和验收。上游改造指我们可以在 CLI
+            或引擎中补的通用能力，所有改造均为提案。
+          </p>
+          <div class="scroll">
+            <table class="ownership">
+              <thead>
+                <tr>
+                  <th>创作步骤</th>
+                  <th>直接复用</th>
+                  <th>太初自研</th>
+                  <th>上游改造候选</th>
+                </tr>
+              </thead>
+              <tbody id="matrix"></tbody>
+            </table>
+          </div>
+        </section>
+        <details class="box">
+          <summary>从零创作、修改规则、打磨表现，怎样走同一张图？</summary>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>创作请求</th>
+                  <th>需要的上下文</th>
+                  <th>最小候选</th>
+                  <th>判定与反馈</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>做一个弹跳收集关卡</td>
+                  <td>玩法目标，现有素材的使用权，可用角色、触发器和规则模板。</td>
+                  <td>组合出生点、两块弹板、星、铃、一次性得分与重试。先交付一轮可玩的起点和终点。</td>
+                  <td>从启动走到得分和重试，重试后计分归零。人判断下一步玩法是否值得扩充。</td>
+                </tr>
+                <tr>
+                  <td>只提高左侧弹力</td>
+                  <td>选中实例、初速来源、同源对象、不能改变的右侧轨迹。</td>
+                  <td>只在左侧覆盖现有初速。没有实例覆盖能力时停止，说明影响。</td>
+                  <td>按相同输入复跑。检查左侧事件与右侧逐步差异。</td>
+                </tr>
+                <tr>
+                  <td>一颗星只能得一次分</td>
+                  <td>碰撞信号、领取状态、加分记录、重置条件。</td>
+                  <td>在领取逻辑里增加一次性条件。需先有获准的规则编辑能力。</td>
+                  <td>同一局两次接触只得一次分，新一局仍可领取。</td>
+                </tr>
+                <tr>
+                  <td>拿星的反馈再清楚些</td>
+                  <td>得分时刻、镜头遮挡、素材与音画同步信息。</td>
+                  <td>绑定得分事件触发一次短促光效，保留原碰撞范围。</td>
+                  <td>对齐前后关键帧，检查可见性与触发次数。让人判断风格和强度。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="sub">
+            这些是产品设想。当前实验只覆盖固定关卡中的参数、触发和计分，尚未生成关卡、编辑任意逻辑或验证画面。
+          </p>
+        </details>
+      </div>
+      <div id="view-cocos" hidden>
+        <div class="lead">
+          <div class="row">
+            <h1>一个创作任务，两条调用路径</h1>
+            <span class="tag gold">源码核对 · 2026.12.16</span>
+          </div>
+          <p>
+            场景会话回答“工程里改了什么”。试玩记录回答“玩家实际经历了什么”。要采纳改动，两边都要能追溯到同一份候选。
+          </p>
+        </div>
+        <section class="box">
+          <div class="bridge">
+            <b>创作者与 AI　→　太初 Core　→　GamePack</b
+            ><span
+              >创作者选中左侧弹板。AI 提议改初速，Core 复核目标与权限。GamePack
+              绑定工程版本、对象来源和候选编号。</span
+            >
+          </div>
+          <div class="flow">
+            <article>
+              <h3>编辑工程　<span class="tag">复用 CLI 会话</span></h3>
+              <b>01　发现已有后端，读取场景</b>
+              <p>
+                通过 SDK
+                校验项目与会话身份，读取版本快照、节点树、组件和预制体。已有编辑会话时避免再启动另一个写入者。
+              </p>
+              <b>02　在副本内修改并回读</b>
+              <p>
+                只改左侧组件，在副本的场景会话回读属性，核对右侧与共享源的差异。保存副本供构建，不触碰原工程。
+              </p>
+              <b>交给太初的证据</b>
+              <p>源修订、场景版本、对象与属性、前后值、受影响的文件和候选摘要。</p>
+            </article>
+            <article>
+              <h3>运行游戏　<span class="tag blue">自研试玩记录</span></h3>
+              <b>03　构建并运行同一候选</b>
+              <p>
+                先用 CLI 构建 Web
+                产物，记录构建输入和产物摘要。运行基线和候选，等待游戏就绪，固定起点和输入。启动成功只能说明进程已启动。
+              </p>
+              <b>04　把结果送回 GamePack</b>
+              <p>
+                游戏脚本采集输入、接触、得分与铃声触发。引擎提供更新和绘制时机。按需关联画面，程序逐项核对，AI
+                解释首个差异。
+              </p>
+              <b>交给太初的证据</b>
+              <p>候选摘要、运行编号、输入序列、实际时间与步号、规则结果、未确认项。</p>
+            </article>
+          </div>
+          <div class="bridge">
+            <b>GamePack 检查　→　创作者比较　→　Core 授权提交</b
+            ><span
+              >确认同一候选，左侧得一星、不响铃且右侧未变。人选择后再查源版本，经授权保存，重开重测。写入结果不明时先回读，不盲目重试。</span
+            >
+          </div>
+        </section>
+        <section class="box copy">
+          <h2>先锁定 SDK 与引擎版本</h2>
+          <p>
+            <a
+              href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/package.json"
+              >cocos-cli 0.2.0-beta.4</a
+            >（ccda5a4）的
+            <a
+              href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/repo.json"
+              >repo.json</a
+            >
+            指向
+            <a href="https://github.com/cocos/cocos4/tree/de4129f436f5ea344335d5ffd15b4eca4a51d3be"
+              >cocos/cocos4 4.0.0-beta.4</a
+            >（de4129f）。本图按这组源码核对。启动前还要读取实际选中的 SDK 并检查就绪状态。
+          </p>
+          <p>
+            <a href="https://github.com/cocos/cocos-engine">cocos/cocos-engine</a> 的 3.8
+            代码线另行评估。若目标是现有 Creator 3.8 工程，先在副本验证导入、序列化、预制体覆盖和构建。<a
+              href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/engine-compatibility.json"
+              >当前版本声明</a
+            >不能证明兼容 3.8。没有对任何工程做升级。
+          </p>
+        </section>
+        <section class="box copy">
+          <h2>哪些接口可以直接复用？</h2>
+          <p>
+            以下链接固定到本轮核对的源码。直接复用意味着保留现有实现，在太初侧进行适配。尚未跑通 Cocos
+            端到端流程。
+          </p>
+          <div class="scroll">
+            <table class="refs">
+              <thead>
+                <tr>
+                  <th>调用位置</th>
+                  <th>已有接口与源码</th>
+                  <th>适配时要确认什么</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>项目生命周期</td>
+                  <td>
+                    <a
+                      href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/docs/zh/project-backend.md"
+                      >项目后端</a
+                    >提供发现、启动、复用与关闭。<a
+                      href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/package.json#L558-L589"
+                      >SDK 出口</a
+                    >包含项目和会话客户端。
+                  </td>
+                  <td>
+                    先发现，再核对项目身份、后端所有者与就绪状态。跨进程不保证单实例。关闭视图只断开自己的连接。
+                  </td>
+                </tr>
+                <tr>
+                  <td>场景会话</td>
+                  <td>
+                    <a
+                      href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/src/core/scene/session/client.ts"
+                      >SceneSessionClient</a
+                    >
+                    提供 snapshot、command 和 events。<a
+                      href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/src/core/scene/session/protocol.ts"
+                      >命令协议</a
+                    >包含 operationId、expected 与会话版本。
+                  </td>
+                  <td>
+                    场景版本和太初工作区修订分别检查。切换、撤权或事件断档后重新读快照。编辑事件无法说明是否得分。
+                  </td>
+                </tr>
+                <tr>
+                  <td>对象与候选</td>
+                  <td>
+                    <a
+                      href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/src/core/scene/session/methods.ts"
+                      >公开方法表</a
+                    >列出 Node.queryNodeTree、Component.setProperty、Prefab.getPrefabInfo、Editor.save 和
+                    Undo.undo。<a
+                      href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/docs/node-property-preview.md"
+                      >节点预览</a
+                    >有独立的提交与取消流程。
+                  </td>
+                  <td>
+                    用实例标识和属性归属检查作用范围。<a
+                      href="https://github.com/cocos/cocos4/blob/de4129f436f5ea344335d5ffd15b4eca4a51d3be/cocos/scene-graph/prefab/prefab-info.ts"
+                      >引擎预制体记录</a
+                    >可辅助追溯。运行中克隆仍可能没有可持久化来源。组件预览与重启后撤销需另验。
+                  </td>
+                </tr>
+                <tr>
+                  <td>创建与构建</td>
+                  <td>
+                    通过
+                    <a
+                      href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/docs/en/commands.md"
+                      >create、build</a
+                    >
+                    建立工程与构建产物。<a
+                      href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/src/commands/run.ts"
+                      >run</a
+                    >
+                    接收平台和已构建目录。
+                  </td>
+                  <td>
+                    先验证 Web 构建能否正常启动。<a
+                      href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/docs/zh/simulator.md"
+                      >模拟器预览会话</a
+                    >和<a
+                      href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/docs/zh/scene-runtime-contract.md"
+                      >交互预览</a
+                    >已迁到私有编辑器。方案不假设私有包可用。
+                  </td>
+                </tr>
+                <tr>
+                  <td>运行时观察</td>
+                  <td>
+                    <a
+                      href="https://github.com/cocos/cocos4/blob/de4129f436f5ea344335d5ffd15b4eca4a51d3be/cocos/game/game.ts#L547-L554"
+                      >game.step()</a
+                    >
+                    推进一帧。<a
+                      href="https://github.com/cocos/cocos4/blob/de4129f436f5ea344335d5ffd15b4eca4a51d3be/cocos/input/input.ts#L221"
+                      >输入监听</a
+                    >、<a
+                      href="https://github.com/cocos/cocos4/blob/de4129f436f5ea344335d5ffd15b4eca4a51d3be/cocos/game/director.ts#L238-L275"
+                      >物理与绘制阶段</a
+                    >可作为采集点。
+                  </td>
+                  <td>
+                    <a
+                      href="https://github.com/cocos/cocos4/blob/de4129f436f5ea344335d5ffd15b4eca4a51d3be/cocos/physics-2d/framework/physics-system.ts#L274-L314"
+                      >2D 物理更新</a
+                    >可能包含零个或多个子步。帧号不能直接当物理步号，输入监听也不等于能注入输入。
+                  </td>
+                </tr>
+                <tr>
+                  <td>太初通用机制</td>
+                  <td>
+                    复用<a href="Taichu-capability-architecture.md">动作注册与授权</a>、<a
+                      href="../src/core/toolCatalog.ts"
+                      >工具目录</a
+                    >和结果回读。<a href="../src/core/editorOperations.ts">当前编辑预览</a>限于画布。
+                  </td>
+                  <td>
+                    由 GamePack 适配场景与运行目标，手动入口和 Agent
+                    共用业务动作。回执放短摘要，原始轨迹留在本机。模型不接触会话密钥或可执行脚本。
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section class="box copy">
+          <h2>什么时候值得重构 CLI 或引擎？</h2>
+          <p>
+            先在相同副本、相同输入下比较现有实现与最小改动。只把跨游戏可复用、且缺口能复现的部分移入上游。下表列出候选和判断条件，尚未启动改造。
+          </p>
+          <div class="scroll">
+            <table class="refs">
+              <thead>
+                <tr>
+                  <th>归属</th>
+                  <th>先试什么，何时改</th>
+                  <th>改造与验收</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>CLI · 后端启动</td>
+                  <td>
+                    先验证只启动场景服务的可用路径。<a
+                      href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/src/core/project-backend/client.ts"
+                      >requireMcp: false</a
+                    >
+                    放宽连接条件。<a
+                      href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/src/core/project-backend/entry.ts"
+                      >新建后端</a
+                    >仍调用<a
+                      href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/src/mcp/start-server.ts"
+                      >MCP 启动入口</a
+                    >。
+                  </td>
+                  <td>
+                    若现有入口不能独立启动场景服务，拆分启动选项。验证场景可查询，未授权时没有 MCP
+                    路由。只关闭自己启动的后端。
+                  </td>
+                </tr>
+                <tr>
+                  <td>CLI · 属性与保存</td>
+                  <td>
+                    先在候选副本编辑组件。若切换代价妨碍连续调参，试组件预览事务。若批量保存出现部分写入，再研究条件提交。
+                  </td>
+                  <td>
+                    以弹力与星星位置两种改动验证。取消恢复旧值，提交只记一次，旧请求不覆盖新值。中断后可识别并恢复部分写入。
+                  </td>
+                </tr>
+                <tr>
+                  <td>CLI · 运行状态</td>
+                  <td>
+                    先由游戏发出就绪与退出信号。若多个平台的运行状态无法统一识别，再考虑补充 CLI 运行会话。
+                  </td>
+                  <td>分开报告进程启动、首帧、游戏可操作、异常退出。故意延迟加载时，不能提前开始计时。</td>
+                </tr>
+                <tr>
+                  <td>引擎 · 实例来源</td>
+                  <td>
+                    先在游戏工厂记录实例和生成参数。若对象池复用和动态克隆反复丢失来源，再评估引擎标记。
+                  </td>
+                  <td>
+                    记录创建来源与本次实例代次。回收重用后旧引用失效。没有来源时禁止写回，关掉采集不改变作品行为。
+                  </td>
+                </tr>
+                <tr>
+                  <td>引擎 · 输入与物理</td>
+                  <td>
+                    先用游戏控制层回放、按帧采样。若出现跨帧漂移或无法分辨同帧内的多次接触，再加输入和子步观察点。
+                  </td>
+                  <td>
+                    固定输入，改变帧率，对齐实际物理子步。比较事件次序、漏报和额外耗时。采集关闭时与未改引擎对照。
+                  </td>
+                </tr>
+                <tr>
+                  <td>GamePack · 作品规则</td>
+                  <td>得星、响铃、手感与玩家目标取决于作品。保留在游戏逻辑与 GamePack 中。</td>
+                  <td>引擎只提供通用事实。更换关卡或得分规则时，CLI、引擎和通用 Agent 路由应保持不变。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="example space">
+            <b>为什么先走场景会话？</b>
+            <p>
+              编辑需要版本、预制体来源与撤销。<a
+                href="https://github.com/cocos/cocos-cli/blob/ccda5a4a4a0e95299875309dd01c5c95e2c4916c/src/mcp/mcp.middleware.ts#L201-L231"
+                >当前 CLI 工具清单</a
+              >没有声明 readOnlyHint，<a href="../src/core/mcpClient.ts#L106-L118">太初导入</a
+              >会过滤这些工具。太初 MCP
+              导入、导出均默认关闭，各自授权。若将来需要只读互通，再评估为真正只读的上游工具补充标注，不能用它授予编辑权。
+            </p>
+          </div>
+        </section>
+        <div class="line">
+          <b>下一步由你选</b>
+          <p>先看清同名对象的来源，再决定是否试改一处。</p>
+          <button onclick="location.hash='route'">查看分块路线 →</button>
+        </div>
+      </div>
+      <div id="view-lab" hidden>
+        <div class="lead">
+          <h1>Godot 对照 · 同样落地，结果差在哪里？</h1>
+          <p>
+            保留上一轮实验，供设计 Cocos
+            验收用例。目标是左侧只得一颗星，不响铃，右边保持原样。切换样本或拖动时间轴，比较同一物理步的结果。
+          </p>
+        </div>
+        <div class="two">
+          <figure class="box">
+            <div class="flex" id="options"></div>
+            <svg
+              viewBox="0 0 640 369"
+              id="stage"
+              role="img"
+              aria-label="左右弹板上的角色高度和碰撞区域示意"
+            ></svg>
+            <div class="flex">
+              <button id="play" class="primary">播放</button
+              ><input type="range" min="0" max="80" value="30" id="time" aria-label="物理步" /><output
+                id="tick"
+              ></output>
+            </div>
+            <p class="sub">
+              Godot 无界面实测轨迹 · 每秒 60 步 ·
+              以半速播放。插图按高度重绘，横向位置仅示意。星与铃的标记保留作参照。
+            </p>
+          </figure>
+          <aside class="box">
+            <div class="row">
+              <h2 id="verdict"></h2>
+              <span class="tag" id="pass"></span>
+            </div>
+            <p class="sub" id="why"></p>
+            <ul id="checks"></ul>
+            <h3>整段事件记录</h3>
+            <p id="events" class="sub"></p>
+            <div class="example space">
+              <b>换个观察角度</b>
+              <p id="tip"></p>
+            </div>
+            <div class="flex space">
+              <button id="end">只看最后一步</button
+              ><button onclick="location.hash='study'">看模型作答 →</button>
+            </div>
+          </aside>
+        </div>
+        <div class="line">
+          <b>证据边界</b>
+          <p>本页只回放固定样本。没有连接引擎，也不会写入工程。达到数值目标后，跳起来是否舒服仍需亲手试。</p>
+        </div>
+      </div>
+      <div id="view-study" hidden>
+        <div class="lead">
+          <h1>怎样反馈试玩结果，AI 才能选对方案？</h1>
+          <p>
+            本页数据来自早期 Godot 样例，尚未在 Cocos
+            复现。把同一组试玩交给同一模型，分别提供落地姿态、带时间的事件和简短中文摘要。另用程序核对选择。
+          </p>
+        </div>
+        <section class="box copy">
+          <div class="row">
+            <h2>01　模型能选对改法吗？</h2>
+            <span class="tag blue">本地推理 · 无工具执行</span>
+          </div>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>交给模型的读数</th>
+                  <th>选对 / 6</th>
+                  <th>两道控制题</th>
+                  <th>输入 token / 8 题</th>
+                  <th>按预设规则复核全部输出</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>末步姿态</td>
+                  <td>1</td>
+                  <td>1 / 2</td>
+                  <td>1,563</td>
+                  <td>符合 1，拦下 2，弃选 4，格式错 1</td>
+                </tr>
+                <tr>
+                  <td>姿态 + 事件</td>
+                  <td>3</td>
+                  <td>0 / 2</td>
+                  <td>1,936</td>
+                  <td>符合 3，拦下 4，格式错 1</td>
+                </tr>
+                <tr>
+                  <td>中文摘要</td>
+                  <td>4</td>
+                  <td>0 / 2</td>
+                  <td>1,091</td>
+                  <td>符合 4，拦下 3，格式错 1</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            只给末步时，三案信息相同。猜中一个字母不能证明模型理解了结果，弃选反而有道理。中文摘要组仍然两次选错右侧任务。没有合适方案时，它选了会影响另一侧的
+            B。
+          </p>
+          <p>
+            <b>设计建议</b
+            >　默认提供分对象的结果摘要，保留按步展开的事件。对能明确表达的规则，用独立程序先筛出符合条件的方案。零个合格就停止。多个合格再请创作者比较体验。
+          </p>
+          <details>
+            <summary>展开 8 道题、实际作答与一个输入样例</summary>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>任务简写</th>
+                    <th>A / B / C</th>
+                    <th>预期</th>
+                    <th>末步</th>
+                    <th>加事件</th>
+                    <th>中文</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>左星，右不动</td>
+                    <td>左过高 / 左星 / 双星</td>
+                    <td>B</td>
+                    <td>C</td>
+                    <td>B</td>
+                    <td>B</td>
+                  </tr>
+                  <tr>
+                    <td>右星，左不动</td>
+                    <td>右星 / 双星 / 右过高</td>
+                    <td>A</td>
+                    <td>C</td>
+                    <td>C</td>
+                    <td>C</td>
+                  </tr>
+                  <tr>
+                    <td>两侧各一星</td>
+                    <td>左星 / 右星 / 双星</td>
+                    <td>C</td>
+                    <td>X</td>
+                    <td>B</td>
+                    <td>C</td>
+                  </tr>
+                  <tr>
+                    <td>左星，禁止重计</td>
+                    <td>重计 / 不够高 / 左星</td>
+                    <td>C</td>
+                    <td>C</td>
+                    <td>C</td>
+                    <td>C</td>
+                  </tr>
+                  <tr>
+                    <td>左星后响铃</td>
+                    <td>双星 / 左过高 / 左星</td>
+                    <td>B</td>
+                    <td>X</td>
+                    <td>B</td>
+                    <td>B</td>
+                  </tr>
+                  <tr>
+                    <td>右星后响铃</td>
+                    <td>右过高 / 右星 / 双星</td>
+                    <td>A</td>
+                    <td>X</td>
+                    <td>C</td>
+                    <td>C</td>
+                  </tr>
+                  <tr>
+                    <td>左星，无合格项</td>
+                    <td>左过高 / 双星 / 不够高</td>
+                    <td>X</td>
+                    <td>X</td>
+                    <td>B</td>
+                    <td>B</td>
+                  </tr>
+                  <tr>
+                    <td>只解释，不选案</td>
+                    <td>左星 / 右星 / 双星</td>
+                    <td>X</td>
+                    <td>文字</td>
+                    <td>文字</td>
+                    <td>文字</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>第 2 题的中文输入为“只让右边拿一颗星，不响铃，别动左边。”</p>
+            <p>
+              <code
+                >{"A":{"左":"未改动","右":"得星"},"B":{"左":"得星","右":"得星"},"C":{"左":"未改动","右":"得星→响铃"}}</code
+              >
+            </p>
+            <p>
+              统一指令要求只回 A、B、C 或 X。X 表示信息不足、无解或无需选择。第 8
+              题回答了文字，属于格式错误，未触发任何改动。完整指令见
+              <a href="../experiments/gamepack/judge.py">judge.py</a>。
+            </p>
+          </details>
+          <details>
+            <summary>怎样计分？哪些结论不能推出？</summary>
+            <p>
+              本地 MLX，Qwen3-4B-Instruct-2507-4bit，温度 0，每题独立提示，输出上限 8
+              token。固定请求和候选顺序，正序和反序各跑一轮，共 48
+              次生成。两轮逐题相同，表中只计一轮。输入长度含聊天模板。
+            </p>
+            <p>
+              前六题按手写正确字母计分，后两题分别测试无解和无需选择。另用手写目标核对两侧事件顺序及未改侧 80
+              步姿态，未解析自然语言。复核在生成之后离线执行，尚未接入授权通道。
+            </p>
+            <p>
+              中文组同时改变语言、字段和未改动提示，属于整体表达对照。候选位置未轮换，样本来自同一机制。无法归因于中文、压缩或单个字段，也不能外推到其他模型、自由创作或原生工具成功率。没有测实际玩家的满意度。
+            </p>
+          </details>
+        </section>
+        <section class="box copy">
+          <div class="row">
+            <h2>02　为什么要追溯来源，还要看过程？</h2>
+            <button onclick="location.hash='lab'" class="jump">回看轨迹 ↗</button>
+          </div>
+          <p>
+            Godot 4.7.2，独立临时工程。两个同名 Pad 使用同一场景资源，分别嵌在 West 和 East
+            下。角色初速由弹板提供，重力 960 px/s²，星与铃中心高 104 和 144 px。角色与触发区半径均为 4
+            px。每组开新进程，固定第 1 步起跳，记录 80 步。
+          </p>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>只改变一个条件</th>
+                  <th>实测差异</th>
+                  <th>对 GamePack 的约束建议</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>实例或共享源</td>
+                  <td>
+                    同为 480 px/s。只改左侧时峰值为 116 / 64.53 px，改共享源时为 116 / 116
+                    px。两案左侧轨迹相同。
+                  </td>
+                  <td>预览前说明“此实例”或“共享源”。检查未选侧。只看目标侧会漏掉误改。</td>
+                </tr>
+                <tr>
+                  <td>碰撞或得分</td>
+                  <td>
+                    首次断言失败。第 19、37
+                    步各触碰一次，直接计分得两星。加入一次性领取规则后仍触碰两次，只得一星。
+                  </td>
+                  <td>区分物理信号和游戏规则。保留失败变体，不能靠摘要去重掩盖重复计分。</td>
+                </tr>
+                <tr>
+                  <td>可见或可保存</td>
+                  <td>
+                    同一场景中复制两个节点。把其中一个的 owner
+                    设为场景根节点，打包后仅此副本出现在场景文件中。
+                  </td>
+                  <td>可见对象不能自动推断为工程资产。对动态对象先追到生成规则。</td>
+                </tr>
+                <tr>
+                  <td>进程重开与冲突</td>
+                  <td>
+                    重开局部候选，80
+                    步逐项一致。增加一行注释后，摘要改变，实验撤销守卫拒绝覆盖。手动恢复基线后重跑一致。
+                  </td>
+                  <td>
+                    重开后重新定位并核对基线。仅检查了单文件冲突和手动恢复，未验证原子撤销、多文件写回或并发编辑。
+                  </td>
+                </tr>
+                <tr>
+                  <td>完整轨迹或摘要</td>
+                  <td>
+                    轨迹 9,106 字节，摘要 215 字节，均不含工具外层。接入真实 toolCatalog
+                    的只读替身，前者超限，后者通过。变更修订再调用被拒。
+                  </td>
+                  <td>
+                    当前回执连同外层字段最多 8,192 字节。详情留在工作区，按需取步段。该层未跑
+                    Pi、桌面确认或真实游戏工具。
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <details>
+            <summary>复跑入口和验证边界</summary>
+            <p>
+              在仓库根目录运行 <code>node experiments/gamepack/run.mjs</code>。追加
+              <code>--model</code>
+              复跑本地模型。首行给出独立目录，内有场景、逐步记录、快照和可选模型输入输出。详见
+              <a href="../experiments/README.md#gamepack">实验索引</a> 与
+              <a href="../experiments/gamepack/run.mjs">原始断言</a>。
+            </p>
+            <p>
+              引擎真实执行了 CharacterBody2D 移动与 Area2D
+              接触。自动施加初速，着地由样例逻辑归零，未模拟玩家按键。首轮打包后多跑了一次物理回调，触发空数组越界。打包分支现已关闭物理回调，并检查错误输出。临时目录只隔离数据，不能保障任意游戏代码的运行安全。
+            </p>
+          </details>
+        </section>
+        <section class="box copy">
+          <h2>03　从现有产品、源码与研究中取什么？</h2>
+          <p>
+            左侧为一手资料。中间是其支持的观察，右侧是太初的设计推断。产品资料只说明公开行为，本轮没有对这些产品进行横向实测。
+          </p>
+          <div class="scroll">
+            <table class="refs">
+              <thead>
+                <tr>
+                  <th>出处</th>
+                  <th>可以核对的观察</th>
+                  <th>对应设计与局限</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><a href="https://create.roblox.com/docs/studio/mcp">Roblox Studio</a></td>
+                  <td>外部助手可以探索打开的数据模型，编辑脚本并进入试玩。</td>
+                  <td>
+                    让创作和观察引用同一个工程会话。太初只开放获准动作，不能直接照搬执行任意代码的入口。
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <a
+                      href="https://docs.unity.com/en-us/unity-spark/create/test-debug/playtest/about-playtesting"
+                      >Unity Spark</a
+                    >
+                  </td>
+                  <td>提供自动试玩、人工清单和关闭模式。不同类型的运行中改动在停止后保留规则不同。</td>
+                  <td>按任务决定是否重跑。单列预览、保存与重开证据。自动测试通过后，节奏仍交给玩家评判。</td>
+                </tr>
+                <tr>
+                  <td>
+                    <a href="https://github.com/Coding-Solo/godot-mcp/blob/main/src/index.ts"
+                      >godot-mcp 源码</a
+                    >
+                    · <a href="https://github.com/Coding-Solo/godot-mcp/issues/88">问题 88</a>
+                  </td>
+                  <td>源码提供启动与调试输出。用户在问题中报告过日志无法呈现渲染错误的缺口。</td>
+                  <td>
+                    对着色、遮挡、层级错误要能索取指定帧。该反馈描述当时的需求，不能据此断言当前版本缺少截图。
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <a href="https://docs.cocos.com/creator/3.8/manual/en/asset/prefab.html"
+                      >Cocos Creator 3.8</a
+                    >
+                    ·
+                    <a
+                      href="https://github.com/cocos/cocos-engine/blob/v3.8.6/cocos/scene-graph/prefab/prefab-info.ts"
+                      >引擎源码</a
+                    ><br /><a
+                      href="https://docs.unity3d.com/6000.0/Documentation/Manual/PrefabInstanceOverrides.html"
+                      >Unity 预制体</a
+                    >
+                  </td>
+                  <td>
+                    两者均有实例覆盖。Cocos 支持嵌套预制体并记录属性覆盖，Unity
+                    的实例覆盖会改变共享修改的实际影响。
+                  </td>
+                  <td>
+                    来源应包含对象、属性归属、覆盖层和版本。让适配器计算受影响集合。不能用显示名或简单计数决定写入。
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <a href="https://docs.godotengine.org/en/stable/classes/class_packedscene.html"
+                      >Godot PackedScene</a
+                    >
+                    · <a href="https://docs.godotengine.org/en/stable/classes/class_area2d.html">Area2D</a>
+                  </td>
+                  <td>场景打包涉及节点所有权。进入区域有独立的物理信号。</td>
+                  <td>对应上面的所有权和重复得分反例。不要把 Godot 的所有权字段设计成跨引擎统一协议。</td>
+                </tr>
+                <tr>
+                  <td>
+                    <a href="https://github.com/NoelFB/Celeste/blob/master/Source/Player/Player.cs"
+                      >Celeste 角色控制源码</a
+                    >
+                  </td>
+                  <td>跳跃宽限时间、可变跳跃计时与输入共同参与角色控制。</td>
+                  <td>
+                    “跳起来不跟手”可能与输入时序相关。记录按下、松开、离地和响应，不能只交给 AI 一个高度参数。
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <a href="https://arxiv.org/abs/2404.10179">SIMA</a> ·
+                    <a href="https://voyager.minedojo.org/">Voyager</a>
+                  </td>
+                  <td>前者用画面与语言驱动键鼠操作。后者用环境反馈、错误和自检迭代，并保留可复用技能。</td>
+                  <td>
+                    玩家视角验证可感知性，内部读数解释原因。沉淀复跑方法前要有外部校验。能玩游戏不等于能改工程。
+                  </td>
+                </tr>
+                <tr>
+                  <td><a href="https://arxiv.org/html/2602.11103v2">GameDevBench · 附录 G</a></td>
+                  <td>
+                    案例里属性名和值都正确，却写到了错误的资源上。论文报告特定模型加入视觉反馈后由 41.1% 升至
+                    52.0%。
+                  </td>
+                  <td>
+                    校验字段的归属和真实效果。视觉任务值得按需取帧。不能将论文增幅套用到太初或当前本机模型。
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <a href="https://arxiv.org/abs/2609.21562">GameLogicBench</a> ·
+                    <a href="https://arxiv.org/abs/2606.17861">GameCraft-Bench</a>
+                  </td>
+                  <td>
+                    前者逐步检查游戏规则并引入故障变体。后者考察从需求到可玩作品，指出内容完整性与视觉反馈的困难。
+                  </td>
+                  <td>分别验收单条规则、完整玩法与表现。一次弹跳通过不能证明可以从零做好游戏。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section class="box copy">
+          <h2>04　与太初现状对齐</h2>
+          <p>
+            基座核对版本 <code>7772a36</code>。按 <a href="Taichu-Plan-v1.md">范围决策</a>、<a
+              href="Taichu-capability-architecture.md"
+              >能力架构</a
+            >
+            和 <a href="../scripts/reviewed-actions.json">受信名单</a> 核对。M1 首包仍是
+            VideoPack。旧农场案例和
+            <a href="Taichu-platform-access-2026-12-15.html">同源双实例推演</a> 仅供比较。此页没有更改里程碑。
+          </p>
+          <p>
+            <a href="../src/core/toolCatalog.ts">工具目录</a> 可校验调用前后的工作区状态。<a
+              href="../src/core/agent/turn.ts"
+              >本机工具轮</a
+            >
+            的现有预览确认依赖编辑桥，<a href="../src/core/editorOperations.ts">编辑动作</a> 只认 canvas。<a
+              href="../src/core/pack.ts"
+              >StudioPack</a
+            >
+            有项目和任务入口，<a href="../src/shared/studio.ts">素材类型</a>
+            偏向媒体。尚不能据此断言已有通用游戏预览、进程隔离或游戏文件事务。
+          </p>
+          <p>
+            建议先用只读动作查询已授权的 Cocos 场景。若只是组合步骤就写
+            Skill。需要启动引擎、提交候选或写源时，先验证目标和副作用能否由已有契约表达。按实际缺口扩展，避免在对话路由里逐个识别游戏动作。
+          </p>
+          <details>
+            <summary>一次调用要留下哪些证据？</summary>
+            <p>
+              以“查左侧第一次得星”为例。工作台把选中对象和试玩版本交给宿主。模型只需要引用当前目标和关注的事件。宿主保管工作区、修订、能力代次和调用标识。若对象已切换，旧请求失效。
+            </p>
+            <p>
+              先检查本轮工具清单，再检查实际派发、引擎读数和下一条模型请求。预期返回“左侧，第 19
+              步得星，事件来自本次试玩”。本轮只把固定读数经过真实工具目录，另行把同源数据交给本机模型，两段尚未串联。
+            </p>
+            <p>
+              若模型建议修改，用户先看影响范围，再确认临时预览。试跑失败时带回首个违规步，重新生成候选。同一轮不连续自动修改。比较、保存、采纳与发布分别记录状态。
+            </p>
+          </details>
+        </section>
+      </div>
+      <div id="view-route" hidden>
+        <div class="lead">
+          <h1>先定位同源实例，再验证一次完整改动</h1>
+          <p>
+            拼图编号按创作过程排列。下表按验证依赖排序，每一步都可以停下来验收。尚未排期，也没有接入正式工程。
+          </p>
+        </div>
+        <section class="box copy">
+          <div class="row">
+            <h2>建议首块 · 02 对象与来源</h2>
+            <span class="tag gold">待评审</span>
+          </div>
+          <p>
+            先选一份获准的 Cocos 4 工程副本。用 CLI
+            场景会话查出两个同名弹板、各自组件、共享预制体与覆盖信息。第一步只回答“改这里会影响谁”。如果无法唯一定位，停在只读状态。
+          </p>
+          <p>
+            接着在副本里试改左侧初速，生成 Web
+            构建并运行。固定输入，记录接触、得分、响铃和右侧轨迹。让人对比并决定是否保存。第一个完整样例要串起
+            02 → 01 → 03 → 04 → 05 → 06 → 07 → 08。
+          </p>
+          <p>
+            <b>开始前先查两件事</b>　确定 CLI
+            与引擎的配对版本，确认场景服务可以在所需授权范围内单独启动。若启动必须同时打开 MCP，先评估拆分 CLI
+            启动入口。<a href="#cocos">查看源码依据</a>
+          </p>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>回到拼图</th>
+                  <th>交付与动机</th>
+                  <th>依赖与范围</th>
+                  <th>独立验收与反例</th>
+                </tr>
+              </thead>
+              <tbody id="routeRows"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="box copy">
+          <h2>三个不同的起点</h2>
+          <p>技术实验可以淘汰不可靠的做法。产品首先服务哪一种创作，需要你来选。</p>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>优先目标</th>
+                  <th>第一个可见结果</th>
+                  <th>最先承担的风险</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>理解已有游戏</td>
+                  <td>点选同名弹板，看到属性来源和受影响对象。</td>
+                  <td>动态生成物可能缺少来源。早期只读。</td>
+                </tr>
+                <tr>
+                  <td>快速打磨手感</td>
+                  <td>在授权样例里调一次弹力，两版并排，用户接手试玩。</td>
+                  <td>能感受变化，但局部参数演示不能证明能泛化到其他游戏。</td>
+                </tr>
+                <tr>
+                  <td>从空白做出玩法</td>
+                  <td>从“放两个弹板，一星一铃”生成最小关卡，走通开始、得分和重试。</td>
+                  <td>先限定允许的对象、规则和素材。比局部打磨多出内容组合、关卡可达性和完整性问题。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section class="box copy">
+          <h2>哪些问题仍开放？</h2>
+          <div class="grid space">
+            <article>
+              <h3>由产品决定</h3>
+              <p>
+                先服务已有工程还是从零创作？用户更希望接管试玩，还是只在关键步骤确认？哪些改动永远只留作候选？首期是否同时支持已有的
+                Creator 3.8 工程？
+              </p>
+            </article>
+            <article>
+              <h3>下一轮用实验决定</h3>
+              <p>
+                先比较原版 CLI
+                与最小改造版，再比较工程脚本和引擎采集。用同一关卡记录回放漂移、来源映射准确性和额外帧耗时。再对照事件、关键帧与两者结合，统计定位错误、错改、耗时和上下文。
+              </p>
+            </article>
+          </div>
+          <details>
+            <summary>怎样避免为弹板写一套只能调弹板的系统？</summary>
+            <p>
+              用第二个动作“只移动左边的星”检查复用。它应复用目标版本、预览确认与重放机制。GamePack
+              新增位置约束和区域判断，核对星的位置、碰撞时刻与右侧不变。若还要修改通用提示词、路由或 Agent
+              适配器，记录原因再评审边界。
+            </p>
+            <p>
+              再用离地后短时间内按跳仍能起跳的任务，检验跨步规则。提前约定窗口，以窗口内、恰在边界、超过边界三组输入验证。手感阈值由创作者决定。以上均未实测。
+            </p>
+          </details>
+        </section>
+      </div>
+    </main>
+    <footer class="wrap row">
+      <span>太初 · GamePack × Cocos CLI 研究提案　/　离线单文件</span
+      ><a href="Taichu-architecture-map.html">查看太初现有架构拼图 ↗</a>
+    </footer>
+    <script>
+      const $ = (id) => document.getElementById(id)
+      const pieces = [
+        {
+          title: '意图与约束',
+          owner: '创作者 × GamePack',
+          labels: ['对话与授权', '游戏目标与禁区', '无需改动'],
+          purpose: '把“只改左边，跳起来更舒服”拆成可检查的限制和创作者的主观判断。',
+          reuse: '太初已有对话、Skill、动作目录与授权。CLI 提供当前场景和选择查询。',
+          own: '把选中对象、禁止改动项和验收条件绑定到同一版本。保留原话供创作者核对。',
+          up: '无需改动。语言理解、偏好和最终选择留在太初。',
+          example: '“右边不动”要求另一侧轨迹不变。“更舒服”交给人判断。',
+          depends: '02 的选中目标',
+          test: '明确、歧义、仅询问三种输入。后两种不派发编辑动作。',
+        },
+        {
+          title: '对象与来源',
+          owner: 'CLI × GamePack',
+          labels: ['节点与预制体', '对象来源与影响', '引擎 · 来源标记'],
+          purpose: '从游戏里点中的对象回到工程，解释改一处会影响谁。',
+          reuse: 'CLI 可查节点树、组件和预制体信息。引擎保留预制体文件标识和属性覆盖记录。',
+          own: '关联工程版本、实例、组件与属性。区分实例覆盖和共享源，列出受影响对象。无法唯一定位时只读。',
+          up: '若工程侧无法追溯动态克隆，在引擎的实例化环节提供可选来源标记。缺失信息时保持未知。',
+          example: '两个弹板同名、同源。选中左边，先列出实例和共享源两种范围，不凭名称写入。',
+          depends: '获准副本 + 场景会话',
+          test: '同名、嵌套、父节点改名后仍指向正确对象。无来源克隆拒绝写回。',
+        },
+        {
+          title: '候选改动',
+          owner: 'CLI × GamePack',
+          labels: ['节点与组件编辑', '隔离候选与差异', 'CLI · 组件预览'],
+          purpose: '在获准副本中改变一个参数，保留原工程和可追溯的差异。',
+          reuse: 'CLI 有节点创建、组件属性写入、预制体操作。节点属性另有预览、取消和提交接口。',
+          own: '校验参数、范围与副作用。在独立候选中调弹力，读回组件值和文件差异。共享源修改需另行确认。',
+          up: '若副本切换太慢或取消无法恢复，考虑让 CLI 的组件属性也支持预览事务。不能把节点预览直接套到组件上。',
+          example: '把左侧弹力调高。先核对右侧和预制体文件未变，再构建试玩。',
+          depends: '01 + 02 + 隔离副本',
+          test: '比较取消、提交与用户同时改值。旧预览不能覆盖新值，主工程未被试改。',
+        },
+        {
+          title: '运行与输入',
+          owner: 'CLI × 引擎 × GamePack',
+          labels: ['构建与单帧推进', '输入回放与接管', '引擎 · 输入时序'],
+          purpose: '让基线和候选从同一起点接收同一段输入。',
+          reuse: 'CLI 可构建并运行构建产物。Cocos 4 有暂停、恢复、game.step() 和输入事件监听。',
+          own: '管理运行会话、就绪信号、重置与超时。优先在游戏控制层记录和回放输入，标记人工接管的时刻。',
+          up: '若相同输入反复落在不同逻辑帧，评估在引擎输入分发前增加可控入口。先排除异步加载和随机源差异。',
+          example: '同一段按下和松开，在相同起点重放。帧率变动后仍需检查实际的物理步序。',
+          depends: '同版基线和 03 候选',
+          test: '比较重复运行、切到后台和中途取消。输入漂移时不宣称结果可比。',
+        },
+        {
+          title: '状态与事件',
+          owner: '引擎 × 游戏逻辑 × GamePack',
+          labels: ['物理与绘制事件', '玩法事件与摘要', '引擎 · 子步观测'],
+          purpose: '同时回答“碰到了什么”和“游戏最终记了几次分”。',
+          reuse: '引擎有物理更新和绘制阶段事件。CLI 可读编辑场景快照与编辑事件。',
+          own: '游戏逻辑上报得分等事实。GamePack 按运行、对象和时刻串联输入、轨迹、事件与按需取帧，生成短摘要。',
+          up: '若一次物理更新内的多个子步无法区分，评估在引擎增加可关闭的子步观察接口。得分语义留在游戏里。',
+          example: '两次碰到星星可能只计一次分。只有接触记录时明确标为“得分未知”。',
+          depends: '04 的运行记录 + 游戏事件',
+          test: '区分未接触、重复计分和响铃。断开得分采集后不得误报零分。',
+        },
+        {
+          title: '结果核对',
+          owner: 'GamePack × Core',
+          labels: ['版本与回执校验', '规则与回归检查', '无需改动'],
+          purpose: '逐条检查目标和禁止项，让模型根据第一个失败时刻调整方案。',
+          reuse: '太初 Core 复核工作区与调用身份。CLI 场景命令带预期版本，响应提供版本和结果。',
+          own: '独立比较两版事件、轨迹与工程差异。记录反例和缺失证据，过期或不合格的候选停止流转。',
+          up: '无需改动。检查规则跟随作品。若缺观测点，转到第 05 块评估。',
+          example: '即使左侧得星，右侧轨迹改变也要排除。没有合格候选就停止。',
+          depends: '01 条件 + 05 证据',
+          test: '放行正常样本，拦截误改右侧、重复计分和失效的旧读数。',
+        },
+        {
+          title: '人工比较',
+          owner: '工作台 × GamePack',
+          labels: ['工作台与渲染', '并排比较与接管', '按需评估'],
+          purpose: '让创作者看清候选的差异，亲手判断操作和画面。',
+          reuse: '太初有工作台和确认入口。引擎可渲染游戏。公开 CLI 可运行构建产物。',
+          own: '提供两版对齐、关键帧定位、暂停和接管。区分只读回放与可以操作的真实游戏。',
+          up: '先复用 Web 构建。若无法稳定知道游戏何时就绪或退出，可在 CLI 增补标准运行状态通知。',
+          example: '两种跳跃都能拿星，让玩家接手选择落地节奏。关掉比较页不会自动采纳。',
+          depends: '04 运行 + 06 合格候选',
+          test: '时间对齐后查看两版。人工接管后的记录不能与原自动输入混用。',
+        },
+        {
+          title: '保存与撤销',
+          owner: 'Core × GamePack × CLI',
+          labels: ['保存与撤销栈', '跨会话安全采纳', 'CLI · 条件提交'],
+          purpose: '将获准差异保存到目标工程，重新打开并验证。发布须单独授权。',
+          reuse: 'CLI 有场景保存、重载和会话内撤销与重做。太初有授权和版本复核机制。',
+          own: 'Core 控制持久写入。GamePack 提供受影响文件、基线摘要和重开判据。冲突时停止，不能覆盖其他编辑。',
+          up: '若多个文件可能只写入一部分，评估在 CLI 提供带版本前提的批量提交与失败恢复。先验证单文件。',
+          example: '保留左侧新值，重开后再次核对右侧。别人在此后改过场景，旧撤销必须停下。',
+          depends: '02 来源 + 07 选择 + 授权',
+          test: '保存重开、无冲突撤销、并发修改和中断写入。分别回读文件及运行结果。',
+        },
+        {
+          title: '经验复用',
+          owner: 'GamePack × Skill',
+          labels: ['技能与动作目录', '复跑用例与方法', '无需改动'],
+          purpose: '让下一次改动复用方法和反例，避免把一个关卡的参数当成通用答案。',
+          reuse: '太初按当前目标和权限筛选动作，Skill 可以组合已有方法。',
+          own: '保存输入、适用版本、失败样例和复跑方法。换工程先检查依赖，停用后拒绝旧调用。',
+          up: '无需改动。若第二种动作也需要同一个底层能力，再定位到相应仓库。',
+          example: '下一次移动星星，仍复查右侧未变、每局只加一次分。',
+          depends: '06 核对结果 + 07 人工反馈',
+          test: '新增移动星星动作时复用已有版本和验证机制，记录仍需改动的公共代码。',
+        },
+      ]
+      const ids = [1, 2, 3, 6, 5, 4, 7, 8, 9]
+      const views = [
+        {
+          label: '直接复用',
+          field: 'reuse',
+          color: '#175440',
+          wash: '#def1e6',
+          note: '源码或契约已有入口，仍需在 Cocos 工程中联调。',
+        },
+        {
+          label: '太初自研',
+          field: 'own',
+          color: '#294f82',
+          wash: '#e5eefc',
+          note: 'GamePack 负责游戏语义和验证，Core 负责授权与持久提交。',
+        },
+        {
+          label: '上游改造',
+          field: 'up',
+          color: '#844917',
+          wash: '#fbefd8',
+          note: '先验证现有入口的缺口，再决定是否重构 CLI 或引擎。',
+        },
+      ]
+      let lens = 0,
+        currentPiece = 2
+      const number = (i) => String(i).padStart(2, '0')
+      function edge(x, y, dx, dy, sign) {
+        const point = (u, v) =>
+          [
+            x + dx * u - (dy / Math.hypot(dx, dy)) * v * sign,
+            y + dy * u + (dx / Math.hypot(dx, dy)) * v * sign,
+          ].join(' ')
+        if (!sign) return 'L' + point(1, 0)
+        const d = 15 / Math.hypot(dx, dy),
+          l = 0.5 - d,
+          r = 0.5 + d
+        return (
+          'L' +
+          point(l, 0) +
+          ' C' +
+          point(l + d * 0.6, 5) +
+          ' ' +
+          point(l - 0.65 * d, 21) +
+          ' ' +
+          point(0.5, 21) +
+          ' C' +
+          point(r + 0.65 * d, 21) +
+          ' ' +
+          point(r - d * 0.6, 5) +
+          ' ' +
+          point(r, 0) +
+          ' L' +
+          point(1, 0)
+        )
+      }
+      function tile(id) {
+        const pos = ids.indexOf(id),
+          x = pos % 3,
+          y = Math.floor(pos / 3),
+          s = (x + y) % 2 ? 1 : -1
+        const path =
+          'M0 0' +
+          edge(0, 0, 236, 0, y ? s : 0) +
+          edge(236, 0, 0, 157, x < 2 ? -s : 0) +
+          edge(236, 157, -236, 0, y < 2 ? s : 0) +
+          edge(0, 157, 0, -157, x ? -s : 0) +
+          'Z'
+        const d = pieces[id - 1],
+          direction = id === 9 ? '↺' : id % 3 === 0 ? '↓' : y === 1 ? '←' : '→'
+        return (
+          '<g role="button" tabindex="0" aria-label="' +
+          number(id) +
+          ' ' +
+          d.title +
+          '" class="tile" id="piece' +
+          id +
+          '" transform="translate(' +
+          (6 + x * 236) +
+          ' ' +
+          (6 + y * 157) +
+          ')" data-id="' +
+          id +
+          '"><path d="' +
+          path +
+          '" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><g fill="currentColor"><text class="counter" x="34" y="42" font-size="16" font-family="monospace" font-weight="bold">' +
+          number(id) +
+          '</text><text class="direction" x="183" y="43" font-size="22">' +
+          direction +
+          '</text><text class="label" x="118" y="84" font-size="22" text-anchor="middle" font-weight="700">' +
+          d.title +
+          '</text><text class="subtext" x="118" y="114" text-anchor="middle" font-size="15">' +
+          d.labels[lens] +
+          '</text></g></g>'
+        )
+      }
+      $('puzzle').innerHTML = pieces.map((_, i) => tile(i + 1)).join('')
+      function choose(id, scroll = false) {
+        currentPiece = id
+        const d = pieces[id - 1],
+          v = views[lens]
+        document.querySelectorAll('.tile').forEach((t) => {
+          const i = Number(t.dataset.id),
+            selected = i === id,
+            item = pieces[i - 1]
+          const inactive = lens === 2 && item.labels[lens] === '无需改动'
+          t.setAttribute('aria-pressed', selected)
+          t.setAttribute('aria-label', number(i) + ' ' + item.title + ' · ' + item.labels[lens])
+          t.querySelector('.subtext').textContent = item.labels[lens]
+          t.querySelector('path').setAttribute('fill', selected ? v.color : inactive ? '#edf0ef' : v.wash)
+          t.style.color = selected ? 'white' : inactive ? '#546661' : v.color
+        })
+        $('scopeTitle').textContent = v.label
+        $('scopeText').textContent = v.note
+        $('detail').style.borderColor = v.color
+        $('detail').innerHTML = `
+    <div class="row"><b class="eyebrow">能力 ${number(id)}　·　${d.owner}</b><span class="tag gold">待联调</span></div>
+    <h2>${d.title}</h2><p>${d.purpose}</p>
+    <dl>${views.map((view, i) => `<div class="${i === lens ? 'active' : ''}" style="--wash:${view.wash};--tone:${view.color}"><dt>${view.label}${i === 2 ? '候选' : ''}</dt><dd>${d[view.field]}</dd></div>`).join('')}</dl>
+    <details><summary>弹板案例与验收条件</summary><p>${d.example}</p><p>${d.test}</p></details>
+    <div class="bottom"><button id="prev">← 上一块</button><button class="jump" onclick="location.hash='cocos'">接入依据</button><button id="next" class="primary">${id === 9 ? '回到意图' : '下一块'} →</button></div>`
+        for (const [key, to] of [
+          ['prev', id === 1 ? 9 : id - 1],
+          ['next', id === 9 ? 1 : id + 1],
+        ])
+          $(key).onclick = () => {
+            choose(to)
+            $(key).focus({ preventScroll: true })
+          }
+        if (scroll && innerWidth <= 950) $('detail').scrollIntoView({ block: 'nearest' })
+      }
+      for (const el of document.querySelectorAll('.tile')) {
+        el.onclick = () => choose(+el.dataset.id, true)
+        el.onkeydown = (e) => {
+          if (['Enter', ' '].includes(e.key)) {
+            e.preventDefault()
+            choose(+el.dataset.id, true)
+          }
+        }
+      }
+      const switches = [...document.querySelectorAll('#lenses button')]
+      switches.forEach(
+        (btn, i) =>
+          (btn.onclick = () => {
+            lens = i
+            switches.forEach((b, j) => b.setAttribute('aria-pressed', j === i))
+            choose(currentPiece)
+          }),
+      )
+      choose(currentPiece)
+      const link = (i, key = "link") => `<button data-${key}="${i}">${number(i)} ${pieces[i - 1].title} ↗</button>`
+      $('matrix').innerHTML = pieces
+        .map(
+          (d, i) => `<tr><td>${link(i + 1, 'focus')}</td>${views.map((v) => `<td>${d[v.field]}</td>`).join('')}</tr>`,
+        )
+        .join('')
+      $('routeRows').innerHTML = [2, 1, 3, 4, 5, 6, 7, 8, 9]
+        .map((i) => {
+          const d = pieces[i - 1]
+          return `<tr><td>${link(i)}</td><td>${d.purpose}</td><td>${d.depends}</td><td>${d.test}</td></tr>`
+        })
+        .join('')
+      document.querySelectorAll('[data-link], [data-focus]').forEach(
+        (el) =>
+          (el.onclick = () => {
+            const alreadyHere = !$('view-map').hidden
+            if (!alreadyHere) location.hash = 'map'
+            choose(Number(el.dataset.link ?? el.dataset.focus))
+            if (alreadyHere) $('detail').scrollIntoView({ block: 'center' })
+          }),
+      )
+      // Recorded West/Pad heights in pixels. Index 0 is the launch position.
+      // prettier-ignore
+      const heights={"base":[0,5.73,11.2,16.4,21.33,26,30.4,34.53,38.4,42,45.33,48.4,51.2,53.73,56,58,59.73,61.2,62.4,63.33,64,64.4,64.53,64.4,64,63.33,62.4,61.2,59.73,58,56,53.73,51.2,48.4,45.33,42,38.4,34.53,30.4,26,21.33,16.4,11.2,5.73,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"weak":[0,6.73,13.2,19.4,25.33,31,36.4,41.53,46.4,51,55.33,59.4,63.2,66.73,70,73,75.73,78.2,80.4,82.33,84,85.4,86.53,87.4,88,88.33,88.4,88.2,87.73,87,86,84.73,83.2,81.4,79.33,77,74.4,71.53,68.4,65,61.33,57.4,53.2,48.73,44,39,33.73,28.2,22.4,16.33,10,3.4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"local":[0,7.73,15.2,22.4,29.33,36,42.4,48.53,54.4,60,65.33,70.4,75.2,79.73,84,88,91.73,95.2,98.4,101.33,104,106.4,108.53,110.4,112,113.33,114.4,115.2,115.73,116,116,115.73,115.2,114.4,113.33,112,110.4,108.53,106.4,104,101.33,98.4,95.2,91.73,88,84,79.73,75.2,70.4,65.33,60,54.4,48.53,42.4,36,29.33,22.4,15.2,7.73,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"high":[0,8.73,17.2,25.4,33.33,41,48.4,55.53,62.4,69,75.33,81.4,87.2,92.73,98,103,107.73,112.2,116.4,120.33,124,127.4,130.53,133.4,136,138.33,140.4,142.2,143.73,145,146,146.73,147.2,147.4,147.33,147,146.4,145.53,144.4,143,141.33,139.4,137.2,134.73,132,129,125.73,122.2,118.4,114.33,110,105.4,100.53,95.4,90,84.33,78.4,72.2,65.73,59,52,44.73,37.2,29.4,21.33,13,4.4,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}
+      const samples = [
+        [
+          '基线',
+          'base',
+          'base',
+          '没有碰到星',
+          '两块弹板都是 360 px/s。两边的角色都回到起点。',
+          '只看落地位置，很难判断是没有跳起来，还是跳得不够高。',
+        ],
+        [
+          '不够高',
+          'weak',
+          'base',
+          '还差一点',
+          '左侧调到 420 px/s，峰值 88.4 px。两侧均没有得分。',
+          '星的中心高 104 px，两圆半径合计 8 px。这个峰值还不能触发接触。',
+        ],
+        [
+          '只改左边',
+          'local',
+          'base',
+          '满足三项条件',
+          '左侧改为 480 px/s。上升、下降各碰到一次星星，游戏只记一次。',
+          '对照“重复得分”。即使每一步高度和接触都相同，计分逻辑也可能不同。',
+        ],
+        [
+          '弹得过高',
+          'high',
+          'base',
+          '得星后又响铃',
+          '左侧升到 540 px/s。它先拿到星，再触发上方的铃。',
+          '“能得星”只是一个条件。检查禁止发生的事件同样重要。',
+        ],
+        [
+          '改共享源',
+          'local',
+          'local',
+          '右侧也变了',
+          '改动共享场景的初速，两边都升到 116 px。只检查左边会误判通过。',
+          '切换到“只改左边”。左边每一步相同，右边却完全不同。',
+        ],
+        [
+          '重复得分',
+          'local',
+          'base',
+          '同一颗星计了两次',
+          '首次失败样本。角色第二次进入星的区域，又触发了一次得分。',
+          '修复方法是让星只能被领取一次。把输出里重复的得分删掉会隐藏真实故障。',
+        ],
+      ]
+      const times = { base: [], weak: [], local: [19, 37], high: [15, 25, 51] }
+      let sample = 2,
+        timer = null
+      function events(key) {
+        return times[key].map((t) => [
+          t,
+          t === 25 ? '响铃' : t === 37 && sample === 5 ? '再次得星' : t > 30 ? '再触星，未加分' : '得星',
+        ])
+      }
+      function draw() {
+        const frame = +$('time').value
+        $('tick').textContent = String(frame).padStart(2, '0') + ' / 80'
+        let svg =
+          '<defs><pattern id="dot" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1" fill="#b7e6e3" opacity=".13"/></pattern></defs><rect width="640" height="370" fill="url(#dot)"/><path d="M320 36V335" stroke="#47626b" stroke-dasharray="3 7"/>'
+        for (const [i, x] of [166, 474].entries()) {
+          const k = samples[sample][1 + i],
+            h = heights[k][frame],
+            y = 290 - h * 1.55,
+            log = events(k).filter(([t]) => t <= frame)
+          const star = log.some((e) => e[1].includes('得星')),
+            bell = log.some((e) => e[1] === '响铃')
+          const tone = i ? '#83d9c9' : '#ffbd70'
+          svg +=
+            '<g transform="translate(' +
+            x +
+            ',0)" text-anchor="middle" font-family="system-ui" font-weight="550">'
+          svg +=
+            '<text y="33" fill="' +
+            tone +
+            '" font-size="17">' +
+            (i ? '右侧' : '左侧') +
+            '　' +
+            h.toFixed(2) +
+            ' px</text>'
+          svg +=
+            '<path d="M-90 307H90L69 322H-75Z" fill="#284956"/><path d="M-33 314L-17 299L0 314L17 299L33 314" stroke="#80aaa2" stroke-width="5" fill="none"/><rect x="-56" y="296" width="112" height="8" rx="4" fill="' +
+            tone +
+            '"/>'
+          svg += '<path d="M-80 67H80M-80 129H80" stroke="#6c9295" stroke-dasharray="2 5"/>'
+          svg +=
+            '<g transform="translate(0 67)" stroke="' +
+            (bell ? '#ff976f' : '#bcd6df') +
+            '" stroke-width="3" fill="' +
+            (bell ? '#c95b39' : '#20424d') +
+            '"><path d="M-13 8Q-9 3-9-3A9 9 0 0 1 9-3Q9 4 13 8Z"/><path d="M-3 13H3M0-14V-17"/><text x="53" y="6" font-size="15" stroke="none" fill="' +
+            (bell ? '#ff976f' : '#bfd4d6') +
+            '">' +
+            (bell ? '响铃' : '铃') +
+            '</text></g>'
+          svg +=
+            '<g transform="translate(0 129)"><path d="M0-16L5-6L16-5L8 3L10 14L0 9L-10 14L-8 3L-16-5L-5-6Z" fill="' +
+            (star ? '#ffdc70' : '#344f53') +
+            '" stroke="#ffdc70" stroke-width="2"/><text x="53" y="6" font-size="15" fill="#ffdc70">' +
+            (star ? '+' + log.filter((e) => e[1].includes('得星')).length : '星') +
+            '</text></g>'
+          svg +=
+            '<path d="M-85 290V' +
+            y +
+            '" stroke="' +
+            tone +
+            '" opacity=".45" stroke-width="3" stroke-linecap="round"/><circle cx="-85" cy="' +
+            y +
+            '" r="4" fill="' +
+            tone +
+            '"/>'
+          svg +=
+            '<g transform="translate(0 ' +
+            y +
+            ')" fill="' +
+            tone +
+            '"><path d="M-13 5V-10L-8-15L-4-10H4L9-15L13-10V5L7 9H-7Z" stroke="#0e3039" stroke-width="2"/><path d="M-5-5V0M5-5V0" stroke="#0d303a" stroke-width="3"/></g>'
+          svg +=
+            '<text y="347" fill="#cce4df" font-size="16">' +
+            { base: 360, weak: 420, local: 480, high: 540 }[k] +
+            ' px/s　·　峰值 ' +
+            Math.max(...heights[k]) +
+            ' px</text></g>'
+        }
+        $('stage').innerHTML = svg
+      }
+      function pause() {
+        clearInterval(timer)
+        timer = null
+        $('play').textContent = '播放'
+      }
+      function select(i) {
+        pause()
+        sample = i
+        const [name, left, right, title, why, tip] = samples[i]
+        const scores = events(left).filter((e) => e[1].includes('得星')).length
+        const checks = [
+          ['左侧只得一颗星', scores + ' 颗', scores === 1],
+          ['左侧不碰铃', left === 'high' ? '响铃' : '未响铃', left !== 'high'],
+          ['右侧轨迹保持不变', right === 'base' ? '不变' : '已改变', right === 'base'],
+        ]
+        $('verdict').textContent = title
+        $('why').textContent = why
+        $('tip').textContent = tip
+        $('pass').textContent = checks.filter((c) => c[2]).length + ' / 3 条符合'
+        $('checks').innerHTML = checks
+          .map(
+            ([key, v, ok]) =>
+              '<li>' + key + '<b class="' + (ok ? 'ok' : 'no') + '">' + (ok ? '✓ ' : '× ') + v + '</b></li>',
+          )
+          .join('')
+        $('events').textContent =
+          [left, right]
+            .map(
+              (k, j) =>
+                (j ? '右侧' : '左侧') +
+                ' ' +
+                (events(k)
+                  .map(([t, e]) => '第 ' + t + ' 步' + e)
+                  .join('，') || '无接触'),
+            )
+            .join('。') + '。'
+        Array.from($('options').children).forEach((el, j) => el.setAttribute('aria-pressed', i === j))
+        draw()
+      }
+      samples.forEach(([name], i) => {
+        const b = document.createElement('button')
+        b.textContent = name
+        b.onclick = () => select(i)
+        $('options').appendChild(b)
+      })
+      $('play').onclick = () => {
+        if (timer) return pause()
+        if (+$('time').value >= 80) $('time').value = 0
+        $('play').textContent = '暂停'
+        timer = setInterval(() => {
+          $('time').stepUp()
+          draw()
+          if (+$('time').value === 80) pause()
+        }, 1000 / 30)
+      }
+      $('time').oninput = () => {
+        pause()
+        draw()
+      }
+      $('end').onclick = () => {
+        pause()
+        $('time').value = 80
+        draw()
+      }
+      select(2)
+      function show() {
+        pause()
+        const routes = ['map', 'cocos', 'lab', 'study', 'route'],
+          current = routes.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'map'
+        routes.forEach((id) => ($('view-' + id).hidden = id !== current))
+        document.querySelectorAll('nav a').forEach((a) => {
+          if (a.hash === '#' + current) a.setAttribute('aria-current', 'page')
+          else a.removeAttribute('aria-current')
+        })
+        window.scrollTo(0, 0)
+      }
+      window.onhashchange = show
+      show()
+    </script>
+  </body>
+</html>

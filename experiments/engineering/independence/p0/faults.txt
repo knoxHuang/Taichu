@@ -1,0 +1,27 @@
+    if(['askTest','childTest','afterAsk','unrelated','queuedAsk'].includes(method)){
+      return {task:{target:'test',signature:method,label:'test',provider:method==='unrelated'?'Pi':'local',resource:'test',
+        async run(io){
+          if(method==='childTest'){
+            try{await io.step!('nested',{target:'child',label:'child',signature:'nested',provider:'local',
+              async run(sub){return {output:await sub.ask('hold-in-test')}}})}catch{}
+          }else if(method!=='unrelated'){
+            try{await io.ask(method==='askTest'?'hold-in-test':'test')}catch{}
+          }
+          if(method==='afterAsk'||method==='unrelated'){
+            io.progress(42,'wait')
+            while(!fs.existsSync(process.env.HOME+'/release')){
+              io.signal.throwIfAborted()
+              await new Promise(resolve=>setTimeout(resolve,20))
+            }
+          }
+          return {output:'must not commit if stale'}
+        }}}
+    }
+    if(['badJson','badUtf','wrongKind','tooLarge','wrongRef'].includes(method)){
+      return {task:{target:'sample',signature:method,label:'file',provider:'local',async run(io){
+        const path=io.dir+'/bad.json'
+        fs.writeFileSync(path,method==='badJson'?'{':method==='badUtf'?Buffer.from([34,255,34]):method==='tooLarge'?JSON.stringify('x'.repeat(65536)):'{}')
+        const id=await io.put(path,{kind:method==='wrongKind'?'video':'data',name:'bad.json',ext:'json',origin:'test'})
+        return {media:method==='wrongRef'?'a'.repeat(64):id}
+      }}}
+    }

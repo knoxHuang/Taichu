@@ -1,0 +1,15 @@
+{
+  "id": "gamepack",
+  "action": "gamepack",
+  "title": "弹板实验室",
+  "description": "对照双弹板场景的实例参数与跳跃轨迹",
+  "api": 1,
+  "release": 1,
+  "minHost": 2,
+  "version": 1,
+  "requires": [],
+  "kind": "studio",
+  "permission": "project",
+  "input": "document",
+  "output": "data"
+}

@@ -1,0 +1,192 @@
+# 太初 Taichu
+
+太初面向独立创作者和小团队。创作者在作品中指出需要打磨的细节，让 AI 调用工具制作候选结果，再亲自比较、精调和采纳。首个正式专业包 VideoPack 面向 AI 短剧制作。
+
+> 本仓库提供太初 v0.1.0 的源码快照。文档中的历史提交和标签保留在原开发仓库。依赖这些版本的对照实验需要原仓库历史。
+
+正式构建在持久工作区提供「短剧制作」。源码直接启动的 Core 与临时对话保持空基座。工作台和 CLI 复用同一个 Core。MCP 的两个方向默认关闭。
+
+**[基座开发契约 v1](docs/Taichu-Studio-SDK.md) 已冻结**，独立标签为 `taichu-dev-contract-v1`。参考实现为 Studio Host 3。见[冻结决定、验收与回退](docs/Taichu-dev-contract-v1.md)。桌面应用单独版本化。历史 [M0 基座](docs/M0-testing.md) 使用 `taichu-foundation-v1.0`。
+
+无需模型即可使用工作区、草稿和历史。配置 Pi 后可聊天。临时工作区在关闭窗口且最后一个客户端断开后清理。需要保留记录时请打开正式工作区。
+
+## 用 VideoPack 制作短剧
+
+1. 在 macOS 上准备 Node 24.15+、项目依赖、FFmpeg 和 ffprobe。执行 `npm ci`，再用 `npm start` 新建或打开正式工作区。如果已有工程，可用 `npm start -- "/完整工作区路径"`。不要只拷贝 workspace.taichu.json。
+2. 点「短剧制作」。在左侧栏切换对话、素材或工作区。窗口宽度小于 980 像素时默认使用图标栏，也可以手动展开。点右上角「专注模式」隐藏侧栏，按 Esc 恢复。离开编辑器时暂停播放，回到同一工作区的短剧时保留编辑位置。写下梗概或粘贴剧本，也可从素材库导入图片、视频和声音。手工剪辑、系统配音和渲染无需模型。按 ⌘ S 保存。版本记录可对照并恢复旧稿。
+3. 需要剧本分镜或导演建议时，在设置中选择本机直连 Pi。需要本机 Wan 生成时，按[运行环境](docs/VideoPack-M1.md#本机环境)配置项目外的服务，再用 `npm run video -- "/完整工作区路径"` 启动。普通启动不会自动下载权重或运行 ComfyUI。
+4. 在「审片」中先看有声草片。核对镜头、对白和字幕后合成成片。检查选中的回放版本，再用「另存 MP4」和「另存 SRT」导出。不会覆盖已有文件。
+5. 查看[产品与能力架构](docs/VideoPack-M1.md)、[验证记录](docs/VideoPack-validation.md)和[实验入口](experiments/README.md#videopack--m1)。
+
+## 开发入口
+
+[源码与回归](AGENTS.md#正式工程的按需入口) · [能力架构](docs/Taichu-capability-architecture.md) · [工作区架构](docs/Taichu-workspace-architecture.md) · [独立专业包开发指南](docs/Taichu-Studio-SDK.md)
+
+1. 用 Node 24.15+ 和锁文件安装依赖。运行 `npm run test:fast` 检查依赖图、扩展代次、声明、RPC 和归档。无需构建界面。运行 `TAICHU_GRAPH=1 npm run test:architecture` 查看静态邻接表。运行 `npm run typecheck` 检查正式代码和测试。
+2. 调试工作区时，先运行 `workspace=$(mktemp -d /tmp/taichu-debug.XXXXXX)`。可用 `node --inspect src/core/main.ts "$workspace" --init` 启动 Core。另开终端，将 workspace 设为同一路径，再运行 `npm run cli -- watch "$workspace"`。已构建时用 `TAICHU_PI_DIR=disabled node src/desktop/start.ts "$workspace"`。连接已启动的 Core 时以其模型和扩展为准。Electron 测试用 tests/support.ts 的 fixture 隔离 HOME、工作区和窗口数据。
+3. 先运行目标用例，例如 `npm run build && node --test --test-name-pattern='archive' tests/chat.test.ts`。运行 `npm run test:visual` 对照首页、对话、归档、模型弹窗、项目和能力中心的 5 档视口。使用[固定的 30 个 PNG 摘要](tests/fixtures/workbench-layout.json)。测试只在临时 Core 副本登记测试输入。可用 TAICHU_VISUAL_REF 对比协议兼容的其他桌面提交。
+4. `npm run verify` 串行运行类型检查、构建、全部测试和视觉对照。需要 macOS 图形会话。Pi 相关测试需要下文的本机 Pi 与运行中的模型，短消息测试还要求 TAICHU_PI_MODEL_NAME 为 Qwen3-4B-Instruct-2507-4bit。模型切换用例需要本机两个权重目录。查看 skipped 数量，跳过不能算验收。不要用真实付费服务跑回归。
+5. CLI 与桌面不一致时先核对目录、workspaceId、epoch、sequence、清单修订和原命令回执。禁止删除运行中的锁或盲重发写入。发布结果不明时先核对原命令。
+
+### 状态与界面
+
+- [Agent 回合](src/core/agent/turn.ts)按本轮请求和 Skill 筛选工具，调用 [Pi 适配器](src/core/agent/pi/rpc.ts)并汇总回执。Pi 的文本和工具事件在同目录分别解析。CLI、MCP 与 Agent 共用 [Core 工具目录](src/core/toolCatalog.ts)。[画布提案](src/core/canvasProposal.ts)单独校验模型输出。
+- [会话列表](src/renderer/chat/ThreadList.tsx)负责侧栏会话行和选中项滚动。[会话操作](src/renderer/chat/useThreadActions.tsx)处理重命名、置顶、归档、恢复、删除与放弃草稿。
+- Core 持有工作区真值。desktop/main.ts 负责窗口和最近工作区。desktop/workspaceConnection.ts 管理订阅和重连。desktop/extensionBridge.ts 管理挂载。desktop/chatEditorBridge.ts 负责原生确认及回读。归档只传摘要，恢复或删除时由 Core 在写入前核对原归档时间和末轮。renderer/main.tsx 只在切换工作区时重置导航。输入按工作区和线程隔离。
+- renderer/ui/tokens.css 定义颜色、排版、尺寸、间距、阴影和圆角。base.css 提供原生表单、按钮、.primary、.outline、.icon、.danger、禁用、焦点和告警样式。Icons 与 Lucide 提供图标。ui/menus.css、dialog.css、tabs.css 与 EditorTab 负责共享表面。弹层复用 ui/motion.ts 的 useOverlay。motion.css 控制过渡和减少动态效果。
+- 工作台壳层用 style.css，消息与输入用 conversation.css，设置用 settings.css，素材和面板用 workspace.css，能力视图用 extensions/studio.css。加载、重试、空列表和禁用条件由功能组件持有。沿用 role=status、role=alert、原生 disabled 和 aria-label。声明式 Control 仅用于能力参数。
+
+### 独立专业包
+
+用 `npm run studio:sdk -- <全新目录>` 生成不含专业包的开发套件、独立包源码和审核配置。团队用同一入口组装空宿主、单包或多包，运行临时 Core 和 CLI 检查。交接时在组装目录运行 `npm run test:saved`，按包内 check.json 保存工程并逐项核对工具。错误码、版本边界和回退见[开发指南](docs/Taichu-Studio-SDK.md)。仅检查基座类型时用 `npm run typecheck:host`。正式回归继续执行完整类型检查与视频专项测试。
+
+### 声明式控件
+
+按[构建名单](scripts/reviewed-actions.json)登记已审核的包。单值视图只需 manifest.json，kind 为 canvas，permission 为 preview，input 与 control.unit 一致，output 为 value。声明唯一 id 和 action、api 1、version 1、requires、整数范围和控件。宿主负责挂载、读数、撤销和提案确认。声明不可携带执行入口。见[控件约束](src/shared/controls.ts)和[注册校验](src/core/registry.ts)。
+
+### 受信结构化动作
+
+用 [Pack 类型](src/core/pack.ts) 接入短时、无外部副作用的计算。代码随宿主打包。Core 按需启动独立工作线程，执行完毕后回收。每次结构化计算限时 4 秒。同一包的计算、发布和建议参数校验共用 2 个执行名额，工作区合计最多 4 项。超时返回 TIMEOUT，达到并发上限返回 TASK_BUSY。只接受审核过的实现，不提供第三方沙箱、独立安装或热更新。当前正式名单没有 record 计算包。测试替身只在隔离副本启用。
+
+1. 包内提供 manifest.json 和 index.ts。声明唯一 id、action、api 1、version 1、requires、kind 为 record、权限 publish-result，以及标题、描述和 JSON 示例。不要声明脚本路径。只从 core/pack.ts 导入类型。
+2. 默认导出 valid、run、verify。valid 按动作检查完整字段和值域。run 接收输入和中止信号，返回非空文本。verify 根据原输入独立核验输出。可提供 bytes 在执行前计算输出字节数。输入最多 4000 个 UTF-16 代码单元，输出最多 65536 个 UTF-8 字节。超限返回 INPUT_LIMIT 或 OUTPUT_LIMIT，参数不符返回 ACTION_INPUT，结果不符返回 BAD_OUTPUT。
+3. 用例通过 tests/support.ts 的 actionHost 把样例复制到临时 src/core/packs/ 下，按显式包名生成固定导入。维护者把审核过的包放在 src/core/packs/，在 [受信名单](scripts/reviewed-actions.json) 填写包名。运行 `npm run build` 校验名单并生成 dist/core/bundled.js。源码启动时清单为空。移除时从名单删去包名并重新构建。
+4. 构建后用 `node dist/cli.js init <新目录>` 启动 Core，或运行 `npm start -- <目录>`。重建后须重启原 Core 才能切换清单。
+5. 工作台通过「＋」选择动作。Pi 仅按用户要求生成待审参数。发布需要原生确认。命令行可在相同工作区执行 `node dist/cli.js run <目录> <动作> '<JSON>' --id <命令编号> --revision <修订>`。同命令须保留完全相同的参数文本。执行响应丢失时客户端会查询原命令。若结果仍不明，桌面主进程保留未决命令，渲染器重建后仍须点「核对发布结果」。Core 会重读文件并核验摘要。CLI 可用 open 查看命令记录，用 result 核对实际内容。核对前不要重新发布。
+6. 编辑器只展示本窗口发布的结果。其他入口的版本仍在素材列表中。Core 发布格式 1 的 txt 引用。通过素材面板或 `node dist/cli.js result <目录> <产物编号>` 读取并核对摘要。停用撤销在途任务和票据，重启或缺包仍可查看结果。已有结果不会随停用删除。旧版宿主无法读取含 txt 的工作区，不能用旧版继续写入。
+
+通信协议为 v5。请同步重启客户端和 Core。磁盘清单保持版本 1。旧产物记录和旧工具描述保留，缺少对应能力时不能继续执行。预览用 previewSeq 排序，命令编号不参与解析。
+
+只验证这条路径时先运行 `npm run build`，再运行 `node --test --test-concurrency=1 tests/actions.test.ts tests/catalog.test.ts tests/architecture.test.ts`。Pi 提案用例需设置 TAICHU_PI_DIR 指向本机 Pi 1.10.0，模型服务由用例在回环地址提供。
+
+## 运行工作台
+
+首个运行环境为 macOS，使用 Node.js 24.15 或更新的 24.x 和 npm。首次在项目根目录运行 `npm ci`。首次启动桌面可能需要下载 Electron。之后运行 `npm start`。
+
+1. 在首页直接开始对话。需要保存对话时，在首页选择工作区，新建或打开本地目录。点侧栏工作区名称展开或收起短剧工程、已发布产物和对话。空工作区没有展开箭头。用「切换」选择其他工作区，用「＋」新建或打开目录，用「⋯」查看工作区记录或编辑指令。收起侧栏后可在顶部切换。
+2. 通过侧栏或 ⌘ K 查找对话和草稿。未连接模型时可以写草稿、查看历史。未发送的草稿只在本次运行中保留，按 Enter 不会写入工作区指令。
+3. 如需长期保存受众、风格等要求，在正式工作区打开「设置 → 通用 → 工作区指令」，点击「保存指令」或按 ⌘ S。勾选「用于后续对话」并保存后才会附加指令。临时对话没有此设置。
+
+也可以先在命令行创建一个工作区，再打开同一目录。
+
+```sh
+workspace=$(mktemp -d /tmp/taichu-demo.XXXXXX)
+echo "$workspace"
+npm run cli -- init "$workspace"
+npm run cli -- save "$workspace" "用简洁的中文回答" --revision 0 --id first
+npm start -- "$workspace"
+```
+
+另开终端，把下列命令里的目录换成上一步打印的路径。`watch` 会持续输出，按 Ctrl+C 退出。
+
+```sh
+npm run cli -- open /path/to/workspace
+npm run cli -- save /path/to/workspace "输出可执行的步骤"
+npm run cli -- watch /path/to/workspace
+```
+
+- [CLI](src/cli.ts) 和 [桌面](src/desktop/main.ts)按需启动或复用[独立 Core](src/core/main.ts)。自动启动的服务在没有客户端连接 3 秒后退出。需要持续运行时，可先用 `npm run core -- /path/to/workspace --init` 新建并启动，已有工作区去掉 `--init`。显式服务由启动者按 Ctrl+C 停止。
+- 工作区的 `workspace.taichu.json` 沿用 `goal.text` 和 `useGoalInChat` 保存工作区指令和启用状态，同时保存修订和命令回执。保存记录不含历史正文。运行时不要移动或删除 `.taichu.lock`。它使用 Node 内置 SQLite 的写锁防止第二个写入者。连接端点和随机凭据仅存于当前用户的 `~/.taichu/`。同一系统用户下的程序仍须受信。
+- 保存使用读到的基线修订。手动重发时保持命令 ID、指令与 `--revision` 一致。相同命令只生效一次，编号相同但输入不同会被拒绝。工作台检测到并发改动后保留本地输入并展示最新指令。
+- 首次订阅和重连时发送完整快照。客户端可分别复用版本一致的能力目录和会话正文。增量断序时重新订阅。未保存的本地输入不会自动写回。进程中断后的单文件恢复不保证断电耐久或跨文件事务。
+
+
+## 运行 M0.3 本地 Pi
+
+### 选择和添加模型
+
+点击对话输入框底部的模型名称，在列表里直接切换，或点击「管理模型」。也可进入「设置 → 模型」。勾选表示当前正在使用的模型。
+
+1. 点击「添加模型」。选择 OpenAI、DeepSeek、本机服务或自定义兼容地址。填写 Base URL、显示名称和服务所需的 API Key。只在本机回环地址允许 HTTP，其他地址需要 HTTPS。服务须支持 OpenAI Chat Completions 流式接口。
+2. 输入模型 ID，或点击「获取列表」从服务的 `/models` 中选择。列表里的模型未必支持对话。「检查连接」通过 Pi 发送固定测试消息，不包含工作区、附件或历史。连接成功只说明服务返回可解析的回复。
+3. 点击「保存」独立保留配置，再点击「切换」。工作台先检查连接，失败时保留原模型。编辑正在使用的配置时点击「保存并应用」。移除配置前先切换到其他模型。
+4. 本地 MLX 权重可用「添加本地目录」登记受信的模型文件夹。移除目录引用不会删除权重。登记只检查文件结构，加载时才验证模型能否运行。默认目录 `~/.taichu/local-ai/` 下已有的模型在启动时自动发现。运行需要本机的 `pi/` 和 MLX LM 的 `python/` 环境，不会自动下载依赖。
+
+桌面在用户数据目录的 `taichu-model.json` 中保存列表和选择。旧版单项配置可继续读取。密钥由 Electron safeStorage 加密并绑定服务地址，改地址时需重新输入或清除原密钥。Pi 通过本机转发进程连接自定义服务，真实密钥由桌面主进程添加。不要把密钥写进 URL、显示名称或模型 ID。
+
+获取远程列表、测试和切换前会请求确认。服务商可能收费。使用远程模型后，后续请求可能包含对话上下文、启用的工作区指令、所选文件、工具描述和已授权的画布读数。工作台重启会保留已选模型，发送前请核对输入框内的「远程」标识。
+
+### 手动配置本机服务
+
+如需使用外部安装，请准备受信的 `@earendil-works/pi-coding-agent@1.10.0`。显式设置 `TAICHU_PI_DIR` 或 `TAICHU_PI_PORT` 后，启动器优先采用环境配置，此时界面切换仅在本次启动中生效。可用 `TAICHU_PI_MODEL_ID` 选择服务上的模型，默认值为 `default_model`。`TAICHU_PI_MODEL_NAME` 可指定显示名。
+
+在安装了 mlx-lm 的环境启动服务。将权重路径替换为已有本地目录，仅在可信本机使用，结束后按 Ctrl+C 停止。
+
+```sh
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python -m mlx_lm.server \
+  --model /path/to/weights --host 127.0.0.1 --port 19471 \
+  --chat-template-args '{"enable_thinking":false}' --temp 0
+```
+
+在另一终端设置绝对路径和端口，再启动新工作区。环境变量由首次启动的 Core 读取。
+
+```sh
+export TAICHU_PI_DIR=/path/to/node_modules/@earendil-works/pi-coding-agent
+export TAICHU_PI_PORT=19471
+npm start
+```
+
+### AI 对话
+
+1. 输入消息，按 Enter 发送，Shift + Enter 换行。点击「新对话」开始独立会话。「＋」中的「计划模式」只对本轮生效，让模型给出步骤。
+2. 用「＋」或 ⌘ U 引用 UTF-8 文本。支持 TXT、MD、CSV、JSON 和 SRT。每轮最多 5 个文件，合计 8 KiB。发送时读取，原文只随本轮请求交给当前模型服务。模型可能在回复中引用原文。
+3. 点击方形按钮停止回复。失败或中止时保留本轮输入，点击「重试」重新发送。回复中可继续打字、切换对话和使用工作台。回车发送引导，⌥ Enter 明确排队。同一会话的普通文字在流式输出中优先使用 Pi steer。Pi 在当前回复完成后处理引导。每个独立 Pi 进程最多接收一条追加引导，共用 90 秒时限。更早或更多的消息、附件、技能、指定引用和画布操作依序在独立进程处理。停止时保留已完成的回复，未完成内容可恢复成草稿，不自动重发。队列绑定发送时的模型代次。其他客户端切换模型后，旧请求会停止并退回草稿。
+4. 在设置中取消勾选并保存可停用工作区指令。清空正文并确认可移除指令。停用和清空都不会改写历史对话。
+5. 在侧栏切换会话，用 ⌘ K 搜索当前工作区的消息和回复。将指针移到会话上，点击右侧归档图标即可归档。在「设置 → 归档」中搜索最近打开过且仍可用的工作区，按工作区和会话类型筛选，取消归档或删除。确认删除会移除该会话的消息和本窗口的对应草稿，保留独立保存的工作区指令和产物。
+6. 重新打开工作区可离线阅读。对话正文和文件名以明文保存在 `workspace.taichu.json` 的 `turns` 中，CLI 的工作区快照也包含这些记录。共享目录或快照前请检查内容。临时对话使用独立的系统临时目录，异常退出可能留下文件。
+
+[Core](src/core/chat.ts) 只把同一对话的最近完整问答放入上下文，最多 6 轮，序列化后合计不超过 8,000 个 UTF-16 码元。未完成的回复不写入历史。聊天不会改变工作区指令的修订或自动应用提案。
+
+### 使用 Agent 工具
+
+1. 在本机配置 Pi 1.10.0 和支持原生工具调用的直连模型（托管 MLX 或本机环境端点），启动与 Core 匹配的新工作台。输入 `/tools` 并按回车选中，或点「＋ → Agent 工具」。出现标签后填写本轮任务。
+2. 例如选择工具模式后询问「查询当前工作区的修订号和已发布产物数量」。核对实际工具回执。没有调用时以未执行处理。
+3. 每次发送只启用一轮。可以搭配 `$` 技能，不混用计划、附件或 `@` 引用。工具轮不带入历史消息和工作区指令。模型收到当轮消息、技能正文、工具声明和必要结果。工具回执写入本地对话，后续普通聊天可能带入历史。
+4. 不选择工具模式时，保留明确数值的本地快捷路径、普通文字对话和画布提案。通过设置添加的自定义服务使用桌面中继。本机中继和远程模型都不开放原生工具。零调用时明确标注未执行。普通文字答案单独标明未经工具核验，明确编辑请求不会用模型文字冒充执行结果。仅工具模式下的 Pi 进程加载太初受信扩展，仍禁用默认工具和扩展发现。
+
+用 `npm run cli -- tools <工作区>` 列出无界面操作。用 `npm run cli -- call <工作区> workspace_status '{}'` 核对工作区状态。受信计算工具只返回结果，发布需另行授权。见[工具与 MCP 配置](docs/Taichu-capability-architecture.md)。
+
+### 快捷输入
+
+首页和对话输入框固定在底部。输入以下符号后可继续键入关键词，或点「＋」在四个列表之间切换。上下键选项，回车或 Tab 确认，Esc 保留原文。光标在开头时可用退格移除最后一个标签。标签按工作区和对话保留在当前草稿中。
+
+| 入口 | 行为 |
+|---|---|
+| `/` 命令 | 当前 Pi 接入支持 `/tools`（本机）、`/model`、`/plan`、`/compact`、`/new`、`/context`、`/settings`、`/help`。未配置 Agent 时只提供本地可用操作。太初按已接入的能力处理命令，不把输入框文字转发成任意终端或 RPC 命令 |
+| `$` 技能 | 从[项目和个人技能目录](src/core/skills.ts)选择 SKILL.md。按需提供方法说明。搭配 `/tools` 时可限定本轮需要的工具，不能提升权限或执行附带脚本 |
+| `@` 引用 | 可选工作区概况、工作区指令、已就绪的控件和已发布产物。读数变化后需重新选择。核验后的文本产物和附件共用 8 KiB。旧二进制产物只提供元数据 |
+| `+` 添加 | 引用文本、切换计划模式或打开已启用的能力 |
+
+技能来源为用户主目录和当前工作区下的 `.agents/skills`、`.codex/skills`、`.claude/skills`、`.dsh/skills`。Pi 使用个人 `~/.pi/agent/skills` 和项目 `.pi/skills`。列表按来源显示，内容一致的技能合并。通过 yaml 解析名称与描述，不加载未知插件。单文件最多 128 KiB，每轮正文总计最多 48 KiB。选择远程模型时，发送消息会将所选技能正文提供给该服务。只选择可信内容。读取通用格式不代表切换 Agent，实际运行端仍为 Pi RPC。
+
+技能和引用合计最多 8 个。选择不会发送。仅选择当前画布时，明确的编辑请求仍可生成待确认提案。普通对话中的技能、其他引用或多目标组合只用于讨论。记录保存标签名称，不保存标签中的授权或资料正文。模型回复仍可能包含引用的内容。有标签的记录需使用支持此格式的新版 Core 打开。
+
+`/compact` 先加入待发送标签，允许补充整理重点。发送后根据最近可用上下文生成摘要，原有消息保留。后续请求从最新摘要开始，仍受 6 轮和 8,000 字符的历史预算限制。压缩不能与计划模式、附件或其他标签混用，失败不会切换上下文。
+
+### 工作台与素材
+
+- 首页和编辑器使用同一套对话布局。你的消息靠右，AI 回复靠左。进入项目后，侧栏保持原宽，对话移到右侧。拖动分隔线分配宽度，双击还原。键盘聚焦分隔线后可用左右方向键调整，回车还原。比例在当前窗口保留。系统启用减少动态效果时直接切换。
+- 视图可提供操作控件、位置标注和关联对话。标注只把位置和说明带入草稿。预览不会自动保存。素材页列出当前工作区已发布的产物。
+- 从侧栏会话的「…」重命名或置顶。消息悬停或键盘聚焦时可复制、编辑重发。最近一轮纯文本回复可重新生成，旧内容保留。Markdown 使用 react-markdown 渲染，禁用原始 HTML 和远程图片。
+- 打开项目可同时查看画布和对话。已应用和撤销的结果写入关联对话。离开当前页面后才到达的提案需要点击「查看提案」。切换工作区保留本次运行的画布值和工具输入，不恢复旧授权。最近工作区索引保存在桌面用户数据目录。
+- 本地 MLX 进程退出时在「设置 → 模型」点击「重新连接」，成功后使用新服务。
+
+### 视图提案和撤销
+
+只有当前挂载的兼容视图可以接收编辑。用户可拒绝、调整或批准提案。保存工具只保存描述与初值，下次使用仍需授权。停用、目标变更或撤权后，旧请求不能覆盖用户后续编辑。撤权后若读数未核实，视图暂停写入。反馈只供解释。
+
+[Pi 适配器](src/core/agent/pi/rpc.ts)每轮启动一个受 macOS 沙箱限制的进程。提案路径禁用 Pi 工具。所有路径禁用 Pi 自带的会话保存。提案与反馈每轮限时 20 秒，提案自请求起 60 秒内有效。[Core](src/core/proposals.ts)在确认和派发时核对绑定。反馈仅用于解释。工作台只把当前选中的兼容画布作为该动作的提案目标。每个工作区同时只接受一个待审提案。模型服务独立运行，不在 Pi 沙箱内。未配置 Pi 时仍可手动操作。
+
+## 自动化回归
+
+`npm test` 通过 [Node 汇总报告](scripts/test-budget.mjs)限制总量为 90 项，包含跳过项和动态生成项。超出上限即失败。单独运行文件用于定位问题，不能代替整套校验。视觉对照单独统计。
+
+按上文配置本机 Pi 和 MLX。完整回归设置 `TAICHU_PI_MODEL_NAME=Qwen3-4B-Instruct-2507-4bit`。桌面测试串行运行，避免窗口争用焦点。
+
+配置上面的环境并启动模型后，`npm test` 会运行[模型切换与失败恢复](tests/models.test.ts)、[连续对话与附件隔离](tests/chat.test.ts)以及[提案联调和故障注入](tests/pi.test.ts)。未配置时跳过需要 Pi 的用例，仍检查上下文、输入与保存格式。故障注入使用本地固定回复，只验证协议和拦截行为。
+
+运行 `npm run test:core` 检查无界面路径。运行 `npm test` 构建正式代码并测试真实 Node 服务、CLI 和 Electron 窗口，需要图形会话。测试使用临时工作区，故障注入仅在测试子进程加载。
+
+[Core](tests/core.test.ts) 检查单写、冲突、重发与恢复。[工作台](tests/workbench.test.ts) 检查导航、素材、布局和对话。[独立任务](tests/actions.test.ts) 检查预算、取消和回执核对。[工具回合](tests/tools.test.ts) 和 [MCP](tests/mcp.test.ts) 分别检查授权、实际派发与结果。
+
+[历史产品决策](docs/Taichu-Plan-v1.md) · [技术实验](experiments/README.md) · [研发验证方法](docs/PStack-adoption.md)

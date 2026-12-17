@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>太初 · 对话手感对照</title>
+<style>
+/* base */
+.shell {height:calc(100dvh - 46px)}
+#controls {display:flex;align-items:center;gap:6px;background:#1c1d21;border-top:1px solid #ffffff20;padding:6px 12px;height:46px}
+#controls select {padding:2px 6px}
+#controls small {margin-left:auto}
+#stage button:not(.send,.chatError button) {pointer-events:none}
+[data-mode=b] .answer>.mark {animation:pulse 1.35s ease-in-out infinite}
+@keyframes pulse {50% {opacity:.45}}
+[data-mode=c] .answer {position:relative}
+[data-mode=c] .answer:after {content:'';position:absolute;top:100%;width:64px;height:2px;background:var(--accent);animation:sweep .85s ease alternate infinite}
+@keyframes sweep {to{translate:105px 0}}
+[data-mode=b] .chatError {background:none;color:var(--sub);padding:0 4px;justify-content:space-between}
+[data-mode=b] .chatError button {color:var(--text);background:var(--hover)}
+[data-mode=c] .chatError {justify-content:space-between;background:#25262a}
+[data-mode=b] button:active:enabled {transition-duration:45ms;filter:brightness(.86)}
+[data-mode=c] button:active:enabled {scale:.89}
+@media (prefers-reduced-motion:reduce){#stage *{animation:none}}
+</style>
+<div id="stage"></div>
+<footer id="controls">
+<button id="prev" aria-label="上一方案">←</button>
+<select id="variant" aria-label="方案"><option value="a">A 原版</option><option value="b">B 克制</option><option value="c">C 强反馈</option></select>
+<button id="next" aria-label="下一方案">→</button>
+<select id="scene" aria-label="对照场景"><option value="waiting">等待与停止</option><option value="stopped">停止与重试</option><option value="reading">上翻后发送</option></select>
+<button id="reset">重置</button><small id="hint"></small>
+</footer>
+<script>
+const data=/* samples */{}
+const find=s=>document.querySelector(s)
+const stage=find('#stage'), variant=find('#variant'), scene=find('#scene')
+const url=new URL(location.href)
+variant.value=['a','b','c'].includes(url.searchParams.get('variant'))?url.searchParams.get('variant'):'b'
+function draw(){
+  const mode=variant.value
+  url.searchParams.set('variant',mode)
+  history.replaceState(null,'',url)
+  const name=scene.value
+  stage.dataset.mode=name==='reading'?'a':mode
+  stage.innerHTML=data[name]
+  const log=find('.messages'), input=find('textarea')
+  const reading=name==='reading'
+  if(reading){
+    log.scrollTop=log.scrollHeight-log.clientHeight-280
+    input.value='按这个节奏展开十幕。'
+  }
+  if(name==='stopped'){
+    input.value='给山谷海报写一段开场旁白。'
+    if(mode!=='a')input.focus()
+  }
+  find('#hint').textContent=reading?'发送后试着上翻两行':'点击停止或重试 · 本地模拟'
+  const action=find('.chatError button')||find('.send')
+  action.onclick=()=>{
+    if(!reading){
+      scene.value=name==='waiting'?'stopped':'waiting'
+      draw()
+      return
+    }
+    action.disabled=true
+    const last=log.lastElementChild.cloneNode(true)
+    last.querySelector('.question').textContent=input.value
+    const answer=last.querySelector('.answer div')
+    answer.textContent=''
+    log.append(last)
+    input.value=''
+    const tail=()=>log.scrollHeight-log.scrollTop-log.clientHeight
+    if(mode!=='a')log.scrollTop=log.scrollHeight
+    let n=0
+    const id=setInterval(()=>{
+      if(!log.isConnected||n++===24)return clearInterval(id)
+      const follow=mode==='c'||tail()<(mode==='b'?2:60)
+      answer.textContent+='镜头 '+n+' · 雾散开，远处出现一盏灯。\n'
+      if(follow)log.scrollTop=log.scrollHeight
+      find('#hint').textContent='距底部 '+Math.round(tail())+' px'
+    },220)
+  }
+}
+function step(n){variant.selectedIndex=(variant.selectedIndex+n+3)%3;draw()}
+find('#prev').onclick=()=>step(-1)
+find('#next').onclick=()=>step(1)
+find('#reset').onclick=variant.onchange=scene.onchange=draw
+onkeydown=e=>{
+ if(e.target.matches('input,textarea,select')||!['ArrowLeft','ArrowRight'].includes(e.key))return
+ e.preventDefault()
+ step(e.key==='ArrowLeft'?-1:1)
+}
+draw()
+</script>
+</html>

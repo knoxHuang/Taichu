@@ -1,0 +1,427 @@
+import type { ActiveEditor } from '../ui/activeEditor.ts'
+import { supportsTools, canvasId } from '../../shared/chatContext.ts'
+import { useMemo, useState, useRef, useReducer, useLayoutEffect } from 'react'
+import { threadSummaries } from '../../shared/threads.ts'
+import type { Snapshot, Offer, CanvasState, ChatPick, ChatRequest } from '../../shared/protocol.ts'
+import { scope } from '../workspace.ts'
+export type DraftPick = { item: ChatPick; label: string; description: string }
+type Input = {
+  text: string
+  files: File[]
+  picks: DraftPick[]
+  error?: string
+  retry?: boolean
+  plan?: boolean
+}
+// The desktop sends text fragments, but only the active answer needs to
+// render them. Keep the text with the request across workbench tab changes.
+function replyStream() {
+  let text = ''
+  const changes = new EventTarget()
+  return {
+    read: () => text,
+    subscribe(notify: () => void) {
+      changes.addEventListener('change', notify)
+      return () => changes.removeEventListener('change', notify)
+    },
+    append(delta: string) {
+      text += delta
+      changes.dispatchEvent(new Event('change'))
+    },
+  }
+}
+type Pending = {
+  selectionVersion: number
+  editor?: ActiveEditor
+  id: string
+  thread: string
+  stream: ReturnType<typeof replyStream>
+  text: string
+  input: Input
+  request: Omit<ChatRequest, 'files' | 'parent'>
+  review: (offer: Offer, text: string) => void
+  stopping?: boolean
+}
+type ChatResult = { error?: string; offer?: Offer; deferred?: true }
+type Batch = {
+  key: string
+  target: { directory: string; workspaceId: string }
+  parent: string | null
+  jobs: Pending[]
+  stopping?: boolean
+  dispatched?: boolean
+  extra?: { job: Pending; result: Promise<ChatResult> }
+}
+const empty: Input = { text: '', files: [], picks: [] }
+const hasDraft = (d: Input) => !!(d.text || d.files.length || d.picks.length || d.plan)
+
+export function useChat(
+  s: Snapshot | undefined,
+  views: Map<string, CanvasState>,
+  activeEditor: { current: ActiveEditor | undefined },
+  homeTarget: string | undefined,
+  review: (offer: Offer, text: string) => void,
+) {
+  const key = scope(s)
+  const [selection, setSelection] = useState<Record<string, string>>({})
+  const [inputs, setInputs] = useState<Record<string, Input>>({})
+  const drafts = useRef(inputs)
+  const batches = useRef(new Map<string, Batch>())
+  const [, redraw] = useReducer((v: number) => v + 1, 0)
+  const [held, setHeld] = useState<Record<string, Input[]>>({})
+  const initial = useMemo(() => crypto.randomUUID(), [key])
+  const thread = selection[key] ?? initial
+  const archived = useMemo(() => new Set(s?.archivedThreads), [s?.archivedThreads])
+  const isArchived = !!thread && archived.has(thread)
+  const inputKey = JSON.stringify([key, thread])
+  const current = useRef(inputKey)
+  const selectionVersion = useRef(0)
+  useLayoutEffect(() => {
+    current.current = inputKey
+    selectionVersion.current++
+  }, [inputKey])
+  const batch = batches.current.get(inputKey)
+  const input = inputs[inputKey] ?? empty
+  const turns = useMemo(
+    () => (s?.turns ?? []).filter((t) => t.thread === thread),
+    [s?.turns, thread],
+  )
+  const completed = useMemo(() => new Set(turns.map((t) => t.id)), [turns])
+  const [pending, ...queued] = batch?.jobs.filter((job) => !completed.has(job.id)) ?? []
+  const responding = (id: string) => batches.current.has(JSON.stringify([key, id]))
+  const titles = useMemo(() => threadSummaries(s ?? {}, 'last'), [s?.turns, s?.threadMeta])
+  const threads = new Map<string, { id: string; title: string; last?: string }>(titles)
+  function addDraft(k: string, title: string) {
+    const [owner, id] = JSON.parse(k)
+    if (owner === key && !threads.has(id)) threads.set(id, { id, title })
+  }
+  for (const [k, d] of Object.entries(inputs))
+    if (hasDraft(d)) addDraft(k, d.text || d.files[0]?.name || d.picks[0]?.label || '计划模式')
+  for (const [k, q] of batches.current) if (q.jobs[0]) addDraft(k, q.jobs[0].text)
+  for (const [k, items] of Object.entries(held)) if (items[0]) addDraft(k, items[0].text)
+  function select(id: string, owner = key) {
+    setSelection((all) => ({ ...all, [owner]: id }))
+  }
+  function put(k: string, d: Input) {
+    const next = { ...drafts.current }
+    if (hasDraft(d) || d.error) next[k] = d
+    else delete next[k]
+    drafts.current = next
+    setInputs(next)
+  }
+  function forget(id: string, owner = key) {
+    const k = JSON.stringify([owner, id])
+    put(k, empty)
+    setHeld((all) => ({ ...all, [k]: [] }))
+  }
+  function edit(
+    text: string,
+    files = input.files,
+    error?: string,
+    retry = false,
+    plan = input.plan,
+    picks = input.picks,
+  ) {
+    if (!selection[key]) select(thread)
+    put(inputKey, { text, files, error, retry, plan, picks })
+  }
+  function add(files: File[]) {
+    if (input.picks.some((p) => p.item === '/tools'))
+      return edit(input.text, input.files, '使用附件前请先移除 Agent 工具。')
+    if (input.picks.some((p) => p.item === '/compact'))
+      return edit(input.text, input.files, '压缩对话时请先移除摘要命令，再添加文件。')
+    const next = [...input.files, ...files]
+    if (
+      next.length > 5 ||
+      next.reduce((n, f) => n + f.size, 0) > 8192 ||
+      next.some((f) => !/\.(txt|md|csv|json|srt)$/i.test(f.name) || f.name.length > 255)
+    )
+      return edit(input.text, input.files, '请选择最多 5 个文本文件，合计不超过 8 KB。')
+    edit(input.text, next)
+  }
+  function recover(queue: Batch, jobs: Pending[], error: string) {
+    const items = jobs.map((job) => ({ ...job.input, error, retry: true }))
+    if (!items.length) return
+    if (!hasDraft(drafts.current[queue.key] ?? empty)) put(queue.key, items.shift()!)
+    if (items.length)
+      setHeld((all) => ({ ...all, [queue.key]: [...(all[queue.key] ?? []), ...items] }))
+  }
+  function restore(i: number) {
+    const items = [...(held[inputKey] ?? [])]
+    const [saved] = items.splice(i, 1)
+    if (!saved) return
+    if (hasDraft(input)) items.unshift(input)
+    put(inputKey, saved)
+    setHeld((all) => ({ ...all, [inputKey]: items }))
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus(),
+    )
+  }
+  function withdraw(id: string) {
+    if (!batch) return
+    const i = batch.jobs.findIndex((j) => j.id === id)
+    if (i <= 0 || batch.jobs[i] === batch.extra?.job) return
+    recover(batch, batch.jobs.splice(i, 1), '已移出队列')
+    redraw()
+  }
+  async function call(q: Batch, job: Pending, steer = false): Promise<ChatResult> {
+    const input = job.input
+    try {
+      const files = await Promise.all(
+        input.files.map(async (f) => ({
+          name: f.name,
+          text: new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer()),
+        })),
+      )
+      if (q.stopping) return { error: '已停止回复' }
+      if (files.some((f) => f.text.includes('\0'))) throw Error()
+      if (!steer) q.dispatched = true
+      const request: ChatRequest = {
+        ...job.request,
+        files,
+        parent: steer ? (q.jobs[0]?.id ?? null) : q.parent,
+        ...(steer ? { steer: true as const } : {}),
+      }
+      let bound = job.editor
+      return await window.taichu.chat(
+        q.target,
+        request,
+        job.stream.append,
+        async (edit, connected) => {
+          const live = () =>
+            !job.stopping &&
+            !q.stopping &&
+            job.selectionVersion === selectionVersion.current &&
+            current.current === q.key &&
+            connected()
+          if (
+            !bound ||
+            !live() ||
+            activeEditor.current !== bound ||
+            edit.target !== bound.state.target
+          )
+            return { error: 'CHANGED' }
+          if (edit.phase === 'review') return { error: 'DENIED' }
+          if (edit.phase === 'apply' || edit.phase === 'direct') {
+            if (!(await bound.apply(edit.change, live)) || !live()) return { error: 'UNKNOWN' }
+            bound = activeEditor.current
+            if (!bound || bound.state.target !== edit.target) return { error: 'UNKNOWN' }
+          }
+          const reading = bound.read()
+          return reading ? { reading } : { error: 'CHANGED' }
+        },
+      )
+    } catch {
+      return { error: '发送失败，请检查连接和文件的 UTF-8 编码。' }
+    }
+  }
+  async function drain(q: Batch) {
+    try {
+      while (q.jobs[0]) {
+        if (q.stopping) {
+          recover(q, q.jobs, '已停止回复')
+          break
+        }
+        const first = q.jobs[0]
+        q.dispatched = false
+        redraw()
+        const result = await call(q, first)
+        q.dispatched = false
+        const second = q.extra ? await q.extra.result : undefined
+        q.extra = undefined
+        if (result.error) {
+          recover(q, q.jobs, result.error)
+          break
+        }
+        q.parent = first.id
+        q.jobs.shift()
+        if (result.offer) {
+          if (current.current === q.key) first.review(result.offer, first.text)
+          else
+            void window.taichu.extension({
+              op: 'dismiss',
+              workspaceId: q.target.workspaceId,
+              command: result.offer.command,
+              generation: result.offer.generation,
+            })
+        }
+        if (second && !second.deferred) {
+          if (second.error) {
+            recover(q, q.jobs, second.error)
+            break
+          }
+          const next = q.jobs.shift()!
+          q.parent = next.id
+          if (second.offer && current.current === q.key) next.review(second.offer, next.text)
+        }
+      }
+    } finally {
+      batches.current.delete(q.key)
+      redraw()
+    }
+  }
+  function send(retryOf?: string, wait = false) {
+    const source = retryOf ? turns.at(-1) : undefined
+    const draft: Input = source
+      ? { ...empty, text: source.text, plan: source.plan }
+      : (drafts.current[inputKey] ?? empty)
+    const compact = draft.picks.some((p) => p.item === '/compact')
+    const payload = compact && !draft.text.trim() ? { ...draft, text: '整理当前对话摘要' } : draft
+    if (!s?.chatEnabled || isArchived || !payload.text.trim()) return
+    if (!s.modelGeneration)
+      return edit(payload.text, payload.files, '当前 Core 不支持模型绑定，请重启工作区。')
+    if (payload.picks.length && !s.shortcuts)
+      return edit(payload.text, payload.files, '当前 Core 不支持快捷引用，请重启工作区。')
+    const native = payload.picks.some((p) => p.item === '/tools')
+    if (
+      native &&
+      (!s.nativeTools ||
+        !supportsTools(
+          payload.picks.map((p) => p.item),
+          payload.files.length,
+          payload.plan,
+        ))
+    )
+      return edit(
+        payload.text,
+        payload.files,
+        'Agent 工具仅限本机模型，可搭配技能。请移除附件、引用和计划模式。',
+      )
+    const available = [...views.values()]
+    const selected = activeEditor.current?.state.target
+    const homeProvider = homeTarget && s.extensions?.find((p) => p.id === homeTarget)
+    const foreground = available.filter((c) => !c.background)
+    const canvases =
+      !native && payload.picks.length
+        ? available.filter((c) => payload.picks.some((p) => p.item === canvasId(c)))
+        : foreground.filter((c) =>
+            selected
+              ? c.target === selected
+              : homeTarget !== undefined &&
+                (homeProvider
+                  ? c.generation === homeProvider.generation
+                  : !homeTarget && foreground.length === 1),
+          )
+    const id = crypto.randomUUID()
+    const editor = activeEditor.current
+    const job: Pending = {
+      selectionVersion: selectionVersion.current,
+      editor,
+      id,
+      thread,
+      input: payload,
+      text: payload.text,
+      stream: replyStream(),
+      review,
+      request: {
+        op: 'chat',
+        modelGeneration: s.modelGeneration,
+        editor: editor?.state,
+        id,
+        thread,
+        workspaceId: s.workspaceId,
+        epoch: s.epoch,
+        retryOf,
+        canvases,
+        picks: payload.picks.length ? payload.picks.map((p) => p.item) : undefined,
+        plan: payload.plan,
+        goalRevision: !native && s.useGoalInChat && s.goal.text.trim() ? s.revision : undefined,
+        text: payload.text,
+      },
+    }
+    const q = batches.current.get(inputKey)
+    if (q?.stopping) return
+    put(inputKey, empty)
+    if (q) {
+      q.jobs.push(job)
+      if (
+        !wait &&
+        s.steering &&
+        q.dispatched &&
+        q.jobs.length === 2 &&
+        q.jobs[0]?.stream.read() &&
+        !payload.plan &&
+        !payload.files.length &&
+        !payload.picks.length
+      ) {
+        q.extra = { job, result: call(q, job, true) }
+      }
+      redraw()
+      return
+    }
+    const next: Batch = {
+      key: inputKey,
+      target: { workspaceId: s.workspaceId, directory: s.directory },
+      jobs: [job],
+      parent: turns.at(-1)?.id ?? null,
+    }
+    batches.current.set(inputKey, next)
+    void drain(next)
+  }
+  function revise(text: string) {
+    edit(text, [], undefined, false, false, [])
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus(),
+    )
+  }
+  async function stop() {
+    if (!batch || batch.stopping) return
+    batch.stopping = true
+    for (const job of batch.jobs) job.stopping = true
+    redraw()
+    if (!batch.dispatched || !batch.jobs[0]) return
+    try {
+      const { epoch, id, workspaceId } = batch.jobs[0].request
+      const r = await window.taichu.chat(batch.target, { op: 'stopChat', workspaceId, epoch, id })
+      if (!r.error) return
+    } catch {
+      /* The live request owns its result. */
+    }
+    if (batches.current.get(inputKey) === batch) {
+      batch.stopping = false
+      for (const job of batch.jobs) job.stopping = false
+      redraw()
+    }
+  }
+  return {
+    thread,
+    threads: Array.from(threads.values())
+      .reverse()
+      .filter((t) => !archived.has(t.id))
+      .map((t) => ({ ...t, pinned: !!s?.threadMeta?.[t.id]?.pinned }))
+      .sort((a, b) => Number(b.pinned) - Number(a.pinned)),
+    isArchived,
+    forget,
+    togglePlan: (text = input.text) => edit(text, input.files, undefined, false, !input.plan),
+    setPicks: (text: string, picks: DraftPick[]) =>
+      edit(text, input.files, undefined, false, input.plan, picks),
+    views,
+    turns,
+    input,
+    pending,
+    inFlight: batches.current.size > 0,
+    queued,
+    responding,
+    withdraw,
+    steering: batch?.extra?.job.id,
+    held: held[inputKey] ?? [],
+    restore,
+    select,
+    edit,
+    send,
+    revise,
+    canRetry: !!s?.chatEnabled && !hasDraft(input) && !pending,
+    stop,
+    add,
+    dirty:
+      batches.current.size > 0 ||
+      Object.values(held).some((items) => items.length) ||
+      Object.values(inputs).some(hasDraft),
+    unsent: (id: string) =>
+      responding(id) ||
+      !!held[JSON.stringify([key, id])]?.length ||
+      !!inputs[JSON.stringify([key, id])],
+  }
+}
+
+export type Chat = ReturnType<typeof useChat>

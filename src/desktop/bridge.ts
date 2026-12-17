@@ -1,0 +1,129 @@
+import type { ThreadSummary } from '../shared/threads.ts'
+import type { ModelEntry, ModelAction, ModelResult } from '../shared/models.ts'
+import type {
+  ThreadChange,
+  Offer,
+  ChatRequest,
+  EditorRequest,
+  EditorResult,
+  StopChat,
+  Artifact,
+  Intent,
+  Snapshot,
+  ViewOutcome,
+  Tool,
+} from '../shared/protocol.ts'
+
+export type Workspace = Pick<Snapshot, 'workspaceId' | 'directory'>
+export type Destination = 'create' | 'open' | 'temporary' | Workspace
+export type ArchiveEntry = ThreadSummary & { at?: string }
+export type ArchiveGroup = Workspace & {
+  temporary: boolean
+  epoch: string
+  entries: ArchiveEntry[]
+}
+export type ModelSettings = {
+  entries: ModelEntry[]
+  active?: string
+  error?: string
+  health?: 'unknown' | 'online' | 'offline'
+}
+export type Publication = {
+  provider: string
+  command: string
+  generation: string
+} & ({ phase: 'pending' | 'uncertain' } | { phase: 'published'; resultId: string })
+export type DesktopState = {
+  reuseTurns?: true
+  publications?: Publication[]
+  models?: ModelSettings
+  archives: ArchiveGroup[]
+  snapshot?: Snapshot
+  recent: Workspace[]
+  temporary?: boolean
+  online: boolean
+  notice: string
+}
+
+// Renderer commands never include an authorization ticket, worker path or raw Core operation.
+type Values = Omit<Intent, 'workspaceId' | 'generation'>
+type Input = Omit<Values, 'previewSeq' | 'value'> & { input: string }
+export type ProviderAction =
+  | { op: 'mount' | 'unmount'; target: string }
+  | { op: 'enable' | 'disable' }
+  | { op: 'cancel' | 'remember' | 'dismiss'; command: string }
+  | { op: 'resolve'; command: string }
+  | { op: 'feedback' | 'revise'; command: string; value: number }
+  | {
+      op: 'propose'
+      command: string
+      target: string
+      revision: number
+      value: number
+      edit: number
+      text: string
+    }
+  | {
+      op: 'undone'
+      command: string
+      target: string
+      revision: number
+      value: number
+      sourceCommand: string
+    }
+  | {
+      op: 'viewAck'
+      command: string
+      target: string
+      edit: number
+      value: number
+      outcome: ViewOutcome
+      reading: string
+    }
+  | ({ op: 'suggest'; goal: string } & Input)
+  | ({ op: 'run' } & Input)
+  | ({ op: 'confirm' | 'reuse' | 'run' } & Values)
+
+export type DesktopAction = { workspaceId: string } & (
+  | { op: 'refreshSkills' }
+  | { op: 'readResult'; target: string }
+  | { op: 'forget'; command: string }
+  | (ProviderAction & { generation: string })
+)
+
+export interface Desktop {
+  studio(
+    scope: import('../shared/studio.ts').StudioScope,
+    call?: import('../shared/studio.ts').StudioCall,
+    read?: 'overview',
+  ): Promise<import('../shared/studio.ts').StudioResponse>
+  listen(fn: (v: DesktopState) => void): () => void
+  choose(target: Destination): Promise<Workspace | 'temporary' | undefined>
+  save(
+    target: Workspace,
+    id: string,
+    base: number,
+    text: string,
+    useInChat?: boolean,
+  ): Promise<{ revision?: number; error?: string }>
+  model(action: ModelAction): Promise<ModelResult>
+  changeThread(target: Workspace, change: ThreadChange): Promise<{ error?: string }>
+  chat(
+    target: Workspace,
+    request: ChatRequest | StopChat,
+    stream?: (delta: string) => void,
+    view?: (edit: EditorRequest, live: () => boolean) => Promise<EditorResult>,
+  ): Promise<{ error?: string; offer?: Offer; deferred?: true }>
+  dirty(value: boolean): void
+  refresh(): Promise<void>
+  extension(data: DesktopAction): Promise<{
+    error?: string
+    tool?: Tool
+    explanation?: string
+    suggestion?: string
+    body?: string
+    running?: boolean
+    artifact?: Artifact
+    draw?: Pick<Intent, 'command' | 'value' | 'generation'>
+  }>
+}

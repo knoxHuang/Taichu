@@ -1,0 +1,309 @@
+@property --split {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 36%;
+}
+/* Animate the changing surface, not the whole window or the text stream. */
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --ease-out: cubic-bezier(0.22, 0.65, 0.3, 1);
+    --slide-ms: 180;
+    --slide: calc(var(--slide-ms) * 1ms);
+    --panel-motion: var(--slide) var(--ease-out);
+    --dismiss: 105ms;
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0.25;
+    }
+  }
+  @keyframes thinking {
+    50% {
+      opacity: 0.45;
+    }
+  }
+  .streaming .answer:has(> [role='status']) .mark {
+    animation: thinking 1.35s ease-in-out infinite;
+  }
+  @keyframes outgoing {
+    from {
+      opacity: 0.3;
+      translate: 8px 3px;
+    }
+  }
+  @keyframes incoming {
+    from {
+      opacity: 0.3;
+      translate: -6px 2px;
+    }
+  }
+  .streaming .question {
+    animation: outgoing var(--slide) var(--ease-out);
+  }
+  .streaming .answer > div {
+    animation: incoming var(--slide) var(--ease-out);
+  }
+  @keyframes page-in {
+    from {
+      opacity: 0.35;
+      translate: 0 4px;
+    }
+  }
+  /* Avoid translating ancestors of fixed menus and the maximised canvas. */
+  main > :is(.settingsPage, .home),
+  .welcome .intro,
+  .standalone .messages {
+    animation: page-in var(--speed) var(--ease-out);
+  }
+  .top > strong,
+  .homeMeta,
+  .resumePreview,
+  .studio .viewer > output,
+  .studio .inspector,
+  .studio .details,
+  .viewer > .cover,
+  .recordText,
+  .catalog,
+  .reviewBox,
+  .references,
+  .chatError {
+    animation: reveal var(--speed) var(--ease-out);
+  }
+  button.icon {
+    transition-property: background-color, color, box-shadow, scale;
+  }
+  .icon:enabled:active {
+    scale: 0.96;
+  }
+  .projectTab {
+    transition:
+      background-color var(--speed),
+      box-shadow var(--speed);
+  }
+  .messageActions,
+  .threadRow .icon,
+  .collapse {
+    transition:
+      opacity var(--speed),
+      background-color var(--speed),
+      color var(--speed);
+  }
+
+  .catalog details::details-content {
+    interpolate-size: allow-keywords;
+    height: 0;
+    opacity: 0;
+    overflow: clip;
+    transition:
+      height var(--panel-motion),
+      opacity var(--speed),
+      content-visibility var(--slide) allow-discrete;
+  }
+  .catalog details[open]::details-content {
+    height: auto;
+    opacity: 1;
+  }
+  .nav {
+    transition:
+      margin-left var(--panel-motion),
+      opacity var(--speed),
+      visibility var(--slide);
+  }
+  .paneDivider:before {
+    transition: background-color var(--speed);
+  }
+  .editing .workarea > .assistant,
+  .paneDivider {
+    transition:
+      margin-right var(--panel-motion),
+      opacity var(--speed),
+      visibility var(--slide);
+  }
+  .workarea:not(:has(.paneDivider[data-dragging='true'])) {
+    transition: --split var(--panel-motion);
+  }
+  .studio .desk[data-tools='false'] :is(.inspector, .details),
+  .focused :is(.workarea > .assistant, .paneDivider, .studio .inspector) {
+    opacity: 0;
+  }
+  .studio .inspector,
+  .studio .details {
+    transition:
+      opacity var(--speed),
+      visibility var(--slide),
+      max-height var(--panel-motion),
+      padding var(--panel-motion);
+  }
+  .studio .desk > :is(.assets, .track) {
+    transition:
+      opacity var(--speed),
+      height var(--panel-motion),
+      display var(--slide) allow-discrete;
+  }
+  .studio .desk:not([data-drawer='assets']) > .assets,
+  .studio .desk:not([data-drawer='versions']) > .track {
+    opacity: 0;
+    height: 0;
+    pointer-events: none;
+    interactivity: inert;
+  }
+  @starting-style {
+    .studio .desk > :is(.assets, .track) {
+      opacity: 0;
+      height: 0;
+    }
+  }
+  .card .cover {
+    transform-origin: top left;
+  }
+  @keyframes settle-in {
+    from {
+      opacity: 0.25;
+      translate: 0 5px;
+    }
+  }
+  .preferences,
+  .nav:not(.preferences) > .brandrow,
+  .pointNote form,
+  .projectTab,
+  .sessions .threadRow:nth-child(-n + 32),
+  .studio .inspector > .toolbox:not(.liveControl),
+  .studio .inspector > .ask,
+  .archiveRow,
+  .studio .viewer > .empty,
+  .dialogBody,
+  .taskStrip {
+    animation: settle-in var(--slide) var(--ease-out);
+  }
+  @keyframes workspace-in {
+    from {
+      opacity: 0.15;
+      clip-path: inset(0 5% 0 0 round 10px);
+    }
+    to {
+      opacity: 1;
+      clip-path: inset(0 0 0 0 round 0);
+    }
+  }
+  .workarea .studio {
+    animation: workspace-in 265ms var(--ease-out);
+  }
+  .editing .assistant > .bar,
+  .editing .assistant > .messages,
+  .editing .assistant > .logEmpty {
+    animation: page-in var(--slide) var(--ease-out);
+  }
+  .editing .assistant:before {
+    animation: rail-in 260ms var(--ease-out);
+  }
+  @keyframes rail-in {
+    from {
+      opacity: 0.2;
+      translate: 16px 0;
+    }
+  }
+  .tabs .projectTab[data-current='true'] > button:first-child svg,
+  .nav button[aria-pressed='true'] > svg {
+    animation: select-icon var(--slide) var(--ease-out);
+  }
+  @keyframes select-icon {
+    from {
+      scale: 0.84;
+      opacity: 0.45;
+    }
+  }
+  .notice,
+  .popup {
+    transition: opacity var(--dismiss) ease-in;
+  }
+  dialog,
+  dialog::backdrop {
+    transition:
+      opacity var(--dismiss) ease-in,
+      translate var(--dismiss) ease-in,
+      display var(--dismiss) allow-discrete,
+      overlay var(--dismiss) allow-discrete;
+  }
+  .notice[inert],
+  .popup[inert],
+  dialog[inert],
+  dialog:not([open]),
+  dialog:not([open])::backdrop {
+    pointer-events: none;
+    opacity: 0;
+  }
+  dialog:not([open]),
+  dialog[inert] {
+    translate: 0 4px;
+  }
+  .notice:not([inert]),
+  .popup:not([inert]),
+  dialog[open]:not([inert]),
+  dialog[open]::backdrop {
+    transition-duration: var(--speed);
+    transition-timing-function: var(--ease-out);
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  dialog[open]:not([inert]) {
+    @starting-style {
+      translate: 0 5px;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  dialog::backdrop {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .intro :is(h1, .mark, .ridges) {
+    transition:
+      opacity var(--panel-motion),
+      translate var(--panel-motion);
+  }
+  .shortcutInfo {
+    transform-origin: bottom left;
+    transition:
+      opacity var(--dismiss) ease-out,
+      translate var(--dismiss) ease-out,
+      scale var(--dismiss) ease-out;
+  }
+  .editing .shortcutInfo {
+    transform-origin: bottom right;
+  }
+  .shortcutInfo[inert] {
+    translate: 0 3px;
+    scale: 0.99;
+  }
+  @starting-style {
+    .shortcutInfo:not([inert]) {
+      translate: 0 7px;
+      scale: 0.97;
+    }
+  }
+  .shortcutRows,
+  .pickChip,
+  .sentTags {
+    animation: settle-in var(--speed) var(--ease-out);
+  }
+  .shortcutRows button > svg {
+    transition: color var(--speed);
+  }
+  .shortcutRows button[data-current='true'] svg:first-child {
+    animation: select-icon var(--speed) var(--ease-out);
+  }
+  .pickChip {
+    transition:
+      background-color var(--speed),
+      scale var(--speed);
+  }
+  .pickChip:active {
+    scale: 0.96;
+  }
+}

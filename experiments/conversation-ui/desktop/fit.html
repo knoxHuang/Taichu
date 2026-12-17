@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>太初 · 空间对照</title>
+<style>
+/*snapshot*/
+.shell {height:calc(100dvh - 46px)}
+#lab{height:46px;display:flex;align-items:center;padding:4px 12px;gap:7px;background:#22242a;position:relative;z-index:1000}
+#lab select{padding:4px 10px;min-height:29px}
+#lab small{margin-left:auto}
+#view button:not([aria-label]),#view .nav button{cursor:default}
+#view dialog[open]{position:fixed;inset:0 0 46px;z-index:100;margin:auto;box-shadow:0 0 0 200vmax #08090bbf}
+#view .shell *{animation:none;transition:none}
+body:not(.a) .standalone .bar{display:none}
+body.same .standalone .question{
+  margin:0 auto 12px 30px;
+  max-width:calc(100% - 92px);
+  border-radius:5px 13px 13px;
+}
+body.same .standalone .promptRow .messageActions{left:anchor(right);right:auto;margin-left:4px}
+body.same .standalone .messages{padding-top:18px}
+body.same .standalone .messages article{margin-bottom:10px}
+body.same .standalone .messages article:last-child{margin-bottom:0}
+body:not(.a) .standalone{--measure:clamp(660px,56vw,828px)}
+body:not(.a) .standalone .messages{padding:16px}
+body:not(.a) .standalone article{max-width:var(--measure)}
+body:not(.a) .standalone .inputZone{max-width:calc(var(--measure) + 32px);padding:6px 16px 16px}
+body:not(.a) .standalone .composer textarea{min-height:33px}
+.b .standalone .messages{margin-top:auto;flex:0 1 auto}
+.b .standalone .inputZone{margin-bottom:auto}
+.c .messages,.b .editing .messages{display:flex;flex-direction:column}
+.c .messages article,.b .editing .messages article{flex:none;width:100%}
+.c .messages article:first-child,.b .editing .messages article:first-child{margin-top:auto}
+.c .standalone .question{margin-left:30px;border-radius:4px 13px 13px}
+.c .standalone .promptRow .messageActions{right:auto;left:anchor(right)}
+.c .shell:not(.editing):not(:has(.narrow)){--sidebar:174px}
+.b .shell:not(.editing):not(:has(.narrow)){--sidebar:clamp(182px,16vw,236px)}
+body:not(.a) .nav .brandrow{margin-bottom:6px}
+body:not(.a) .nav .sessions{margin-top:5px}
+body:not(.a) .nav:not(.narrow) button{min-height:28px}
+body:not(.a) .threadRow button.child{min-height:27px}
+body:not(.a) .home{width:100%;padding:22px 28px}
+.b .photoTiles,.b .cards{grid-template-columns:repeat(auto-fill,minmax(182px,1fr));gap:8px}
+.c .photoTiles,.c .cards{grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:6px}
+body:not(.a) .welcome{gap:18px;padding-bottom:6vh}
+.c .welcome{align-items:start}
+.c .welcome:before{left:0}
+.c .intro{align-items:start;gap:5px}
+.c .ridges{display:none}
+body:not(.a) .editing{--inspector:clamp(284px,25vw,378px);--rail-inset:8px;--rail-gap:6px}
+body:not(.a) .photoStage{padding:10px}
+body:not(.a) .parameter{gap:7px}
+body:not(.a) .studio .desk:has(article:not([hidden]) .process){--status:38px}
+body:not(.a) .studio .details{display:flex;align-items:center;justify-content:space-between}
+body:not(.a) .studio .details>.line{border:0}
+@media(max-width:1000px){body:not(.a) .studio .desk:has(article:not([hidden]) .process){--status:68px}body:not(.a) .studio .details{display:block}}
+.c .editing{--inspector:250px}
+.c .editing .nav{display:none}
+.b .settingsPage{padding:26px;width:min(920px,100%)}
+.c .settingsPage{padding:18px;width:100%}
+body:not(.a) .block,body:not(.a) .archiveGroup{border:0;margin-top:12px;padding:10px 14px;border-radius:10px}
+.c .block,.c .archiveGroup{background:none;box-shadow:none}
+body:not(.a) .archiveGroup h2{display:flex;align-items:center;font-size:14px}
+body:not(.a) .modelDialog .dialogBody,body:not(.a) .modelForm{gap:10px}
+body:not(.a) .capHeading{display:grid;grid-template-columns:1fr auto;align-items:center}
+body:not(.a) .capHeading p{grid-row:2;margin:0}
+body:not(.a) .capHeading b{grid-column:2;grid-row:1/3}
+body:not(.a) .center .desk{padding:12px}
+</style>
+<div id="view"></div>
+<div id="lab">
+<button id="prev" aria-label="上一案">←</button><select id="variant" aria-label="方案"><option value="a">A 现版</option><option value="b">B 自适应</option><option value="c">C 贴底紧凑</option></select><button id="next" aria-label="下一案">→</button>
+<select aria-label="界面" id="scene"></select>
+<button id="align" aria-pressed="false">同侧提问</button><button id="many">增加样本</button><button id="reset">重置</button><small id="meter"></small>
+</div>
+<script>
+const data=/*data*/{}
+const $=s=>document.querySelector(s)
+const scene=$('#scene'),variant=$('#variant'),view=$('#view')
+const names='首页 短对话 三轮对话 长文 项目 图片编辑 素材 能力中心 通用 归档 模型 添加模型'.split(' ')
+Object.keys(data).forEach((k,i)=>scene.add(new Option(names[i],k)))
+const url=new URL(location.href)
+variant.value=['a','b','c'].includes(url.searchParams.get('variant'))?url.searchParams.get('variant'):'b'
+scene.value=Object.hasOwn(data,url.searchParams.get('scene'))?url.searchParams.get('scene'):'short'
+function measure(){
+ const box=s=>$(s)?.getBoundingClientRect()
+ const reply=box('.messages article:last-child .answer')
+ const input=box('.composer')
+ const art=box('.photoStage canvas')||box('.host:not([hidden]) .viewer canvas')
+ const tiles=$('.photoTiles')
+ const output=[]
+ if(reply)output.push('回复至输入 '+Math.round(input.y-reply.bottom)+' px')
+ if(art)output.push('画面 '+Math.round(art.width)+' × '+Math.round(art.height))
+ if(tiles)output.push(getComputedStyle(tiles).gridTemplateColumns.split(' ').length+' 列')
+ if(!output.length)output.push('可编辑本页样本')
+ $('#meter').textContent=output.join(' · ')
+}
+function apply(){
+ document.body.className=variant.value+($('#align').ariaPressed==='true'?' same':'')
+ url.searchParams.set('variant',variant.value)
+ url.searchParams.set('scene',scene.value)
+ history.replaceState(null,'',url)
+ const log=$('.messages')
+ if(log)log.scrollTop=log.scrollHeight
+ requestAnimationFrame(measure)
+}
+function load(){
+ view.innerHTML=data[scene.value]
+ $('#align').disabled=!$('.standalone')
+ $('#many').disabled=!$('.messages article,.photoTiles button,.archiveRow,.modelRow')
+ apply()
+}
+$('#align').onclick=()=>{
+ $('#align').ariaPressed=String($('#align').ariaPressed!=='true')
+ apply()
+}
+$('#many').onclick=()=>{
+ const original=$('.messages article:last-child,.photoTiles button,.archiveRow,.modelRow')
+ if(!original)return
+ for(let i=0;i<4;i++)original.after(original.cloneNode(true))
+ apply()
+}
+view.oninput=e=>{
+ if(e.target.matches('.parameter input')){
+   e.target.nextElementSibling.textContent=e.target.value+' %'
+   const [a,b,c]=[...document.querySelectorAll('.parameter input')].map(x=>x.value+'%')
+   $('.photoStage canvas').style.filter='brightness('+a+') contrast('+b+') saturate('+c+')'
+ }
+ requestAnimationFrame(measure)
+}
+view.onclick=e=>{
+ const button=e.target.closest('button')
+ if(!button)return
+ const to={'项目':'studio','素材':'assets','首页':'home','能力':'center','设置':'general','归档':'archive','模型':'models','新对话':'home','返回素材':'assets','关闭':'models','添加模型':'add','第一幕的镜头节奏':'short','长文与代码':'long','山谷海报的构图建议':'chat'}
+ const key=button.closest('.photoTiles')?'photo':to[button.getAttribute('aria-label')||button.textContent.trim()]
+ if(key){scene.value=key;load()}
+}
+function step(i){variant.selectedIndex=(variant.selectedIndex+i+3)%3;apply()}
+$('#prev').onclick=()=>step(-1)
+$('#next').onclick=()=>step(1)
+scene.onchange=load
+$('#reset').onclick=()=>{$('#align').ariaPressed='false';load()}
+variant.onchange=apply
+onresize=measure
+onkeydown=e=>{
+ if(e.target.matches('textarea,input,select')||!['ArrowLeft','ArrowRight'].includes(e.key))return
+ e.preventDefault()
+ step(e.key==='ArrowLeft'?-1:1)
+}
+load()
+</script></html>

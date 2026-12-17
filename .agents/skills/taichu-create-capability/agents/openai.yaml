@@ -1,0 +1,3 @@
+interface:
+  display_name: "Taichu Create Capability"
+  short_description: "设计太初能力包与运行时技能，核对动作复用、权限和独立验收样例"

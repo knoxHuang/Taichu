@@ -1,0 +1,1326 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>太初 · 工作台基座</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --paper: #121417;
+        --side: #181a1e;
+        --panel: #1e2125;
+        --edge: #32353b;
+        --line: #41454a;
+        --ink: #f1f3f4;
+        --sub: #abb0b8;
+        --muted: #9198a1;
+        --lime: #cff68a;
+        --glow: #c9f68b;
+        --rail: clamp(74px, 5.9vw, 94px);
+        --top: clamp(54px, 4vw, 65px);
+        --width: min(780px, 66vw);
+        font:
+          clamp(14px, 1.02vw, 16px) / 1.55 -apple-system,
+          BlinkMacSystemFont,
+          'PingFang SC',
+          'Microsoft YaHei',
+          sans-serif;
+        color: var(--ink);
+        background: var(--paper);
+      }
+      * {
+        box-sizing: border-box;
+        scrollbar-width: thin;
+        scrollbar-color: #43464b transparent;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body,
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      body {
+        display: grid;
+        grid-template-columns: var(--rail) minmax(0, 1fr);
+        height: 100dvh;
+        overflow: hidden;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+        border: none;
+        background: none;
+      }
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.62em;
+        padding: 8px 12px;
+        white-space: nowrap;
+        cursor: pointer;
+        border-radius: 6px;
+        transition:
+          color 0.15s,
+          background 0.15s,
+          border-color 0.15s;
+      }
+      button:hover {
+        color: white;
+        background: #ffffff0c;
+      }
+      button:active {
+        background: #ffffff14;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--lime);
+        outline-offset: 2px;
+      }
+      button:disabled {
+        opacity: 0.43;
+        cursor: default;
+      }
+      svg {
+        flex: none;
+        width: 1.28em;
+        height: 1.28em;
+        stroke: currentColor;
+        stroke-width: 1.65;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+      }
+      .primary {
+        color: #18200d;
+        background: linear-gradient(128deg, #dbf9a6, #c3f37b);
+        font-weight: 550;
+      }
+      .primary:hover {
+        color: #101707;
+        background: #deffab;
+      }
+      .outline {
+        background: #212428;
+        border: 1px solid var(--line);
+      }
+      .icon {
+        padding: 8px;
+        color: var(--sub);
+      }
+      .bar,
+      .row,
+      header,
+      footer {
+        display: flex;
+        align-items: center;
+        gap: 0.65em;
+      }
+      .bar {
+        justify-content: space-between;
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      small,
+      .muted {
+        color: var(--muted);
+        font-size: 0.86em;
+      }
+      aside {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-direction: column;
+        border-right: 1px solid var(--edge);
+        background: linear-gradient(130deg, #1a1d21, #15171a);
+        padding: 0 4px 14px;
+        overflow: auto;
+      }
+      aside button {
+        flex: none;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 0.94em;
+        padding: 14px 0;
+        width: 100%;
+        color: #c7cbd0;
+      }
+      aside svg {
+        height: 1.66em;
+        width: 1.66em;
+        stroke-width: 1.5;
+      }
+      aside button.selected {
+        color: var(--ink);
+        background: linear-gradient(90deg, #c7fa7f24, #c7fa7f05);
+        box-shadow: inset 3px 0 var(--lime);
+      }
+      aside button.selected svg {
+        color: var(--lime);
+      }
+      aside .brand {
+        height: clamp(82px, 6.6vw, 106px);
+        color: var(--lime);
+        padding: 0;
+      }
+      .brand svg {
+        width: 3.15em;
+        height: 3.15em;
+        fill: currentColor;
+        stroke: none;
+      }
+      .brand:hover {
+        color: #e4ffb8;
+        background: transparent;
+      }
+      aside .bottom {
+        padding: 12px 0;
+      }
+      main {
+        display: grid;
+        position: relative;
+        grid-template-rows: var(--top) minmax(0, 1fr) 34px;
+        min-width: 0;
+        min-height: 0;
+      }
+      header {
+        background: #191c20;
+        border-bottom: 1px solid #36393e;
+        padding: 0 clamp(16px, 1.65vw, 30px);
+        gap: 1.05em;
+      }
+      header strong {
+        font-size: 1.45em;
+        letter-spacing: 0.07em;
+      }
+      header .name {
+        max-width: min(43vw, 420px);
+        padding: 6px;
+        color: #d6d8dd;
+      }
+      .name span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .name svg:last-child {
+        width: 1em;
+        color: var(--sub);
+      }
+      .divider {
+        height: 1.25em;
+        width: 1px;
+        background: #464a50;
+      }
+      header .outline {
+        padding: 6px 13px;
+        font-size: 0.94em;
+      }
+      footer {
+        border-top: 1px solid #2c2f34;
+        background: #17191d;
+        color: #979ea8;
+        font-size: 12px;
+        padding: 0 18px;
+        gap: 13px;
+      }
+      footer button {
+        font-size: inherit;
+        padding: 3px 5px;
+        color: inherit;
+      }
+      footer .divider {
+        height: 12px;
+        background: #353940;
+      }
+      .dot {
+        width: 6px;
+        height: 6px;
+        background: var(--lime);
+        border-radius: 50%;
+      }
+      #surface {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        isolation: isolate;
+        overflow: auto;
+        background: radial-gradient(ellipse at 50% 35%, #1c2121 0%, #141719 52%, #111316 100%);
+      }
+      #surface:after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -2;
+        background:
+          linear-gradient(90deg, #a2b3bf06 1px, transparent 1px), linear-gradient(#a2b3bf06 1px, transparent 1px);
+        background-size: 68px 68px;
+        mask-image: radial-gradient(ellipse at 50% 30%, #0009, transparent 73%);
+        pointer-events: none;
+      }
+      #surface.thread {
+        background: var(--paper);
+      }
+      #surface.thread:after {
+        display: none;
+      }
+      #welcome {
+        flex-shrink: 0;
+        position: relative;
+        text-align: center;
+        padding-top: clamp(195px, 34vh, 490px);
+        margin-bottom: clamp(22px, 3.5vh, 48px);
+      }
+      #halo {
+        display: block;
+        position: absolute;
+        width: 100%;
+        height: clamp(240px, 44vh, 650px);
+        left: 0;
+        bottom: 0;
+        pointer-events: none;
+        z-index: -1;
+      }
+      h1 {
+        letter-spacing: 0.042em;
+        font-size: clamp(29px, 2.6vw, 43px);
+        font-weight: 530;
+        line-height: 1.3;
+        text-shadow: 0 1px 25px #0a0c0e;
+      }
+      #entry {
+        width: var(--width);
+        max-width: calc(100% - 36px);
+        margin: 0 auto;
+        flex-shrink: 0;
+      }
+      #composer {
+        position: relative;
+        border-radius: 14px;
+        background: linear-gradient(120deg, #25282c, #202327 83%);
+        border: 1px solid #484d50;
+        padding: 1.2em 1.12em 1em;
+        box-shadow:
+          inset 0 1px 0 #ffffff05,
+          0 16px 50px #06070932;
+      }
+      #composer:focus-within {
+        border-color: #8ca76b;
+        box-shadow:
+          0 0 0 3px #ccfa8507,
+          0 16px 50px #06070933;
+      }
+      textarea {
+        display: block;
+        width: 100%;
+        resize: none;
+        outline: none !important;
+        padding: 0 0.25em;
+        font-size: 1.085em;
+        line-height: 1.65;
+        height: clamp(68px, 8.7vh, 107px);
+      }
+      textarea::placeholder {
+        color: #9399a1;
+      }
+      #composer .bar {
+        margin-top: 10px;
+      }
+      #mode {
+        padding: 7px 10px;
+        color: #dddfe2;
+        background: #ffffff04;
+        border: 1px solid #ffffff14;
+        border-radius: 7px;
+        font-size: 0.94em;
+      }
+      #mode svg:first-child {
+        color: var(--lime);
+      }
+      #mode svg:last-child {
+        width: 1em;
+        height: 1em;
+        color: #a7abb3;
+      }
+      #mode:hover {
+        background: #ffffff0d;
+      }
+      #menu {
+        position: absolute;
+        z-index: 2;
+        top: calc(100% - 0.7em);
+        left: 1.1em;
+        width: min(290px, 90%);
+        padding: 5px;
+        border: 1px solid var(--line);
+        background: #23262b;
+        box-shadow: 0 12px 28px #0006;
+        border-radius: 10px;
+      }
+      #menu button {
+        width: 100%;
+        text-align: left;
+        justify-content: flex-start;
+        padding: 10px;
+        gap: 12px;
+      }
+      #menu small {
+        display: block;
+        margin-top: 1px;
+        font-size: 0.825em;
+      }
+      #menu .selected > svg {
+        color: var(--lime);
+      }
+      .send {
+        height: 39px;
+        width: 40px;
+        padding: 0;
+        border-radius: 8px;
+      }
+      .send svg {
+        height: 22px;
+        width: 22px;
+        stroke-width: 2.1;
+      }
+      #actions {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 1.3em;
+        margin: 1.55em 0 28px;
+      }
+      #actions button {
+        color: #c1c6cd;
+        font-size: 0.98em;
+        padding: 8px 14px;
+      }
+      #actions button:hover {
+        color: var(--lime);
+      }
+      #actions .divider {
+        height: 14px;
+        background: #373b40;
+      }
+      #messages {
+        min-height: 0;
+        flex: 1;
+        overflow: auto;
+        padding: 1.7em max(20px, calc((100% - var(--width)) / 2));
+      }
+      .thread #entry {
+        margin-bottom: clamp(18px, 3vh, 42px);
+      }
+      .thread textarea {
+        height: 60px;
+      }
+      .thread #menu {
+        top: auto;
+        bottom: 4.6em;
+      }
+      .turn {
+        margin-bottom: 24px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        line-height: 1.8;
+      }
+      .mine {
+        border: 1px solid #393d41;
+        background: #24282d;
+        margin-left: auto;
+        padding: 10px 16px;
+        border-radius: 11px 11px 3px 11px;
+        width: fit-content;
+        max-width: 86%;
+      }
+      .speaker {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-weight: 570;
+        margin-bottom: 7px;
+      }
+      .speaker svg {
+        color: var(--lime);
+      }
+      .reply {
+        color: #d8dadd;
+        max-width: 96%;
+      }
+      .reply .row {
+        margin-top: 12px;
+      }
+      .reply button {
+        font-size: 0.94em;
+        padding: 6px 11px;
+      }
+      dialog {
+        background: #1d2024;
+        border: 1px solid #41464c;
+        border-radius: 12px;
+        color: var(--ink);
+        width: min(448px, 93vw);
+        padding: 22px 23px;
+        box-shadow: 0 20px 70px #0006;
+      }
+      dialog::backdrop {
+        background: #05060799;
+        backdrop-filter: blur(4px);
+      }
+      h2 {
+        font-size: 1.2em;
+        font-weight: 570;
+        letter-spacing: 0.025em;
+      }
+      dialog p {
+        line-height: 1.75;
+        color: #b4bac3;
+        margin: 12px 0 20px;
+      }
+      dialog p strong {
+        color: var(--ink);
+        font-weight: 520;
+      }
+      dialog .row {
+        justify-content: flex-end;
+        margin-top: 18px;
+      }
+      dialog .item {
+        padding: 12px 2px;
+        border-top: 1px solid var(--edge);
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        text-align: left;
+        white-space: normal;
+        justify-content: space-between;
+        width: 100%;
+        overflow-wrap: anywhere;
+      }
+      .item small {
+        display: block;
+      }
+      .item .current {
+        font-size: 0.82em;
+        color: var(--lime);
+      }
+      dialog label {
+        display: grid;
+        gap: 9px;
+        color: #cbd0d6;
+        margin: 18px 0 8px;
+      }
+      input {
+        padding: 10px;
+        background: var(--paper);
+        border: 1px solid #4d5156;
+        border-radius: 6px;
+        width: 100%;
+      }
+      input:focus-visible {
+        outline-width: 1px;
+      }
+      #invalid {
+        color: #ffc391;
+        font-size: 0.9em;
+      }
+      .blank {
+        text-align: center;
+        padding: 26px 4px 14px;
+      }
+      .blank > svg {
+        width: 42px;
+        height: 42px;
+        stroke-width: 1.3;
+        color: var(--lime);
+        margin-bottom: 12px;
+      }
+      .blank p {
+        font-size: 0.94em;
+        margin: 8px auto 0;
+        max-width: 320px;
+      }
+      .saved {
+        background: #15181b;
+        border: 1px solid var(--edge);
+        padding: 14px;
+        white-space: pre-wrap;
+        max-height: 176px;
+        overflow: auto;
+        overflow-wrap: anywhere;
+        margin: 12px 0;
+      }
+      #toast {
+        background: #272d26;
+        color: #f2f8ed;
+        border: 1px solid #475541;
+        position: fixed;
+        bottom: 58px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 14px;
+        padding: 10px 18px;
+        border-radius: 8px;
+        box-shadow: 0 8px 28px #0004;
+      }
+      @media (max-height: 690px) {
+        #welcome {
+          padding-top: 29vh;
+          margin-bottom: 18px;
+        }
+        #halo {
+          height: 38vh;
+        }
+        aside button {
+          padding: 9px 0;
+        }
+        aside .brand {
+          height: 62px;
+        }
+        textarea {
+          height: 56px;
+        }
+        #actions {
+          margin-top: 12px;
+        }
+      }
+      @media (max-width: 850px) {
+        :root {
+          --width: min(92%, 680px);
+        }
+        header {
+          gap: 9px;
+        }
+        #actions {
+          gap: 6px;
+        }
+      }
+      @media (max-width: 590px) {
+        body {
+          grid-template-columns: 1fr;
+          grid-template-rows: minmax(0, 1fr) 65px;
+        }
+        aside {
+          grid-row: 2;
+          flex-direction: row;
+          justify-content: space-evenly;
+          padding: 0 5px;
+          gap: 2px;
+          border-top: 1px solid var(--edge);
+        }
+        aside button,
+        aside .bottom {
+          flex: 1;
+          padding: 7px 0;
+          gap: 3px;
+          font-size: 11px;
+        }
+        aside button.selected {
+          box-shadow: inset 0 -2px var(--lime);
+        }
+        aside .grow,
+        aside .brand,
+        header .divider,
+        header .outline span,
+        footer .divider {
+          display: none;
+        }
+        header {
+          padding: 0 12px;
+        }
+        header strong {
+          font-size: 1.25em;
+        }
+        header .name {
+          font-size: 13px;
+          max-width: 47vw;
+        }
+        #welcome {
+          padding-top: 30vh;
+        }
+        h1 {
+          font-size: 25px;
+        }
+        footer {
+          font-size: 11px;
+          padding: 0 8px;
+          gap: 6px;
+        }
+        #actions button {
+          font-size: 13px;
+          padding: 7px;
+        }
+        #actions {
+          gap: 8px;
+        }
+        #entry {
+          max-width: calc(100% - 26px);
+        }
+        #menu {
+          top: auto;
+          bottom: 4.7em;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+***
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->
+    <svg style="position: absolute; width: 0; height: 0" aria-hidden="true">
+      <defs>
+        <symbol id="iHouse" viewBox="0 0 24 24">
+          <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"></path>
+          <path
+            d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+          ></path>
+        </symbol>
+        <symbol id="iFolder" viewBox="0 0 24 24">
+          <path
+            d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+          ></path>
+        </symbol>
+        <symbol id="iHistory" viewBox="0 0 24 24">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+          <path d="M3 3v5h5"></path>
+          <path d="M12 7v5l4 2"></path>
+        </symbol>
+        <symbol id="iPuzzle" viewBox="0 0 24 24">
+          <path
+            d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"
+          ></path>
+        </symbol>
+        <symbol id="iSettings" viewBox="0 0 24 24">
+          <path
+            d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"
+          ></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        </symbol>
+        <symbol id="iFolderOpen" viewBox="0 0 24 24">
+          <path
+            d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"
+          ></path>
+        </symbol>
+        <symbol id="iChevronDown" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></symbol>
+        <symbol id="iSquarePen" viewBox="0 0 24 24">
+          <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+          <path
+            d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"
+          ></path>
+        </symbol>
+        <symbol id="iBookmark" viewBox="0 0 24 24">
+          <path
+            d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z"
+          ></path>
+        </symbol>
+        <symbol id="iArrowUp" viewBox="0 0 24 24">
+          <path d="m5 12 7-7 7 7"></path>
+          <path d="M12 19V5"></path>
+        </symbol>
+        <symbol id="iFolderPlus" viewBox="0 0 24 24">
+          <path d="M12 10v6"></path>
+          <path d="M9 13h6"></path>
+          <path
+            d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+          ></path>
+        </symbol>
+        <symbol id="iInfo" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10"></circle>
+          <path d="M12 16v-4"></path>
+          <path d="M12 8h.01"></path>
+        </symbol>
+        <symbol id="iX" viewBox="0 0 24 24">
+          <path d="M18 6 6 18"></path>
+          <path d="m6 6 12 12"></path>
+        </symbol>
+        <symbol id="iSparkles" viewBox="0 0 24 24">
+          <path
+            d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"
+          ></path>
+          <path d="M20 2v4"></path>
+          <path d="M22 4h-4"></path>
+          <circle cx="4" cy="20" r="2"></circle>
+        </symbol>
+        <symbol id="iFilePenLine" viewBox="0 0 24 24">
+          <path
+            d="M14.364 13.634a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506l4.013-4.009a1 1 0 0 0-3.004-3.004z"
+          ></path>
+          <path d="M14.487 7.858A1 1 0 0 1 14 7V2"></path>
+          <path
+            d="M20 19.645V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l2.516 2.516"
+          ></path>
+          <path d="M8 18h1"></path>
+        </symbol>
+        <symbol id="iSave" viewBox="0 0 24 24">
+          <path
+            d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"
+          ></path>
+          <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"></path>
+          <path d="M7 3v4a1 1 0 0 0 1 1h7"></path>
+        </symbol>
+        <symbol id="iChevronRight" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></symbol>
+        <symbol id="iRotateCcw" viewBox="0 0 24 24">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+          <path d="M3 3v5h5"></path>
+        </symbol>
+      </defs>
+    </svg>
+    <aside aria-label="主导航">
+      <button class="brand" data-do="home" aria-label="太初">
+        <svg viewBox="0 0 42 42"><path d="M1 37 17.5 5H27L12 37ZM17 37 29 13 41 37H27l-3-7-3.5 7Z" /></svg>
+      </button>
+      <button class="selected" data-do="home">
+        <svg aria-hidden="true"><use href="#iHouse" /></svg> 工作台
+      </button>
+      <button data-do="spaces">
+        <svg aria-hidden="true"><use href="#iFolder" /></svg> 工作区
+      </button>
+      <button data-do="records">
+        <svg aria-hidden="true"><use href="#iHistory" /></svg> 记录
+      </button>
+      <button data-do="packs">
+        <svg aria-hidden="true"><use href="#iPuzzle" /></svg> 能力
+      </button>
+      <div class="grow"></div>
+      <button class="bottom" data-do="settings" aria-label="设置" title="设置">
+        <svg aria-hidden="true"><use href="#iSettings" /></svg>
+      </button>
+    </aside>
+    <main>
+      <header>
+        <strong>太初</strong><i class="divider"></i>
+        <button class="name" data-do="spaces">
+          <svg aria-hidden="true"><use href="#iFolderOpen" /></svg> <span id="spaceName">未打开工作区</span>
+          <svg aria-hidden="true"><use href="#iChevronDown" /></svg>
+        </button>
+        <div class="grow"></div>
+        <button class="outline" data-do="newChat" title="新对话" aria-label="新对话">
+          <svg aria-hidden="true"><use href="#iSquarePen" /></svg> <span>新对话</span>
+        </button>
+      </header>
+      <section id="surface">
+        <div id="welcome">
+          <canvas id="halo" aria-hidden="true"></canvas>
+          <h1>今天，想创作什么？</h1>
+        </div>
+        <div id="messages" role="log" aria-label="创作对话" hidden></div>
+        <section id="entry">
+          <div id="composer">
+            <textarea
+              id="input"
+              placeholder="描述你的想法，或和太初一起梳理创作目标…"
+              aria-label="创作输入"
+              maxlength="2000"
+            ></textarea>
+            <div class="bar">
+              <button id="mode" data-do="menu" aria-haspopup="true" aria-expanded="false"></button>
+              <div class="row">
+                <button
+                  id="save"
+                  class="icon"
+                  data-do="save"
+                  aria-label="保存目标草稿"
+                  title="保存目标草稿（⌘ S）"
+                >
+                  <svg aria-hidden="true"><use href="#iBookmark" /></svg></button
+                ><button class="primary send" aria-label="发送" title="发送" data-do="submit">
+                  <svg aria-hidden="true"><use href="#iArrowUp" /></svg>
+                </button>
+              </div>
+            </div>
+            <div id="menu" hidden></div>
+          </div>
+          <div id="actions">
+            <button data-do="create">
+              <svg aria-hidden="true"><use href="#iFolderPlus" /></svg> 新建工作区</button
+            ><i class="divider"></i
+            ><button data-do="spaces">
+              <svg aria-hidden="true"><use href="#iFolderOpen" /></svg> 打开工作区
+            </button>
+          </div>
+        </section>
+      </section>
+      <footer>
+        <span class="row"><i class="dot"></i>本地工作台</span><i class="divider"></i
+        ><button data-do="packs">
+          <svg aria-hidden="true"><use href="#iPuzzle" /></svg> <span>0 个能力包</span>
+        </button>
+        <div class="grow"></div>
+        <button data-do="settings">
+          离线交互原型 <svg aria-hidden="true"><use href="#iInfo" /></svg>
+        </button>
+      </footer>
+    </main>
+    <dialog aria-labelledby="heading"></dialog>
+    <div id="toast" role="status" hidden></div>
+    <script>
+      // Brand artwork only. No user media or workspace data.
+      function paint() {
+        const cv = document.querySelector('#halo')
+        const w = cv.clientWidth,
+          h = cv.clientHeight
+        if (!w || !h) return
+        const d = Math.min(2, window.devicePixelRatio || 1.5)
+        cv.width = w * d
+        cv.height = h * d
+        const c = cv.getContext('2d')
+        const r = Math.min(66, h * 0.155, w * 0.113)
+        c.scale(d, d)
+        c.translate(w / 2, h * 0.6)
+        let seed = 502
+        const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+        const tau = Math.PI * 2
+        function glow(x, y, a, b, rgb, alpha) {
+          c.save()
+          c.translate(x, y)
+          c.scale(a, b)
+          const g = c.createRadialGradient(0, 0, 0, 0, 0, 1)
+          g.addColorStop(0, 'rgba(' + rgb + ',' + alpha + ')')
+          g.addColorStop(0.37, 'rgba(' + rgb + ',' + alpha * 0.34 + ')')
+          g.addColorStop(1, 'rgba(' + rgb + ',0)')
+          c.fillStyle = g
+          c.fillRect(-1, -1, 2, 2)
+          c.restore()
+        }
+        c.globalCompositeOperation = 'lighter'
+        glow(0, 0, 7.5 * r, 2.95 * r, '153,207,126', 0.119)
+        glow(0, 0, 2.9 * r, 1.9 * r, '163,236,120', 0.076)
+        const green = '199,246,142'
+        for (let j = 0; j < 1350; j++) {
+          const x = (random() - 0.5) * w,
+            y = (random() + random() - 1) * h * 0.68
+          const size = random() ** 4 * 1.3 + 0.42
+          c.fillStyle = 'rgba(207,231,191,' + random() * 0.4 * Math.max(0, 1 - (2.1 * Math.abs(y)) / h) + ')'
+          c.fillRect(x, y, size, size)
+        }
+        for (let j = 0; j < 48; j++) {
+          const t = j / 47 - 0.5,
+            phase = t * 2.7
+          c.beginPath()
+          for (let px = -w / 2; px <= w / 2; px += 3) {
+            const x = px / r
+            const y =
+              r *
+              (Math.sin(x * 0.72 + phase) * 0.42 + Math.sin(x * 0.47 - 3 * t) * 0.18 + t * 0.8) *
+              Math.tanh(Math.abs(x) * 0.82)
+            c.lineTo(px, y)
+          }
+          const g = c.createLinearGradient(-w * 0.5, 0, w * 0.5, 0)
+          for (const [p, a] of [
+            [0, 0],
+            [0.23, 0.013],
+            [0.43, 0.085],
+            [0.5, 0],
+            [0.57, 0.067],
+            [0.76, 0.017],
+            [1, 0],
+          ])
+            g.addColorStop(p, 'rgba(190,226,140,' + a + ')')
+          c.strokeStyle = g
+          c.lineWidth = 0.64
+          c.stroke()
+        }
+        c.save()
+        c.rotate(-0.215)
+        for (let i = 0; i < 6300; i++) {
+          const u = random() * tau
+          const f = i % 3
+          const v = random() * tau
+          const radius = r * (0.86 + 0.115 * Math.sin(3 * u + v) + 0.065 * Math.cos(2 * u + v) + 0.043 * random())
+          const x = radius * Math.cos(u),
+            y = radius * Math.sin(u)
+          const lum = (Math.cos(3 * u - 0.5) + 1) * 0.3 + 0.4
+          c.fillStyle =
+            'rgba(' + (f === 1 ? '110,194,153' : green) + ',' + (0.03 + random() ** 3 * 0.52 * lum) + ')'
+          const s = 0.42 + random() ** 3 * 1.08
+          c.fillRect(x, y, s, s)
+        }
+        for (let j = 0; j < 39; j++) {
+          c.beginPath()
+          const v = (j / 39) * tau
+          for (let i = 0; i <= 240; i++) {
+            const u = (i / 240) * tau
+            const size = r * (0.86 + 0.115 * Math.sin(3 * u + v) + 0.065 * Math.cos(2 * u + v))
+            c.lineTo(Math.cos(u) * size, Math.sin(u) * size)
+          }
+          c.strokeStyle = 'rgba(191,241,126,.09)'
+          c.lineWidth = 0.54
+          c.stroke()
+        }
+        for (let j = 0; j < 2; j++) {
+          c.strokeStyle = 'rgba(198,241,147,' + (j ? 0.17 : 0.45) + ')'
+          c.lineWidth = 0.7
+          c.beginPath()
+          c.ellipse(0, 0, r * (j ? 1.74 : 1.58), r * (j ? 0.38 : 0.29), j ? 0.09 : 0, 0, tau)
+          c.stroke()
+        }
+        for (const a of [0.53, 2.97, 4.52]) {
+          const x = Math.cos(a) * r * 1.58,
+            y = Math.sin(a) * r * 0.29
+          glow(x, y, 12, 12, green, 0.68)
+          c.fillStyle = '#d9fcb0'
+          c.beginPath()
+          c.arc(x, y, a === 4.52 ? 1.05 : 1.75, 0, tau)
+          c.fill()
+        }
+        c.restore()
+        glow(0, 0, r * 0.82, r * 0.82, green, 0.12)
+        c.fillStyle = '#d3f899'
+        c.beginPath()
+        for (let j = 0; j < 4; j++) {
+          c.moveTo(0, -r * 0.38)
+          c.bezierCurveTo(r * 0.04, -r * 0.09, r * 0.09, -r * 0.04, r * 0.38, 0)
+          c.lineTo(0, 0)
+          c.closePath()
+          c.rotate(Math.PI / 2)
+        }
+        c.fill()
+      }
+      new ResizeObserver(paint).observe(document.querySelector('#halo'))
+
+      const $ = (q) => document.querySelector(q)
+      const esc = (text) =>
+        String(text)
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;')
+      const dialog = $('dialog'),
+        input = $('#input')
+      const workspace = (name) => ({ name, mode: 'talk', text: '', messages: [], draft: '', records: [] })
+      const empty = () => ({ spaces: [workspace('')], index: 0 })
+      let state = empty(),
+        timer,
+        pending = null
+      const current = () => state.spaces[state.index]
+      function notify(text) {
+        clearTimeout(timer)
+        $('#toast').textContent = text
+        $('#toast').hidden = false
+        timer = setTimeout(() => ($('#toast').hidden = true), 3000)
+      }
+      function show(title, content) {
+        dialog.innerHTML =
+          '<div class="bar"><h2 id="heading">' +
+          title +
+          '</h2><button class="icon" aria-label="关闭" data-do="close"><svg aria-hidden="true"><use href="#iX"/></svg></button></div>' +
+          content
+        if (!dialog.open) dialog.showModal()
+        dialog.scrollTop = 0
+      }
+      function blank(icon, title, help) {
+        return '<div class="blank">' + icon + '<h3>' + title + '</h3><p>' + help + '</p></div>'
+      }
+      function menu(open = false) {
+        $('#menu').hidden = !open
+        $('#mode').setAttribute('aria-expanded', String(open))
+      }
+      function updateMode() {
+        const isTalk = current().mode === 'talk'
+        $('#mode').innerHTML =
+          (isTalk
+            ? '<svg aria-hidden="true"><use href="#iSparkles"/></svg> AI 对话'
+            : '<svg aria-hidden="true"><use href="#iFilePenLine"/></svg> 目标草稿') +
+          ' <svg aria-hidden="true"><use href="#iChevronDown"/></svg>'
+        $('#menu').innerHTML =
+          '<button data-do="talk" class="' +
+          (isTalk ? 'selected' : '') +
+          '"><svg aria-hidden="true"><use href="#iSparkles"/></svg> <div>AI 对话<small>讨论创作目标，了解可用能力</small></div></button><button data-do="draft" class="' +
+          (!isTalk ? 'selected' : '') +
+          '"><svg aria-hidden="true"><use href="#iFilePenLine"/></svg> <div>目标草稿<small>仅保存文字，不发送</small></div></button>'
+        $('.send').innerHTML = isTalk
+          ? '<svg aria-hidden="true"><use href="#iArrowUp"/></svg>'
+          : '<svg aria-hidden="true"><use href="#iSave"/></svg>'
+        $('.send').title = isTalk ? '发送' : '保存目标草稿'
+        $('.send').setAttribute('aria-label', $('.send').title)
+        $('#save').hidden = !isTalk
+        input.placeholder = isTalk ? '描述你的想法，或和太初一起梳理创作目标…' : '写下创作目标，按 ⌘ S 保存草稿…'
+      }
+      function render() {
+        menu()
+        const w = current(),
+          chat = w.messages.length > 0
+        $('#spaceName').textContent = w.name || '未打开工作区'
+        $('#surface').classList.toggle('thread', chat)
+        $('#welcome').hidden = chat
+        $('#messages').hidden = !chat
+        $('#actions').hidden = chat
+        $('h1').textContent = w.name ? '想在这里创作什么？' : '今天，想创作什么？'
+        $('#actions').innerHTML = w.name
+          ? '<button data-do="draft"><svg aria-hidden="true"><use href="#iFilePenLine"/></svg> ' +
+            (w.draft ? '编辑目标草稿' : '写下创作目标') +
+            '</button><i class="divider"></i><button data-do="records"><svg aria-hidden="true"><use href="#iHistory"/></svg> 查看记录</button>'
+          : '<button data-do="create"><svg aria-hidden="true"><use href="#iFolderPlus"/></svg> 新建工作区</button><i class="divider"></i><button data-do="spaces"><svg aria-hidden="true"><use href="#iFolderOpen"/></svg> 打开工作区</button>'
+        input.value = w.text
+        updateMode()
+        $('#messages').innerHTML = w.messages
+          .map(
+            (m, i) =>
+              '<div class="turn mine">' +
+              esc(m.text) +
+              '</div><div class="turn"><div class="speaker"><svg aria-hidden="true"><use href="#iSparkles"/></svg> 太初 <small>模拟对话</small></div><div class="reply">' +
+              m.reply +
+              '<div class="row"><button class="outline" data-do="saveMsg" data-id="' +
+              i +
+              '"><svg aria-hidden="true"><use href="#iBookmark"/></svg> 保存为目标</button><button data-do="packs"><svg aria-hidden="true"><use href="#iPuzzle"/></svg> 查看能力</button></div></div></div>',
+          )
+          .join('')
+        $('#messages').scrollTop = $('#messages').scrollHeight
+      }
+      function save(text) {
+        if (!text.trim()) return notify('请先写下创作目标')
+        if (state.index === 0) {
+          pending = text
+          return create()
+        }
+        const w = current()
+        if (w.draft === text) return notify('这份目标已经保存')
+        w.draft = text
+        w.records.unshift({
+          time: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+          rev: w.records.length + 1,
+        })
+        notify('已在本页保存目标草稿')
+      }
+      function submit() {
+        const w = current(),
+          text = input.value.trim()
+        if (!text) {
+          input.focus()
+          return notify('先写下你的想法')
+        }
+        if (w.mode === 'draft') return save(text)
+        // Canned design responses only. Never claim to have executed a professional action.
+        const reply = /能做什么|能力|怎么用|支持什么/.test(text)
+          ? '当前可以讨论创作目标、保存草稿、查看记录。工作区尚未接入能力包，暂时无法制作或预览作品。'
+          : /制作|生成|处理|导出|预览|画一|做一|剪|渲染|调亮|提亮|帮我做|打开|播放|设计一/.test(text)
+            ? '当前没有可执行这项操作的能力包，未生成或修改任何内容。可以先保存这个目标，之后再继续。'
+            : w.messages.length
+              ? '可以补充一条验收标准。你希望看到怎样的结果，才会觉得这次创作达到了目标？'
+              : '我们可以先明确创作目标。你希望作品带给人什么感受？有哪些细节需要保留？'
+        w.messages.push({ text, reply })
+        w.text = ''
+        render()
+        input.focus()
+      }
+      function create() {
+        show(
+          '新建工作区',
+          '<form><label>工作区名称<input id="name" maxlength="48" placeholder="输入名称" required autocomplete="off"></label><div id="invalid" role="alert"></div><p class="muted">' +
+            (pending ? '将同时保存这份目标。' : '') +
+            '原型只在本页模拟工作区，不创建本地文件。</p><div class="row"><button type="button" data-do="close">取消</button><button type="submit" class="primary">创建工作区</button></div></form>',
+        )
+        $('#name').focus()
+      }
+      dialog.addEventListener('submit', (e) => {
+        e.preventDefault()
+        const name = $('#name').value.trim()
+        if (!name || state.spaces.some((w) => w.name === name)) {
+          $('#invalid').textContent = name ? '已有同名工作区' : '请填写名称'
+          return $('#name').focus()
+        }
+        const w = workspace(name)
+        if (!state.index) {
+          Object.assign(w, { text: current().text, mode: current().mode, messages: current().messages })
+          state.spaces[0] = workspace('')
+        }
+        state.index = state.spaces.push(w) - 1
+        const goal = pending
+        dialog.close()
+        if (goal) save(goal)
+        render()
+      })
+      function spaces() {
+        const list = state.spaces
+          .slice(1)
+          .map(
+            (w, i) =>
+              '<button class="item" data-do="open" data-id="' +
+              (i + 1) +
+              '"><span>' +
+              esc(w.name) +
+              '<small>' +
+              w.records.length +
+              ' 条保存记录</small></span>' +
+              (state.index === i + 1
+                ? '<span class="current">当前工作区</span>'
+                : '<svg aria-hidden="true"><use href="#iChevronRight"/></svg>') +
+              '</button>',
+          )
+          .join('')
+        show(
+          '打开工作区',
+          (list
+            ? '<p class="muted">本次原型会话</p>' + list
+            : blank(
+                '<svg aria-hidden="true"><use href="#iFolderOpen"/></svg>',
+                '暂无工作区',
+                '新建一个工作区，用来保存创作目标和记录。',
+              )) +
+            '<div class="row"><button data-do="create" class="primary"><svg aria-hidden="true"><use href="#iFolderPlus"/></svg> 新建工作区</button></div>',
+        )
+      }
+      function records() {
+        const w = current()
+        if (!w.draft)
+          return show(
+            '工作区记录',
+            blank(
+              '<svg aria-hidden="true"><use href="#iHistory"/></svg>',
+              '暂无保存记录',
+              w.name ? '保存目标草稿后，记录会出现在这里。' : '先新建或打开工作区，再保存创作目标。',
+            ) +
+              '<div class="row">' +
+              (w.name
+                ? '<button class="primary" data-do="draft">写下创作目标</button>'
+                : '<button data-do="spaces">打开工作区</button><button class="primary" data-do="create">新建工作区</button>') +
+              '</div>',
+          )
+        show(
+          '工作区记录',
+          '<p class="bar">当前目标<button data-do="edit" class="outline"><svg aria-hidden="true"><use href="#iFilePenLine"/></svg> 编辑草稿</button></p><div class="saved">' +
+            esc(w.draft) +
+            '</div>' +
+            w.records
+              .map((r) => '<div class="item">保存目标 · R' + r.rev + '<small>' + r.time + '</small></div>')
+              .join(''),
+        )
+      }
+      function act(a, id) {
+        const w = current()
+        menu(a === 'menu' && $('#menu').hidden)
+        if (a === 'menu') return
+        if (a === 'create') return create()
+        if (a === 'spaces') return spaces()
+        if (a === 'records') return records()
+        if (a === 'packs')
+          return show(
+            '能力中心',
+            blank(
+              '<svg aria-hidden="true"><use href="#iPuzzle"/></svg>',
+              '尚未接入能力包',
+              '当前可以讨论想法、保存目标草稿和查看记录。接入能力包后，相关工具会出现在工作台。',
+            ) + '<div class="row"><button class="outline" data-do="close">返回工作台</button></div>',
+          )
+        if (a === 'settings')
+          return show(
+            '工作台设置',
+            '<p class="item">外观<small>深色</small></p><p class="item">工作区<small>仅当前页面</small></p><p>离线交互原型。对话为预设回复，所有数据只保留到本页刷新或关闭。</p><div class="row"><button data-do="reset" class="outline"><svg aria-hidden="true"><use href="#iRotateCcw"/></svg> 重置原型</button></div>',
+          )
+        if (a === 'reset')
+          return show(
+            '重置原型？',
+            '<p>这会清空本页的对话、工作区、草稿和记录。</p><div class="row"><button data-do="close">取消</button><button data-do="clear" class="primary">确认重置</button></div>',
+          )
+        if (a === 'newChat' && (w.text || w.messages.length))
+          return show(
+            '开始新对话？',
+            '<p>将清空当前对话和未保存的输入。已经保存的目标草稿和记录会保留。</p><div class="row"><button data-do="close">取消</button><button class="primary" data-do="confirmNew">新对话</button></div>',
+          )
+        if (a === 'edit' && w.text && w.text !== w.draft)
+          return show(
+            '载入目标草稿？',
+            '<p>输入框中还有文字，载入草稿会替换它。</p><div class="row"><button data-do="close">取消</button><button data-do="replace" class="primary">载入草稿</button></div>',
+          )
+        if (dialog.open) dialog.close()
+        if (a === 'submit') return submit()
+        if (a === 'save' || a === 'saveMsg') return save(a === 'save' ? input.value : w.messages[id].text)
+        if (a === 'talk' || a === 'draft') {
+          w.mode = a
+          if (a === 'draft' && !w.text) w.text = w.draft
+        }
+        if (a === 'edit' || a === 'replace') {
+          w.text = w.draft
+          w.mode = 'draft'
+        }
+        if (a === 'open') state.index = id
+        if (a === 'clear') {
+          state = empty()
+          $('#toast').hidden = true
+        }
+        if (a === 'confirmNew' || a === 'newChat') {
+          w.messages = []
+          w.text = ''
+          w.mode = 'talk'
+        }
+        render()
+        if (a !== 'close' && a !== 'clear') input.focus()
+      }
+      dialog.addEventListener('close', () => {
+        pending = null
+      })
+      document.addEventListener('click', (e) => {
+        const el = e.target.closest('[data-do]')
+        if (el) act(el.dataset.do, Number(el.dataset.id))
+        else menu()
+      })
+      input.addEventListener('input', () => (current().text = input.value))
+      document.addEventListener('keydown', (e) => {
+        if (e.isComposing || dialog.open) return
+        if (e.key === 'Escape') menu()
+        if (e.key === 'Enter' && !e.shiftKey && e.target === input) {
+          e.preventDefault()
+          submit()
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+          e.preventDefault()
+          act('save')
+        }
+      })
+      render()
+    </script>
+  </body>
+</html>

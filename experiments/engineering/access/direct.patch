@@ -1,0 +1,89 @@
+diff --git a/src/renderer/chat/Composer.tsx b/src/renderer/chat/Composer.tsx
+index f69cdcb..a65821e 100644
+--- a/src/renderer/chat/Composer.tsx
++++ b/src/renderer/chat/Composer.tsx
+@@ -16,6 +16,7 @@ import {
+   Plus,
+   Puzzle,
+   RotateCcw,
++  Search,
+   Settings,
+   X,
+ } from 'lucide-react'
+@@ -27,6 +28,7 @@ type Props = {
+   editor: boolean
+   state: DesktopState
+   busy: boolean
++  openSearch: () => void
+   manage: () => void
+   onProvider: (p: Provider) => void
+   models: () => void
+@@ -38,6 +40,7 @@ export function Composer({
+   state,
+   busy,
+   editor,
++  openSearch,
+   manage,
+   onProvider,
+   models,
+@@ -317,6 +320,15 @@ export function Composer({
+               计划模式<small>{canChat ? '本轮只规划步骤，不执行操作' : '需要配置模型'}</small>
+               {chat.input.plan && <Check />}
+             </button>
++            <button
++              onClick={() => {
++                field.current?.focus({ preventScroll: true })
++                run(openSearch)
++              }}
++            >
++              <Search />
++              搜索对话
++            </button>
+             {(text || attachments.length > 0) && (
+               <button onClick={() => run(discard)}>
+                 <X />
+diff --git a/src/renderer/main.tsx b/src/renderer/main.tsx
+index dac8e12..808b8d5 100644
+--- a/src/renderer/main.tsx
++++ b/src/renderer/main.tsx
+@@ -184,6 +184,10 @@ function App() {
+   }, [key, tab, collapsed, chat.thread, current?.last, current?.pinned])
+   const pageName = tab === 'home' && hasMessages ? '对话' : pages[tab]
+   useLayoutEffect(() => focusCanvas(false), [key, tab, target, focus])
++  function openSearch() {
++    find('')
++    show('搜索')
++  }
+   const dialog = dialogProps.ref
+   useEffect(() => {
+     const off = api.listen(set)
+@@ -198,8 +202,7 @@ function App() {
+         !document.querySelector('dialog[open]')
+       ) {
+         e.preventDefault()
+-        find('')
+-        show('搜索')
++        openSearch()
+       }
+     }
+     window.addEventListener('keydown', keys)
+@@ -467,6 +470,7 @@ function App() {
+       state={state}
+       busy={busy}
+       editor={editor}
++      openSearch={openSearch}
+       manage={manage}
+       onProvider={(p) => chooseProvider(p.id)}
+       models={() => settings('models')}
+@@ -485,10 +489,7 @@ function App() {
+       className="icon"
+       title="搜索 ⌘ K"
+       aria-label={label}
+-      onClick={() => {
+-        find('')
+-        show('搜索')
+-      }}
++      onClick={openSearch}
+     >
+       <Search />
+     </button>

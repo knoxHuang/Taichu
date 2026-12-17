@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>太初 · 工作台布局对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#141518;color:#eceeee;font:14px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}button,input{font:inherit;color:inherit}button{border:0;border-radius:6px;cursor:pointer;background:#272a2d;padding:7px 12px}button:hover{background:#34383d}button.sel,#ok{background:#cff68a;color:#121410}button:disabled{opacity:.45}main{height:calc(100dvh - 52px);display:grid;grid-template-columns:224px 1fr 325px;grid-template-rows:40px 1fr 70px;gap:1px;background:#32353a}main>*{background:#1b1d20;min-width:0;min-height:0}aside{grid-area:1/1/4/2;background:#121416;padding:16px 10px}aside strong{color:#cff68a;font-size:19px;padding:9px}aside p{margin:20px 10px 6px}aside div{padding:8px 10px;background:#24282a;border-radius:6px}header{grid-area:1/2/2/4;padding:0 16px;display:flex;align-items:center;justify-content:space-between}section{grid-area:2/2/3/3;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;padding:20px;background:#15171a}svg{width:100%;max-height:80%;max-width:800px;border-radius:6px}article{grid-area:2/3/4/4;display:flex;flex-direction:column;padding:16px;gap:12px;overflow:auto}small,aside p{font-size:12px;color:#a7abb2}article p{line-height:1.7;margin:0}article .user{background:#2b2f34;padding:7px 12px;border-radius:12px;margin:10px 0 0 auto}article b{color:#cff68a}output{margin-left:auto}label,nav,footer,form{display:flex;gap:8px;align-items:center}nav{grid-area:3/2/4/3;padding:0 14px;color:#b7bbc2}nav span{margin-right:auto}input[type=range]{accent-color:#cff68a;width:100%}form{margin-top:auto;background:#292c31;padding:8px;border-radius:12px}input[type=text]{width:100%;min-width:0;background:none;border:none}footer{height:52px;justify-content:center;gap:9px}footer span{width:125px;text-align:center}main.a{grid-template-columns:0 1fr 37%;grid-template-rows:54px 1fr 0;gap:0}main.a aside,main.a nav,main.c aside{display:none}main.a article{padding:26px}main.c{grid-template-columns:1fr 290px;grid-template-rows:35px 1fr 95px}main.c header{grid-area:1/1/2/3}main.c section{grid-area:2/1/3/2;padding:5px}main.c article{grid-area:2/2/4/3;padding:12px}main.c nav{grid-area:3/1/4/2}main.c svg{max-height:98%}main.c nav:before{content:'版本';color:#fff}#state{min-height:36px}#compare{font-size:12px}@media(max-width:900px){main.b{grid-template-columns:135px 1fr 280px}aside,article{padding:9px}section{padding:6px}nav{font-size:12px}footer{gap:4px}footer button{padding-inline:8px}}
+</style>
+<main id="app"><aside><strong>◢ 太初</strong><p>工作区</p><div>远山旅记</div><p>对话</p><div>调整暮色</div></aside>
+<header>远山旅记　/　山谷插画 <small>本地布局演示</small></header>
+<section><svg id="scene" viewBox="0 0 800 520" role="img" aria-label="日落山谷">
+<defs><linearGradient id="sky" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#675386"/><stop offset=".6" stop-color="#ffad89"/><stop offset="1" stop-color="#3a6176"/></linearGradient></defs>
+<rect width="800" height="520" fill="url(#sky)"/><circle cx="530" cy="195" r="74" fill="#ffdf96"/>
+<path fill="#725877" d="M0 330V144L215 273 341 136 490 265 629 193 800 291V330Z"/><path fill="#423c60" d="M0 350V110L130 183 243 298 345 261 489 329 581 269 652 286 800 175V350Z"/><path stroke="#f7b383" stroke-width="4" d="M510 359h46m-64 8h58m-23 9h42m-52 13h25"/><path fill="#242940" d="M0 520V244L209 358 343 381 245 428 464 473 800 317V520Z"/>
+</svg><button id="compare">查看原图</button></section>
+<article><b>创作对话</b><p class="user" id="message">把画面调亮一点</p><p id="state"></p>
+<label>候选亮度<output id="value"></output></label><input id="level" type="range" min="50" max="150" value="120">
+<div><button id="reject">拒绝</button> <button id="ok">应用</button></div>
+<form><input id="text" type="text" placeholder="调亮或调暗画面"><button>发送</button></form></article>
+<nav><span id="version">当前版本</span><button id="undo">撤销</button><button id="reset">重置</button></nav></main>
+<footer><button id="left">←</button><button data-v="a">A 简洁</button><button data-v="b">B 紧凑</button><button data-v="c">C 创作</button><button id="right">→</button><button id="restart">重置</button></footer>
+<script>
+const el=id=>document.getElementById(id),variants=['a','b','c'];let index=0,s
+function view(i){index=(i+3)%3;el('app').className=variants[index];document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('sel',b.dataset.v===variants[index]));const url=new URL(location.href);url.searchParams.set('variant',variants[index]);history.replaceState(null,'',url)}
+function paint(){el('scene').style.filter='brightness('+(s.original?100:s.level)+'%)';el('compare').textContent=s.original?'返回预览':'查看原图';el('version').textContent='当前亮度 '+s.current+'%';el('value').textContent=s.level+'%';el('undo').disabled=!s.last;el('level').value=s.level;el('state').textContent=s.note;el('message').textContent=s.msg;el('ok').disabled=s.level===s.current||s.original}
+function reset(){s={current:100,level:120,note:'请比较亮度变化，确认后应用。',msg:'把画面调亮一点'};el('text').value='';paint()}
+function adjust(v){s.level=v;s.original=false;s.note='候选亮度 '+v+'%，尚未应用。';paint()}
+el('level').oninput=e=>adjust(+e.target.value)
+el('ok').onclick=()=>{s.last=s.current;s.current=s.level;s.note='已应用。';paint()}
+el('reject').onclick=()=>{adjust(s.current);s.note='已拒绝，保留当前画面。';paint()}
+el('undo').onclick=()=>{s.current=s.last;s.last=null;adjust(s.current);s.note='已撤销。';paint()}
+el('compare').onclick=()=>{s.original=!s.original;paint()}
+document.querySelector('form').onsubmit=e=>{e.preventDefault();let t=el('text').value.trim();if(!t)return;s.msg=t;el('text').value='';if(!/调亮|调暗/.test(t)){s.note='演示只支持调亮和调暗。';paint();return}adjust(Math.min(150,Math.max(50,s.current+(t.includes('调亮')?20:-20))))}
+el('left').onclick=()=>view(index-1);el('right').onclick=()=>view(index+1);el('reset').onclick=el('restart').onclick=reset
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>view(variants.indexOf(b.dataset.v)))
+onkeydown=e=>{if(e.target.matches('input,textarea,select,[contenteditable]'))return;if(e.key==='ArrowRight')view(index+1);if(e.key==='ArrowLeft')view(index-1)}
+reset();view(Math.max(0,variants.indexOf(new URL(location.href).searchParams.get('variant')||'b')))
+</script></html>

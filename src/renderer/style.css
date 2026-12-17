@@ -1,0 +1,358 @@
+.shell {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+  isolation: isolate;
+}
+.top {
+  height: var(--band);
+  padding: 0 12px 0 88px;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--upper);
+  box-shadow: var(--edge);
+  color: var(--sub);
+  font-size: var(--caption);
+  position: relative;
+  z-index: 12;
+  -webkit-app-region: drag;
+}
+.top :is(.popup, input) {
+  -webkit-app-region: no-drag;
+}
+.top > svg {
+  width: 12px;
+  height: 12px;
+  opacity: 0.55;
+}
+.top .where {
+  max-width: min(38%, 340px);
+  min-width: 0;
+}
+.top .workspace {
+  max-width: 100%;
+  color: var(--sub);
+  padding: 0;
+}
+:is(.turnCount, .connection, .using) {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.top > .turnCount {
+  color: var(--sub);
+  margin-left: 4px;
+}
+.connection,
+.using {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sub);
+  font-size: 11.5px;
+  margin-right: 6px;
+}
+.light,
+.connection i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--chosen);
+  flex: none;
+}
+.light[data-state='unset'] {
+  background: var(--sub);
+  box-shadow: none;
+}
+.light[data-state='offline'],
+.light[data-state='remote'] {
+  background: var(--warning);
+  box-shadow: none;
+}
+.layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.editing .layout {
+  background: var(--canvas);
+}
+main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.collapsed .nav {
+  margin-left: calc(-1 * var(--sidebar));
+  opacity: 0;
+  visibility: hidden;
+}
+.collapsed main {
+  --sidebar: 0px;
+}
+.nav {
+  width: var(--sidebar);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding: 9px 8px 8px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  overflow: auto;
+  gap: 2px;
+}
+.nav :where(button:not(.popup button)) {
+  justify-content: start;
+  min-height: 30px;
+  gap: 8px;
+}
+.nav .icon {
+  justify-content: center;
+}
+.brandrow {
+  margin: 0 0 7px 4px;
+}
+.wordmark {
+  font-size: 16px;
+  letter-spacing: 0.05em;
+  padding: 0 5px;
+  color: var(--ink);
+}
+.wordmark .mark {
+  width: 23px;
+  height: 23px;
+}
+.collapse:not(:focus-visible) {
+  opacity: 0;
+}
+.nav:hover .collapse,
+.nav:focus-within .collapse {
+  opacity: 1;
+}
+/* Centre mixed-script labels optically beside the fixed icon boxes. */
+.nav button > span,
+.nav .wordmark b {
+  margin-bottom: 1px;
+}
+.nav button:not(.wordmark) > svg {
+  color: var(--sub);
+}
+.nav button[aria-pressed='true'] svg {
+  color: var(--accent);
+}
+.navsep {
+  height: 1px;
+  flex: none;
+  background: var(--line);
+  margin: 6px;
+}
+.capLinks {
+  flex: none;
+  max-height: min(168px, 25vh);
+  overflow: auto;
+}
+.capLinks > small,
+.sessions > small {
+  display: block;
+  flex: none;
+  margin: 10px 9px 3px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  font-weight: 550;
+}
+.sessions {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.workspaceBar,
+.workspaceRow {
+  flex: none;
+  gap: 2px;
+}
+.workspaceBar {
+  margin-top: 8px;
+  padding-left: 9px;
+}
+.workspaceBar > small {
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0.04em;
+}
+.workspaceBar .switchWorkspace {
+  font-size: var(--caption);
+  color: var(--sub);
+  min-height: 26px;
+  padding: 3px 6px;
+}
+.nav .where > button[aria-expanded='true'] {
+  color: var(--ink);
+  background: var(--hover);
+}
+.workspaceRow .workspaceName {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  padding-inline: 5px;
+  font-weight: 550;
+  gap: 6px;
+}
+.workspaceRow .workspaceName > svg:first-child {
+  width: 13px;
+}
+.workspaceRow strong.workspaceName {
+  padding-left: 9px;
+}
+.workspaceHint {
+  margin: 2px 9px 4px;
+}
+.capLinks button,
+.sessions > button {
+  width: 100%;
+}
+.sessions .workspaceItem {
+  padding-left: 26px;
+  position: relative;
+  font-size: 12.5px;
+  min-height: 28px;
+  --icon: 14px;
+}
+.workspaceItem small {
+  flex: none;
+  margin-left: auto;
+  font-size: 11px;
+}
+.threadRow {
+  display: flex;
+  align-items: center;
+  position: relative;
+  border-radius: var(--r);
+}
+.threadRow button.child {
+  position: relative;
+  color: var(--sub);
+  padding-left: 28px;
+  padding-block: 3px;
+  min-height: 27px;
+  font-size: 12.5px;
+  flex: 1;
+}
+.workspaceItem:before,
+.threadRow .child:before {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+}
+.threadRow .child[aria-pressed='true']:before {
+  background: var(--accent);
+  top: 6px;
+  bottom: 6px;
+}
+.threadRow .child[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--hover);
+}
+.threadRow .child small {
+  margin-left: auto;
+}
+.threadRow .child[aria-pressed='true']:disabled {
+  opacity: 0.8;
+}
+.threadRow .icon {
+  --button: 24px;
+  --icon: 14px;
+  min-height: 24px;
+  justify-content: center;
+}
+@media (hover: hover) {
+  .threadRow:not(:hover, :focus-within) .icon:not(:last-child) {
+    right: var(--button);
+  }
+  .threadRow .icon:disabled,
+  .threadRow:not(:hover, :focus-within) .icon {
+    position: absolute;
+    right: 0;
+    pointer-events: none;
+    opacity: 0;
+  }
+}
+@media (max-height: 614px) {
+  :root {
+    --band: 34px;
+    --pad: 10px;
+    --button: 26px;
+  }
+  .nav {
+    padding-block: 6px;
+    gap: 1px;
+  }
+  .nav > button,
+  .workspaceRow .workspaceName {
+    min-height: 28px;
+  }
+  .brandrow {
+    margin-bottom: 3px;
+  }
+  .bar {
+    min-height: 31px;
+  }
+}
+
+.inStudio .collapse {
+  opacity: 1;
+}
+.studioFocus {
+  font-size: var(--caption);
+  --icon: 14px;
+  margin-right: 4px;
+  border: 1px solid var(--line);
+}
+.nav.compactNav {
+  --sidebar: 48px;
+  gap: 5px;
+  padding-inline: 6px;
+  align-items: center;
+}
+.nav.compactNav :where(button:not(.popup button)) {
+  justify-content: center;
+  width: 34px;
+  min-height: 32px;
+  padding: 0;
+  color: var(--sub);
+}
+.compactNav > button > span,
+.compactNav .capLinks :is(span, small) {
+  display: none;
+}
+.compactNav .capLinks {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.compactNav .navsep {
+  width: 26px;
+  margin: 2px 0;
+}
+.compactNav .where,
+.threadPicker {
+  anchor-scope: --studio-menu;
+  anchor-name: --studio-menu;
+}
+.nav.compactNav .popup {
+  position-anchor: --studio-menu;
+  position-area: right span-bottom;
+  inset: auto;
+  margin: 0 0 0 12px;
+  align-self: start;
+  color: var(--text);
+  width: 258px;
+  max-height: min(380px, 100% - 8px);
+}

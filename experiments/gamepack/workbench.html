@@ -1,0 +1,1896 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>太初 · GamePack 工作台布局研究</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #151619;
+        --side: #1c1d21;
+        --canvas: #101114;
+        --line: #ffffff16;
+        --rim: #ffffff27;
+        --text: #e4e6eb;
+        --sub: #a4aab6;
+        --accent: #d0f890;
+        --soft: #d0f89014;
+        --warm: #ffc880;
+        --band: 43px;
+        font:
+          13px/1.55 -apple-system,
+          BlinkMacSystemFont,
+          'PingFang SC',
+          'Microsoft YaHei',
+          sans-serif;
+        color: var(--text);
+        background: var(--bg);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body,
+      h1,
+      h2,
+      h3,
+      p,
+      ul,
+      figure {
+        margin: 0;
+      }
+      body {
+        height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      button,
+      textarea,
+      input,
+      a {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      a {
+        cursor: pointer;
+      }
+      button,
+      .btn {
+        border: none;
+        background: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        flex: none;
+        padding: 6px 10px;
+        min-height: 30px;
+        border-radius: 7px;
+        white-space: nowrap;
+      }
+      button:hover,
+      .btn:hover {
+        background: #ffffff10;
+        color: white;
+      }
+      button:disabled {
+        cursor: default;
+        opacity: 0.46;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible,
+      .split:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+      }
+      button[aria-pressed='true'],
+      .on {
+        color: var(--accent);
+        background: var(--soft);
+      }
+      a {
+        color: var(--accent);
+        text-underline-offset: 3px;
+      }
+      small,
+      .sub {
+        color: var(--sub);
+        font-size: 12px;
+      }
+      b,
+      h3 {
+        font-size: 13px;
+        font-weight: 550;
+      }
+      svg {
+        width: 17px;
+        height: 17px;
+        flex: none;
+        vertical-align: middle;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .ic {
+        padding: 6px;
+        color: var(--sub);
+        min-width: 30px;
+      }
+      .flex,
+      header,
+      .bar,
+      footer,
+      .brand,
+      .row,
+      .tools,
+      .choice,
+      .status {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .cut {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      header {
+        height: var(--band);
+        flex: none;
+        background: #191a1e;
+        border-bottom: 1px solid var(--line);
+        padding: 0 14px;
+        gap: 10px;
+      }
+      header .crumb {
+        color: #b8bdc7;
+      }
+      header .sep {
+        color: #656974;
+        font-size: 14px;
+      }
+      .mark {
+        width: 22px;
+        height: 22px;
+        fill: var(--accent);
+        stroke: none;
+      }
+      .brand {
+        gap: 9px;
+        font-size: 16px;
+        font-weight: 650;
+      }
+      .lab {
+        border: 1px solid #efc28c42;
+        color: #efc28c;
+        font-size: 11px;
+        border-radius: 5px;
+        padding: 1px 6px;
+      }
+      #shell {
+        display: flex;
+        min-height: 0;
+        flex: 1;
+      }
+      aside {
+        flex: 0 0 clamp(178px, 15.6vw, 225px);
+        background: var(--side);
+        padding: 12px 10px;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        gap: 3px;
+        border-right: 1px solid var(--line);
+        overflow-y: auto;
+      }
+      aside button,
+      aside .btn {
+        justify-content: flex-start;
+        gap: 11px;
+        color: #c5c9d1;
+        text-decoration: none;
+        padding: 8px 10px;
+        width: 100%;
+        min-height: 34px;
+      }
+      aside small {
+        padding: 20px 10px 5px;
+        color: #9399a4;
+        font-size: 11.5px;
+      }
+      aside .rule {
+        border-top: 1px solid var(--line);
+        margin: 8px 0;
+      }
+      aside button.current {
+        background: #ffffff10;
+        color: #fff;
+      }
+      aside .current svg {
+        color: var(--accent);
+      }
+      aside .project {
+        padding: 8px 9px;
+        gap: 10px;
+      }
+      aside .project strong {
+        font-weight: 550;
+      }
+      aside .note {
+        font-size: 11px;
+        color: var(--sub);
+        padding: 1px 10px 5px;
+      }
+      .slim aside {
+        flex-basis: 54px;
+        padding: 12px 7px;
+      }
+      .slim aside :is(span, small, .note) {
+        display: none;
+      }
+      .slim aside :is(button, .btn, .project) {
+        justify-content: center;
+        padding-inline: 0;
+      }
+      .slim aside .project {
+        border-top: 1px solid var(--line);
+        margin-top: 8px;
+        padding-top: 14px;
+        color: #999fad;
+      }
+      main {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+        display: flex;
+        --column: clamp(300px, 28vw, 410px);
+        --chat: var(--custom, var(--column));
+      }
+      #game,
+      #chat {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        min-width: 0;
+      }
+      #game {
+        flex: 1;
+        background: var(--canvas);
+        container: game / inline-size;
+      }
+      #chat {
+        flex: 0 0 clamp(266px, var(--chat), 100% - 312px);
+        background: linear-gradient(145deg, #202228, #191a1e 70%);
+        container: chat / inline-size;
+      }
+      #shell[data-v='b'] main {
+        flex-direction: row-reverse;
+      }
+      #shell[data-v='c'] main {
+        --column: 58%;
+      }
+      .split {
+        width: 8px;
+        flex: none;
+        background: linear-gradient(90deg, var(--canvas) 0 3px, #32343a 3px 4px, #1d1e22 4px);
+        position: relative;
+        cursor: col-resize;
+        touch-action: none;
+      }
+      [data-v='b'] .split {
+        transform: scaleX(-1);
+      }
+      .split:before {
+        content: '';
+        position: absolute;
+        inset: calc(50% - 22px) 2px auto;
+        height: 44px;
+        border-radius: 6px;
+        background: #555962;
+      }
+      .split:hover:before,
+      .split:focus-visible:before,
+      .resizing .split:before {
+        background: var(--accent);
+      }
+      .resizing {
+        cursor: col-resize;
+        user-select: none;
+      }
+      .bar {
+        min-height: 44px;
+        padding: 6px 14px;
+        flex: none;
+        border-bottom: 1px solid var(--line);
+        gap: 9px;
+      }
+      .bar .title {
+        font-size: 14px;
+        font-weight: 570;
+      }
+      #game .bar {
+        background: #191a1e;
+      }
+      .bar .mark {
+        width: 17px;
+      }
+      .choice {
+        background: #111215;
+        border-radius: 8px;
+        padding: 3px;
+        gap: 1px;
+        border: 1px solid #ffffff0e;
+      }
+      .choice button {
+        font-size: 12px;
+        min-height: 24px;
+        padding: 3px 12px;
+        border-radius: 5px;
+        color: var(--sub);
+      }
+      .choice button[aria-pressed='true'] {
+        background: #34383e;
+        color: #f6f7f9;
+        box-shadow: 0 1px 3px #0004;
+      }
+      #deck {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        padding: 0 16px;
+        justify-content: center;
+        background: radial-gradient(#ffffff0c 1px, transparent 1px) 0 0/16px 16px;
+      }
+      #screen {
+        position: relative;
+        margin: auto;
+        max-width: 100%;
+        flex: none;
+        overflow: hidden;
+        border-radius: 5px;
+        box-shadow:
+          0 4px 25px #0006,
+          0 0 0 1px #ffffff1c;
+        background: #111722;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+      }
+      .pad {
+        position: absolute;
+        top: 78.8%;
+        width: 18%;
+        height: 14%;
+        transform: translate(-50%, -50%);
+        border-radius: 3px;
+        padding: 0;
+        min-height: 0;
+        outline: 0;
+      }
+      .pad:hover,
+      .pad:focus-visible {
+        box-shadow: inset 0 0 0 1px #fff;
+        background: #fff2;
+      }
+      .pad[aria-pressed='true'] {
+        box-shadow: inset 0 0 0 1.5px var(--accent);
+        background: #d0f8900c;
+      }
+      .pad[aria-pressed='true']:before {
+        content: attr(aria-label);
+        position: absolute;
+        bottom: calc(100% + 4px);
+        left: -1px;
+        background: var(--accent);
+        color: #142310;
+        padding: 1px 6px;
+        border-radius: 4px;
+        font-size: clamp(10px, 1.5cqw, 13px);
+        font-weight: 600;
+      }
+      #left {
+        left: 28.125%;
+      }
+      #right {
+        left: 71.875%;
+      }
+      #deck .hud {
+        position: absolute;
+        top: 5%;
+        left: 3.2%;
+        color: white;
+        text-shadow: 0 1px 4px #13111c;
+        font:
+          600 clamp(10px, 2.2cqw, 21px) ui-monospace,
+          monospace;
+        display: flex;
+        gap: 7px;
+        align-items: center;
+      }
+      .hud svg {
+        width: 1em;
+        height: 1em;
+        fill: #ffdb6f;
+        color: #fff4a3;
+      }
+      #bell {
+        position: absolute;
+        top: 5%;
+        right: 4%;
+        color: var(--warm);
+        background: #342340bb;
+        padding: 2px 7px;
+        border-radius: 5px;
+      }
+      #caption {
+        color: var(--sub);
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        justify-content: space-between;
+        margin: 8px auto 0;
+        font-size: 12px;
+      }
+      #caption button {
+        font-size: 12px;
+        color: var(--accent);
+        padding: 3px 5px;
+        min-height: 24px;
+      }
+      #caption button:disabled {
+        color: var(--sub);
+      }
+      #framebox {
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .controls {
+        padding: 10px 15px;
+        flex: none;
+        background: #191a1e;
+        border-top: 1px solid var(--line);
+      }
+      .tools {
+        gap: 7px;
+      }
+      .tools button {
+        color: #d5d8e0;
+      }
+      #play {
+        background: var(--accent);
+        color: #172110;
+        padding: 6px 9px;
+      }
+      #play svg {
+        fill: currentColor;
+        width: 14px;
+      }
+      #time {
+        flex: 1;
+        min-width: 45px;
+        accent-color: var(--accent);
+        margin: 0 7px;
+        cursor: pointer;
+        height: 4px;
+      }
+      output,
+      .mono {
+        font:
+          12px ui-monospace,
+          monospace;
+        font-variant-numeric: tabular-nums;
+        color: #c6cbd5;
+      }
+      #events {
+        height: 36px;
+        margin-top: 6px;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      #events button {
+        font-size: 12px;
+        color: var(--sub);
+        background: #ffffff08;
+        min-height: 26px;
+        padding: 4px 9px;
+      }
+      #events button:hover {
+        background: #ffffff15;
+      }
+      #events button[aria-pressed='true'] {
+        color: var(--accent);
+      }
+      #events .mono {
+        font-size: 11px;
+        color: inherit;
+      }
+      #chat .bar {
+        padding: 7px 15px;
+      }
+      #log {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 14px 17px;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+      }
+      #thread,
+      .compose {
+        width: min(100%, 680px);
+        margin: auto;
+      }
+      #thread {
+        font-size: 14px;
+        line-height: 1.73;
+        overflow-wrap: anywhere;
+      }
+      .question {
+        background: #303238;
+        border: 1px solid #ffffff05;
+        padding: 10px 14px;
+        border-radius: 14px 14px 3px 14px;
+        max-width: 89%;
+        width: fit-content;
+        margin-left: auto;
+        white-space: pre-wrap;
+      }
+      .author {
+        margin: 16px 0 7px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .author svg {
+        width: 16px;
+        color: var(--accent);
+      }
+      .proposal {
+        margin: 12px 0 10px;
+        border-radius: 10px;
+        border: 1px solid var(--rim);
+        padding: 12px 13px;
+        background: #ffffff03;
+      }
+      .proposal .row {
+        justify-content: space-between;
+      }
+      .proposal .row + .row {
+        margin-top: 8px;
+      }
+      .proposal hr {
+        border: 0;
+        border-top: 1px solid var(--line);
+        margin: 10px 0;
+      }
+      .proposal .value {
+        color: var(--accent);
+        font:
+          13px ui-monospace,
+          monospace;
+      }
+      .proposal .status {
+        font-size: 12px;
+        color: var(--accent);
+        gap: 5px;
+      }
+      .proposal .status svg {
+        width: 14px;
+      }
+      .proposal button,
+      .actions button {
+        font-size: 12px;
+        border: 1px solid var(--rim);
+        padding: 5px 10px;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 10px 0;
+      }
+      #log .warn {
+        color: var(--warm);
+      }
+      #log .extra {
+        margin-top: 18px;
+      }
+      #composeWrap {
+        padding: 10px 14px 14px;
+      }
+      .compose {
+        border: 1px solid #ffffff21;
+        border-radius: 15px;
+        background: #26282d;
+        padding: 10px 11px;
+        box-shadow: 0 2px 7px #0003;
+      }
+      .compose:focus-within {
+        border-color: #d0f89080;
+      }
+      #chip {
+        background: #ffffff0c;
+        color: #c9dba9;
+        max-width: 100%;
+        font-size: 12px;
+        min-height: 24px;
+        padding: 3px 7px;
+      }
+      #chip svg {
+        width: 13px;
+        height: 13px;
+      }
+      textarea {
+        resize: none;
+        display: block;
+        width: 100%;
+        background: none;
+        border: 0;
+        padding: 8px 2px 4px;
+        outline: 0;
+        font-size: 14px;
+        line-height: 1.55;
+        height: 62px;
+      }
+      textarea::placeholder {
+        color: #9ca1ac;
+      }
+      #send {
+        background: var(--accent);
+        color: #1c2614;
+        min-height: 29px;
+        padding: 5px 7px;
+        border-radius: 8px;
+      }
+      footer {
+        flex: none;
+        background: #22242a;
+        border-top: 1px solid var(--rim);
+        padding: 6px 13px;
+        gap: 10px;
+        justify-content: space-between;
+      }
+      footer .choice {
+        background: #151619;
+      }
+      footer button {
+        font-size: 12px;
+        padding: 6px 8px;
+      }
+      footer .choice button {
+        padding: 4px 11px;
+      }
+      footer .choice button[aria-pressed='true'] {
+        background: var(--accent);
+        color: #192313;
+      }
+      #dimensions {
+        color: #bcc1cc;
+        font:
+          12px ui-monospace,
+          monospace;
+        white-space: nowrap;
+      }
+      dialog {
+        background: #212328;
+        color: var(--text);
+        border: 1px solid var(--rim);
+        box-shadow: 0 16px 80px #0008;
+        border-radius: 16px;
+        padding: 0;
+        width: min(730px, 94vw);
+        max-height: 89dvh;
+        overflow: auto;
+      }
+      dialog::backdrop {
+        background: #090b10ae;
+      }
+      dialog .bar {
+        position: sticky;
+        top: 0;
+        background: #212328;
+        z-index: 2;
+        padding: 12px 20px;
+      }
+      dialog article {
+        padding: 16px 22px 22px;
+        line-height: 1.75;
+        font-size: 14px;
+      }
+      dialog p + p,
+      dialog h3 {
+        margin-top: 12px;
+      }
+      dialog h3 {
+        font-size: 15px;
+        margin-bottom: 6px;
+        color: var(--accent);
+      }
+      dialog a {
+        color: #bbdaf5;
+      }
+      table {
+        width: 100%;
+        font-size: 13px;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 8px 4px;
+        border-bottom: 1px solid var(--line);
+      }
+      #mobileTabs,
+      #mobileCompare {
+        display: none;
+      }
+      #thumbs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        margin-top: 14px;
+      }
+      #thumbs figure {
+        min-width: 0;
+      }
+      #thumbs figcaption {
+        font-size: 12px;
+        color: var(--sub);
+        margin-top: 6px;
+      }
+      .sketch {
+        display: flex;
+        gap: 2px;
+        background: #0d0e13;
+        border: 1px solid #ffffff28;
+        border-radius: 6px;
+        aspect-ratio: 1.68;
+        overflow: hidden;
+      }
+      .sketch .snav {
+        width: 16%;
+        background:
+          repeating-linear-gradient(#50555c 0 2px, transparent 2px 8px) 50% 16%/70% 40% no-repeat,
+          #22242a;
+      }
+      .sketch .sscene {
+        flex: 1;
+        display: grid;
+        place-items: center;
+      }
+      .sketch img {
+        width: 95%;
+        image-rendering: pixelated;
+      }
+      .sketch .schat {
+        width: 28%;
+        background: #292c32;
+        padding: 5% 4%;
+        display: flex;
+        flex-direction: column;
+        gap: 6%;
+      }
+      .sketch .schat:before {
+        content: '';
+        height: 18%;
+        border-radius: 3px;
+        background: #555961;
+        width: 79%;
+        margin-left: auto;
+      }
+      .sketch .schat:after {
+        content: '';
+        height: 18%;
+        margin-top: auto;
+        background: #383b42;
+        border-radius: 2px;
+        border: 1px solid #ffffff20;
+      }
+      .sketch .schat i {
+        height: 3%;
+        background: #878c91;
+      }
+      .sketch .schat i:last-child {
+        width: 60%;
+      }
+      .sketch.b .sscene {
+        order: 1;
+      }
+      .sketch.c .schat {
+        width: 49%;
+      }
+      @media (max-width: 674px) {
+        #thumbs {
+          grid-template-columns: 1fr;
+          max-width: 330px;
+          margin-inline: auto;
+        }
+        #mobileCompare {
+          display: inline-flex;
+        }
+        #versionBar,
+        #expandChat {
+          display: none;
+        }
+        #dtitle {
+          font-size: 16px;
+        }
+        dialog article {
+          padding: 10px 14px;
+        }
+        dialog table {
+          font-size: 12px;
+        }
+      }
+      .focus :is(aside, #chat, .split, #mobileTabs),
+      .focus #caption {
+        display: none !important;
+      }
+      .focus #game {
+        display: flex;
+      }
+      .focus .bar {
+        border: none;
+      }
+      .focus #deck {
+        padding: 0;
+      }
+      .focus #events {
+        display: none;
+      }
+      .focus #screen {
+        border-radius: 0;
+      }
+      .focus #caption {
+        display: none;
+      }
+      @container game (width < 500px) {
+        .bar .label,
+        .eventLabel,
+        #caption small,
+        .tools .prev,
+        .ratio {
+          display: none;
+        }
+        .bar {
+          gap: 5px;
+          padding-inline: 9px;
+        }
+        #caption {
+          width: 100% !important;
+          justify-content: center;
+        }
+        #caption button {
+          font-size: 11px;
+        }
+        .controls {
+          padding: 8px;
+        }
+        #events {
+          height: 30px;
+          gap: 4px;
+        }
+        #events button {
+          font-size: 11px;
+          padding: 4px 6px;
+          gap: 4px;
+        }
+        .tools {
+          gap: 3px;
+        }
+      }
+      @container chat (width < 320px) {
+        #log {
+          padding: 12px;
+        }
+        #thread {
+          font-size: 13px;
+        }
+        .proposal {
+          padding: 9px;
+        }
+        #composeWrap {
+          padding: 7px;
+        }
+        .actions button {
+          padding: 4px 8px;
+        }
+      }
+      @media (max-height: 650px) {
+        :root {
+          --band: 36px;
+        }
+        .bar {
+          min-height: 38px;
+          padding-block: 4px;
+        }
+        #log {
+          padding-top: 10px;
+        }
+        .controls {
+          padding-block: 5px;
+        }
+        #composeWrap {
+          padding-block: 5px;
+        }
+        textarea {
+          height: 43px;
+          padding-top: 6px;
+        }
+        .compose {
+          padding: 7px 10px;
+        }
+        .author {
+          margin-top: 14px;
+        }
+        aside small {
+          padding-top: 8px;
+        }
+      }
+      @media (max-width: 1040px) {
+        .footlabel,
+        footer .choice button span {
+          display: none;
+        }
+        footer {
+          gap: 5px;
+          padding: 6px 8px;
+        }
+        footer .choice button {
+          padding: 5px 8px;
+        }
+      }
+      @media (max-width: 915px) {
+        #dimensions {
+          display: none;
+        }
+        footer .choice button span {
+          display: inline;
+        }
+      }
+      @media (max-width: 760px) {
+        footer .choice button span,
+        .crumb,
+        .sep,
+        header .brand strong {
+          display: none;
+        }
+      }
+      @media (max-width: 674px) {
+        #shell aside,
+        #shell .split,
+        #navToggle,
+        .lab,
+        header .brand {
+          display: none;
+        }
+        #mobileTabs {
+          display: flex;
+        }
+        header {
+          gap: 4px;
+          padding: 0 8px;
+        }
+        header .title {
+          font-size: 12px;
+        }
+        #shell:not(.focus)[data-m='scene'] #chat,
+        #shell:not(.focus)[data-m='chat'] #game {
+          display: none;
+        }
+        #chat {
+          flex: 1;
+        }
+        #deck {
+          padding: 0 9px;
+        }
+        footer {
+          gap: 2px;
+        }
+        footer .flex {
+          gap: 2px;
+        }
+        footer button {
+          padding-inline: 6px;
+        }
+        footer .choice button {
+          font-size: 12px;
+          padding: 4px 8px;
+        }
+        footer .ic {
+          min-width: 23px;
+          padding: 3px;
+        }
+        footer .choice button span {
+          display: none;
+        }
+        #reset span,
+        #studyButton svg,
+        #focus span,
+        .hint {
+          display: none;
+        }
+      }
+      @media (max-width: 415px) {
+        #studyButton {
+          font-size: 11px;
+          padding-inline: 4px;
+        }
+        footer .choice button {
+          padding-inline: 6px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 42 42">
+          <path d="M1 37 17.5 5H27L12 37ZM17 37 29 13 41 37H27l-3-7-3.5 7Z" /></svg
+        ><strong>太初</strong>
+      </div>
+      <button class="ic" id="navToggle" aria-label="切换导航宽度" title="切换导航宽度" data-i="side"></button>
+      <span class="crumb">星桥谷</span><span class="sep">/</span><b class="title">弹板关卡</b
+      ><span class="lab">布局原型</span>
+      <div class="grow"></div>
+      <div id="mobileTabs" class="choice"><button>预览</button><button>对话</button></div>
+      <button id="focus" data-i="expand" title="专注预览 · Esc 退出"><span>专注预览</span></button>
+    </header>
+    <div id="shell" data-v="a" data-m="scene">
+      <aside aria-label="导航">
+        <button data-i="game" class="current" id="studio" title="游戏制作"><span>游戏制作</span></button>
+        <button data-i="layers" id="assets" title="关卡对象"><span>关卡对象</span></button>
+        <div class="rule"></div>
+        <div class="flex project" title="星桥谷">
+          <i data-i="folder"></i><strong class="cut"><span>星桥谷</span></strong>
+        </div>
+        <small>回放记录</small>
+        <button data-i="film" title="原版 · 360" data-sample="base"><span>原版 · 360</span></button>
+        <button data-i="star" title="左侧调高 · 480" data-sample="local"><span>左侧调高 · 480</span></button>
+        <button data-i="bell" title="触铃对照 · 540" data-sample="high"><span>触铃对照 · 540</span></button>
+        <small>当前对话</small>
+        <button data-i="chat" id="threadLink" title="调整弹板高度"><span>调整弹板高度</span></button>
+        <div class="grow"></div>
+        <div class="rule"></div>
+        <button id="about" data-i="info" title="原型说明"><span>原型说明</span></button>
+        <a class="btn" href="../../docs/GamePack-map.html" data-i="grid" title="能力拼图"
+          ><span>能力拼图</span></a
+        >
+      </aside>
+      <main>
+        <section id="game">
+          <div class="bar">
+            <i data-i="monitor"></i><b class="cut">游戏预览</b><small class="ratio">16 : 9</small>
+            <div class="grow"></div>
+            <div class="choice">
+              <button data-sample="base">原版</button><button data-sample="local">候选</button
+              ><button data-sample="high">过高</button>
+            </div>
+          </div>
+          <div id="deck">
+            <div id="framebox">
+              <div id="screen">
+                <canvas
+                  width="480"
+                  height="270"
+                  aria-label="星桥谷，两座山崖上的弹板，星星在铃铛下方"
+                ></canvas>
+                <div class="hud"><i data-i="star"></i><span id="score"></span></div>
+                <small id="bell" hidden>触铃</small>
+                <button
+                  class="pad"
+                  id="left"
+                  aria-pressed="true"
+                  aria-label="左侧弹板"
+                  title="选中左侧弹板"
+                ></button>
+                <button
+                  class="pad"
+                  id="right"
+                  aria-pressed="false"
+                  aria-label="右侧弹板"
+                  title="选中右侧弹板"
+                ></button>
+              </div>
+              <div id="caption">
+                <small>暂停时点选弹板，带入当前画面</small><button data-i="pin" id="attach">带入对话</button>
+              </div>
+            </div>
+          </div>
+          <div class="controls">
+            <div class="tools">
+              <button id="play" aria-label="播放" title="播放 / 暂停"></button
+              ><button id="replay" class="ic" title="从头回放" aria-label="从头回放" data-i="replay"></button>
+              <button class="ic prev" id="prev" title="上一步" aria-label="上一步" data-i="previous"></button>
+              <button class="ic" id="next" title="下一步" aria-label="下一步" data-i="next"></button>
+              <input type="range" id="time" min="0" max="80" value="28" aria-label="回放位置" /><output
+                id="step"
+              ></output>
+            </div>
+            <div id="events"></div>
+          </div>
+        </section>
+        <div
+          class="split"
+          tabindex="0"
+          role="separator"
+          title="拖动分隔条，双击恢复默认宽度"
+          aria-label="调整视图与对话宽度"
+          aria-orientation="vertical"
+        ></div>
+        <section id="chat">
+          <div class="bar">
+            <i data-i="chat"></i><b class="title cut">调整弹板高度</b>
+            <div class="grow"></div>
+            <button
+              class="ic"
+              id="expandChat"
+              title="切换长文布局"
+              aria-label="切换长文布局"
+              data-i="wide"
+            ></button>
+          </div>
+          <div id="log">
+            <div id="thread">
+              <div class="question">左边再弹高一点，刚好拿到星星，别碰到铃。右边不要改。</div>
+              <div class="author flex"><i data-i="spark"></i>太初 <small>模拟回复</small></div>
+              <p>对比了三档初速。<b>480 px/s</b> 可以拿到星星，也没有碰铃。右侧的轨迹和原版一致。</p>
+              <div class="proposal">
+                <div class="row"><b>左侧弹板</b><span class="status" id="state"></span></div>
+                <hr />
+                <div class="row"><small>初速</small><span class="value">360 → 480 px/s</span></div>
+                <div class="row"><small>最高点</small><span class="mono">64.53 → 116 px</span></div>
+                <div class="row"><small>得星 / 响铃</small><span class="mono">1 / 0</span></div>
+                <hr />
+                <div class="row">
+                  <button id="viewCandidate" data-i="play">看候选</button><button id="keep">保留此版</button>
+                </div>
+              </div>
+              <p>再提高到 540 px/s，第 25 步就会碰到铃。可以切到那一刻看差别。</p>
+              <div class="actions">
+                <button id="showBase">对照原版</button><button id="showBell">看触铃瞬间</button>
+              </div>
+              <div id="more"></div>
+            </div>
+          </div>
+          <div id="composeWrap">
+            <div class="compose">
+              <button id="chip" data-i="pin" title="移除引用"></button>
+              <textarea
+                id="draft"
+                aria-label="对话草稿"
+                placeholder="描述想调整的地方…"
+                maxlength="500"
+              ></textarea>
+              <div class="row">
+                <small>本地演示 · 不发送</small>
+                <div class="grow"></div>
+                <button id="send" aria-label="模拟提问" title="模拟提问" data-i="arrow"></button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <footer>
+      <button id="mobileCompare" data-i="wide">桌面三版</button>
+      <div id="versionBar" class="flex">
+        <small class="footlabel">布局对照</small
+        ><button id="back" class="ic" title="上一版" aria-label="上一版" data-i="lt"></button>
+        <div class="choice" id="versions">
+          <button data-layout="a">A<span>场景居中</span></button
+          ><button data-layout="b">B<span>对话在左</span></button
+          ><button data-layout="c">C<span>对话为主</span></button>
+        </div>
+        <button id="forward" class="ic" aria-label="下一版" title="下一版" data-i="rt"></button>
+      </div>
+      <small id="dimensions"></small>
+      <div class="flex">
+        <button id="reset" data-i="replay" title="重置原型"><span>重置</span></button
+        ><button id="studyButton" data-i="book">调研与取舍</button>
+      </div>
+    </footer>
+    <dialog id="dialog">
+      <div class="bar">
+        <h2 class="grow" id="dtitle"></h2>
+        <button class="ic" id="close" aria-label="关闭" data-i="x"></button>
+      </div>
+      <article id="body"></article>
+    </dialog>
+    <script>
+      // prettier-ignore
+      const heights={"base":[0,5.73,11.2,16.4,21.33,26,30.4,34.53,38.4,42,45.33,48.4,51.2,53.73,56,58,59.73,61.2,62.4,63.33,64,64.4,64.53,64.4,64,63.33,62.4,61.2,59.73,58,56,53.73,51.2,48.4,45.33,42,38.4,34.53,30.4,26,21.33,16.4,11.2,5.73,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"weak":[0,6.73,13.2,19.4,25.33,31,36.4,41.53,46.4,51,55.33,59.4,63.2,66.73,70,73,75.73,78.2,80.4,82.33,84,85.4,86.53,87.4,88,88.33,88.4,88.2,87.73,87,86,84.73,83.2,81.4,79.33,77,74.4,71.53,68.4,65,61.33,57.4,53.2,48.73,44,39,33.73,28.2,22.4,16.33,10,3.4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"local":[0,7.73,15.2,22.4,29.33,36,42.4,48.53,54.4,60,65.33,70.4,75.2,79.73,84,88,91.73,95.2,98.4,101.33,104,106.4,108.53,110.4,112,113.33,114.4,115.2,115.73,116,116,115.73,115.2,114.4,113.33,112,110.4,108.53,106.4,104,101.33,98.4,95.2,91.73,88,84,79.73,75.2,70.4,65.33,60,54.4,48.53,42.4,36,29.33,22.4,15.2,7.73,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"high":[0,8.73,17.2,25.4,33.33,41,48.4,55.53,62.4,69,75.33,81.4,87.2,92.73,98,103,107.73,112.2,116.4,120.33,124,127.4,130.53,133.4,136,138.33,140.4,142.2,143.73,145,146,146.73,147.2,147.4,147.33,147,146.4,145.53,144.4,143,141.33,139.4,137.2,134.73,132,129,125.73,122.2,118.4,114.33,110,105.4,100.53,95.4,90,84.33,78.4,72.2,65.73,59,52,44.73,37.2,29.4,21.33,13,4.4,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}
+      const $ = (id) => document.getElementById(id),
+        all = (s) => [...document.querySelectorAll(s)]
+      const paths = {
+        side: 'M3 4H21V20H3Z M9 4V20',
+        expand: 'M9 3H3V9M15 3H21V9M3 15V21H9M21 15V21H15',
+        game: 'M7 6H17Q20 6 21 11L22 17Q22 22 17 17L15 15H9L7 17Q2 22 2 17L3 11Q4 6 7 6 M6 11H10 M8 9V13 M16 12H16.5 M18 10H18.5',
+        folder: 'M2 5H9L12 8H22V20H2Z',
+        layers: 'M2 7L12 2L22 7L12 12Z M2 12L12 17L22 12 M2 17L12 22L22 17',
+        star: 'M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z',
+        bell: 'M5 11A7 7 0 0 1 19 11Q19 16 22 17H2Q5 16 5 11 M10 21H14 M12 2V4',
+        chat: 'M5 4H19Q21 4 21 6V15Q21 17 19 17H10L4 21V17Q3 17 3 15V6Q3 4 5 4Z',
+        grid: 'M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z',
+        info: 'M12 21A9 9 0 1 1 12.1 21Z M12 11V16 M12 7V7.5',
+        film: 'M3 4H21V20H3Z M7 4V20 M17 4V20 M3 9H7 M3 15H7 M17 9H21 M17 15H21',
+        monitor: 'M3 4H21V17H3Z M12 17V21 M8 21H16',
+        pin: 'M19 11Q19 16 12 22Q5 16 5 11A7 7 0 1 1 19 11 M9.5 11A2.5 2.5 0 1 0 14.5 11A2.5 2.5 0 1 0 9.5 11',
+        replay: 'M3 5V11H9 M3 11A9 9 0 1 1 5 18',
+        previous: 'M5 5V19 M19 5L9 12L19 19Z',
+        next: 'M19 5V19 M5 5L15 12L5 19Z',
+        wide: 'M7 17L19 5 M8 5H19V16',
+        spark: 'M10 3Q10 13 2 13Q10 13 10 22Q10 13 19 13Q10 13 10 3 M19 2V8 M16 5H22',
+        play: 'M6 4L20 12L6 20Z',
+        pause: 'M6 5H9V19H6Z M15 5H18V19H15Z',
+        arrow: 'M12 20V4 M5 11L12 4L19 11',
+        lt: 'M15 5L8 12L15 19',
+        rt: 'M9 5L16 12L9 19',
+        book: 'M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20',
+        x: 'M6 6L18 18M18 6L6 18',
+        check: 'M4 12L10 18L20 6',
+      }
+      const icon = (k) => '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + paths[k] + '"/></svg>'
+      all('[data-i]').forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.i)))
+      const canvas = document.querySelector('canvas'),
+        ctx = canvas.getContext('2d')
+      const bg = document.createElement('canvas')
+      bg.width = 480
+      bg.height = 270
+      const brush = bg.getContext('2d')
+      let g = brush,
+        seed = 163
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+      function rect(x, y, w, h, c) {
+        g.fillStyle = c
+        g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h))
+      }
+      function disc(x, y, r, c) {
+        for (let i = -r; i <= r; i++) {
+          const w = Math.round(Math.sqrt(r * r - i * i))
+          rect(x - w, y + i, 2 * w + 1, 1, c)
+        }
+      }
+      function light(x, y, r, c) {
+        const a = g.createRadialGradient(x, y, 0, x, y, r)
+        a.addColorStop(0, c)
+        a.addColorStop(1, 'transparent')
+        rect(x - r, y - r, r * 2, r * 2, a)
+      }
+      function pine(x, y, h, c) {
+        rect(x - 1, y - h, 2, h, c)
+        for (let i = 1; i < h * 0.88; i += 2) {
+          const half = 1 + Math.floor(i * 0.22 * (0.65 + 0.35 * ((i % 11) / 10)) * (0.9 + random() * 0.2))
+          rect(x - half, y - h + i, half * 2, 3, c)
+        }
+      }
+      function terrain() {
+        const grad = g.createLinearGradient(0, 0, 0, 270)
+        ;['#191d4b', '#3a5296', '#9c83bc', '#ffb694', '#f8d7a3'].forEach((c, i) =>
+          grad.addColorStop(i / 4, c),
+        )
+        rect(0, 0, 480, 270, grad)
+        for (let i = 0; i < 210; i++) {
+          const x = random() * 480,
+            y = random() * 126
+          rect(x, y, 1, 1, '#fffbecaa')
+          if (i % 18 === 0) {
+            rect(x - 1, y, 3, 1, '#e6e5ff')
+            rect(x, y - 1, 1, 3, '#e6e5ff')
+            light(x, y, 6, '#b8deff66')
+          }
+        }
+        light(244, 65, 94, '#ffdb9a77')
+        disc(244, 65, 25, '#ffedbd')
+        disc(244, 65, 22, '#fff6d8')
+        for (let i = 0; i < 3; i++) disc(235 + i * 6, 70 - i * 6, 3 - i, '#f9ecca')
+        for (let i = 0; i < 19; i++) {
+          const x = random() * 550 - 40,
+            y = 48 + random() * 91
+          for (let k = 0; k < 12; k++)
+            rect(x + random() * 55, y + Math.floor(random() * 5) * 2, 6 + random() * 35, 2, '#fedcda40')
+        }
+        for (let l = 0; l < 3; l++) {
+          const tone = ['#6b659b', '#47588b', '#283e6a'][l]
+          for (let x = 0; x < 480; x += 2) {
+            const y =
+              107 +
+              l * 32 +
+              22 * Math.sin(0.053 * x + l * 2) +
+              13 * Math.sin(0.11 * x) +
+              random() * 4 +
+              18 * Math.cos((x - 236) / 87)
+            rect(x, y, 2, 270 - y, tone)
+            if (l > 0 && random() > 0.75) pine(x, y + 6, 10 + random() * 21, tone)
+          }
+        }
+        for (let x = 10; x < 470; x += 38) {
+          rect(x, 157, 40, 8, '#384571')
+          rect(x, 163, 7, 91, '#323962')
+          for (let i = 0; i < 12; i++) {
+            rect(x + 6 + i, 163, 1, 15 - Math.sqrt(144 - (12 - i) ** 2), '#343e68')
+            rect(x + 38 - i, 163, 1, 15 - Math.sqrt(144 - (12 - i) ** 2), '#343e68')
+          }
+        }
+        for (const [x, y, w] of [
+          [215, 130, 14],
+          [233, 108, 15],
+          [252, 123, 13],
+          [266, 139, 11],
+        ]) {
+          rect(x, y, w, 173 - y, '#364470')
+          rect(x, y, 3, 170 - y, '#5a6493')
+          for (let j = 0; j < 17; j++) rect(x - 2 + j / 2, y - j, w + 4 - j, 1, '#2b375e')
+          rect(x + w / 2, y - 24, 1, 12, '#2b375e')
+          rect(x + w / 2, y - 24, 8, 3, '#ffd385')
+          for (let j = 0; j < 3; j++) {
+            rect(x + 3, y + 5 + j * 8, 2, 4, '#ffce88')
+            rect(x + w - 5, y + 5 + j * 8, 2, 4, '#ffc689')
+          }
+        }
+        for (let x = 0; x < 480; x += 2) {
+          const y = 199 + 23 * Math.cos((x - 240) / 55) + 6 * Math.sin(x * 0.14)
+          rect(x, y, 2, 270 - y, '#162d4e')
+          if (random() > 0.75) pine(x, y + 8, 13 + random() * 32, '#162d4e')
+        }
+        for (const x of [0, 15, 35, 58, 91, 387, 427, 449, 464, 479])
+          pine(x, 229, 70 + random() * 132, '#11233c')
+        for (let i = 0; i < 280; i++)
+          rect(0 + random() * 480, 216 + random() * 53, 4 + random() * 17, 1, '#7ab6d42b')
+        for (const x of [-28, 271]) {
+          rect(x, 220, 237, 58, '#182238')
+          for (let i = 0; i < 124; i++)
+            rect(
+              x + random() * 221,
+              225 + random() * 45,
+              5 + random() * 11,
+              5 + random() * 8,
+              random() < 0.4 ? '#24304a' : '#101b32',
+            )
+          rect(x, 218, 237, 7, '#24605e')
+          rect(x, 217, 237, 4, '#4cb17b')
+          rect(x, 216, 237, 2, '#a2df89')
+          for (let i = 0; i < 155; i++) {
+            const t = x + random() * 236
+            rect(t, 217 - random() * 4, 2, 3, '#7fd18d')
+            rect(t, 221, 1 + random() * 3, random() * 12, '#236053')
+            if (i % 8 === 0) {
+              rect(t, 211, 1, 6, '#589569')
+              rect(t - 1, 210, 3, 2, random() > 0.6 ? '#ffca83' : '#f384a3')
+            }
+          }
+          for (let i = 0; i < 18; i++) rect(x + random() * 231, 222, 1, random() * 32, '#367465')
+        }
+        for (const x of [135, 345]) {
+          light(x, 210, 35, '#4adbc855')
+          rect(x - 29, 215, 58, 5, '#192533')
+          rect(x - 24, 211, 48, 5, '#476487')
+          rect(x - 24, 208, 48, 4, '#28384c')
+          rect(x - 27, 204, 54, 5, '#ee8040')
+          rect(x - 26, 203, 52, 3, '#ffda7a')
+          for (let i = -2; i <= 2; i++) {
+            rect(x + i * 8 - 2, 209, 5, 2, '#ffd57e')
+            rect(x + i * 8, 211, 5, 2, '#f7a952')
+          }
+          rect(x - 12, 216, 24, 1, '#dd7e4e')
+        }
+        for (let i = 0; i < 70; i++) {
+          const x = random() * 480,
+            y = 129 + random() * 118
+          light(x, y, 4, '#ffd47799')
+          rect(x, y, 1, 1, '#fcf296')
+        }
+        for (let i = 0; i < 21; i++) {
+          const x = random() * 480
+          pine(x, 282, 15 + random() * 23, '#0c182d')
+        }
+      }
+      terrain()
+      g = ctx
+      function token(x, y, taken) {
+        light(x, y, 20, taken ? '#fff4d122' : '#ffc94999')
+        const shape = [
+          '    #    ',
+          '   ###   ',
+          '   ###   ',
+          '#########',
+          ' ####### ',
+          '  #####  ',
+          '  #####  ',
+          ' ##   ## ',
+          ' #     # ',
+        ]
+        g.globalAlpha = taken ? 0.34 : 1
+        shape.forEach((line, i) =>
+          [...line].forEach((a, j) => {
+            if (a === '#')
+              rect(x - 9 + j * 2, y - 9 + i * 2, 2, 2, i < 4 ? '#fff7ba' : i < 6 ? '#ffda51' : '#ffae45')
+          }),
+        )
+        g.globalAlpha = 1
+      }
+      function chime(x, y, col) {
+        light(x, y, 15, col ? '#fc6353' : '#ffa96f44')
+        rect(x - 1, y - 11, 2, 4, '#e7a063')
+        rect(x - 4, y - 8, 8, 2, '#ffeda7')
+        rect(x - 6, y - 6, 12, 11, '#fbad58')
+        rect(x + 2, y - 6, 4, 12, '#bd6338')
+        rect(x - 5, y - 4, 2, 6, '#ffe79e')
+        rect(x - 8, y + 4, 16, 3, '#ffe09c')
+        rect(x - 2, y + 7, 4, 3, '#f69151')
+        if (col) {
+          rect(x - 13, y, 2, 5, '#fffaca')
+          rect(x + 12, y, 2, 5, '#fffaca')
+        }
+      }
+      function actor(x, y, flip, fall) {
+        g.save()
+        g.translate(x, Math.round(y))
+        if (flip) g.scale(-1, 1)
+        rect(-8, 5, 6, 4, '#1f223b')
+        rect(2, 5, 6, 4, '#1f223b')
+        rect(-7, -3, 14, 9, '#526d90')
+        rect(-9, -14, 18, 13, '#fff4df')
+        rect(-11, -11, 22, 8, '#fff4df')
+        rect(-8, -18, 4, 5, '#fff4df')
+        rect(4, -18, 4, 5, '#fff4df')
+        rect(-5, -11, 15, 8, '#16263b')
+        rect(-2, -9, 2, 4, '#9dfafa')
+        rect(5, -9, 2, 4, '#9dfafa')
+        rect(-9, -2, 17, 4, flip ? '#6dd8f1' : '#ff7759')
+        rect(-16, fall ? -4 : 0, 9, 3, flip ? '#56aedb' : '#fb5a48')
+        rect(-20, fall ? -6 : 2, 5, 3, flip ? '#56aedb' : '#fb5a48')
+        g.restore()
+      }
+      const shell = $('shell'),
+        main = document.querySelector('main'),
+        bar = document.querySelector('.split')
+      const versions = ['a', 'b', 'c'],
+        labels = ['场景居中', '左侧对话', '对话为主']
+      const shots = {
+        base: {
+          label: '原版',
+          speed: 360,
+          points: [
+            [1, '起跳'],
+            [22, '最高点'],
+            [44, '落地'],
+          ],
+        },
+        local: {
+          label: '候选',
+          speed: 480,
+          points: [
+            [19, '得星'],
+            [37, '再触星'],
+            [59, '落地'],
+          ],
+        },
+        high: {
+          label: '过高',
+          speed: 540,
+          points: [
+            [15, '得星'],
+            [25, '碰铃'],
+            [51, '再触星'],
+          ],
+        },
+      }
+      const url = new URL(location.href)
+      let variant = versions.includes(url.searchParams.get('variant')) ? url.searchParams.get('variant') : 'a'
+      let time = 28,
+        shot = 'local',
+        selected = 'left',
+        timer = null,
+        kept = false,
+        reference,
+        manual = null,
+        focus = false,
+        dragging = false
+      function paint() {
+        const key = shot,
+          star = key !== 'base' && time >= shots[key].points[0][0],
+          ring = key === 'high' && time >= 25
+        g.drawImage(bg, 0, 0)
+        for (const [i, x] of [135, 345].entries()) {
+          chime(x, 44, !i && ring)
+          token(x, 90, !i && star)
+          const h = heights[i ? 'base' : key]
+          actor(x, 194 - h[time], i, time && h[time] < h[time - 1])
+        }
+        $('step').textContent = String(time).padStart(2, '0') + ' / 80'
+        $('time').value = time
+        $('score').textContent = +star + ' / 2'
+        $('bell').hidden = !ring
+        all('#events button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.time === time))
+      }
+      function pick(which) {
+        selected = which
+        for (const id of ['left', 'right']) $(id).setAttribute('aria-pressed', id === which)
+        $('attach').innerHTML = icon('pin') + (which === 'left' ? '左' : '右') + '侧弹板 · 带入对话'
+      }
+      function pause() {
+        clearInterval(timer)
+        timer = null
+        $('play').innerHTML = icon('play')
+        $('play').setAttribute('aria-label', '播放')
+        $('attach').disabled = false
+        for (const id of ['left', 'right']) $(id).hidden = false
+      }
+      function seek(t) {
+        pause()
+        time = Math.max(0, Math.min(80, t))
+        paint()
+      }
+      function run() {
+        pause()
+        if (time === 80) time = 0
+        $('play').innerHTML = icon('pause')
+        $('play').setAttribute('aria-label', '暂停')
+        for (const id of ['left', 'right']) $(id).hidden = true
+        $('attach').disabled = true
+        timer = setInterval(() => {
+          time++
+          paint()
+          if (time === 80) pause()
+        }, 1000 / 30)
+      }
+      function sample(key, at = time) {
+        shot = key
+        all('[data-sample]').forEach((btn) => btn.setAttribute('aria-pressed', key === btn.dataset.sample))
+        $('events').innerHTML =
+          '<small class="eventLabel">关键步</small>' +
+          shots[key].points
+            .map(
+              ([t, s]) =>
+                '<button data-time="' + t + '"><span class="mono">' + t + '</span>' + s + '</button>',
+            )
+            .join('')
+        all('#events button').forEach((btn) => (btn.onclick = () => seek(+btn.dataset.time)))
+        seek(at)
+      }
+      function size() {
+        const deck = $('deck'),
+          padding = parseFloat(getComputedStyle(deck).paddingLeft)
+        if (!deck.clientWidth) return
+        const w = Math.max(
+          1,
+          Math.floor(
+            Math.min(deck.clientWidth - 2 * padding, ((deck.clientHeight - (focus ? 0 : 36)) * 16) / 9),
+          ),
+        )
+        $('screen').style.width = w + 'px'
+        $('screen').style.height = (w * 9) / 16 + 'px'
+        $('caption').style.width = w + 'px'
+        const chat = $('chat').clientWidth
+        $('dimensions').textContent =
+          '画面 ' + w + ' × ' + Math.round((w * 9) / 16) + (chat ? '   /   对话 ' + chat : '')
+        bar.setAttribute('aria-valuenow', Math.round((100 * chat) / main.clientWidth))
+      }
+      new ResizeObserver(size).observe($('deck'))
+      function mobile(tag) {
+        shell.dataset.m = tag
+        all('#mobileTabs button').forEach((el, i) =>
+          el.setAttribute('aria-pressed', tag === (i ? 'chat' : 'scene')),
+        )
+        size()
+      }
+      function compact() {
+        shell.classList.toggle('slim', innerWidth < 895 || (manual ?? innerWidth < 1100))
+        $('navToggle').hidden = innerWidth < 895
+        size()
+      }
+      function setFocus(on) {
+        focus = on
+        shell.classList.toggle('focus', on)
+        $('focus').innerHTML = icon('expand') + '<span>' + (on ? '退出专注' : '专注预览') + '</span>'
+        $('focus').title = on ? '退出专注 · Esc' : '专注预览'
+        $('focus').setAttribute('aria-pressed', on)
+        $('navToggle').disabled = on
+        if (on) mobile('scene')
+        size()
+      }
+      function use(v) {
+        variant = v
+        shell.dataset.v = v
+        main.style.removeProperty('--custom')
+        url.searchParams.set('variant', v)
+        history.replaceState(null, '', url)
+        all('[data-layout]').forEach((el, i) => {
+          el.setAttribute('aria-pressed', el.dataset.layout === v)
+          el.setAttribute('aria-label', labels[i])
+          el.title = labels[i]
+        })
+        $('expandChat').title = v === 'c' ? '恢复场景居中' : '切换长文布局'
+        if (focus) setFocus(false)
+        size()
+      }
+      const cycle = (n) => use(versions[(versions.indexOf(variant) + n + 3) % 3])
+      function pin() {
+        reference = { id: selected, key: shot, t: time }
+        $('chip').hidden = false
+        $('chip').innerHTML =
+          icon('pin') +
+          (selected === 'left' ? '左' : '右') +
+          '侧弹板 · ' +
+          shots[shot].label +
+          ' · 第 ' +
+          time +
+          ' 步' +
+          icon('x')
+      }
+      function unpin() {
+        reference = null
+        $('chip').hidden = true
+      }
+      function post() {
+        const msg = $('draft').value.trim()
+        if (!msg) return
+        const q = document.createElement('div'),
+          reply = document.createElement('p')
+        q.className = 'question extra'
+        q.textContent = (reference ? $('chip').textContent + '\n' : '') + msg
+        reply.className = 'extra sub'
+        if (!reference) reply.textContent = '模拟回复 · 请先暂停回放，选中弹板，再点“带入对话”。'
+        else {
+          const { id, key, t } = reference,
+            entry = shots[id === 'left' ? key : 'base']
+          const h = heights[id === 'left' ? key : 'base'][t]
+          reply.textContent =
+            '模拟读数 · 第 ' +
+            t +
+            ' 步，' +
+            (id === 'left' ? '左' : '右') +
+            '侧角色高度 ' +
+            h.toFixed(2) +
+            ' px，起跳初速 ' +
+            entry.speed +
+            ' px/s。仅引用这次回放，未改动工程。'
+        }
+        $('more').append(q, reply)
+        $('draft').value = ''
+        $('send').disabled = true
+        unpin()
+        $('log').scrollTop = $('log').scrollHeight
+      }
+      function keep(value) {
+        kept = value
+        $('keep').textContent = value ? '撤销保留' : '保留此版'
+        $('state').innerHTML = (value ? icon('check') : '') + (value ? '本页已保留' : '候选 · 未保存')
+        $('keep').setAttribute('aria-pressed', value)
+      }
+      function reset() {
+        manual = null
+        compact()
+        mobile('scene')
+        use('a')
+        sample('local', 28)
+        pick('left')
+        pin()
+        $('more').replaceChildren()
+        $('draft').value = ''
+        $('send').disabled = true
+        $('log').scrollTop = 0
+        keep(false)
+      }
+      function openInfo(title, html) {
+        pause()
+        $('dtitle').textContent = title
+        $('body').innerHTML = html
+        $('dialog').showModal()
+        $('dialog').scrollTop = 0
+      }
+      function thumbnails() {
+        const img = canvas.toDataURL()
+        return (
+          '<div id="thumbs">' +
+          versions
+            .map(
+              (v, i) =>
+                '<figure><div class="sketch ' +
+                v +
+                '"><div class="snav"></div><div class="sscene"><img alt="当前回放示意" src="' +
+                img +
+                '"></div><div class="schat"><i></i><i></i><i></i></div></div><figcaption>' +
+                v.toUpperCase() +
+                '　' +
+                labels[i] +
+                '</figcaption></figure>',
+            )
+            .join('') +
+          '</div>'
+        )
+      }
+      $('mobileCompare').onclick = () =>
+        openInfo(
+          '桌面三版对照',
+          thumbnails() +
+            '<p>当前窗口较窄，顶部页签可在预览和对话之间切换。将窗口拉宽到 675 像素以上，即可操作三种桌面布局。</p>',
+        )
+      function study() {
+        openInfo(
+          '三种布局，适合哪一刻？',
+          `
+ <p>建议默认用 <b>A 场景居中</b>。左侧找工程，中间看游戏，右侧追问。要做长篇策划时再切 C，测试手感时点“专注预览”。位置由人选择，收到消息时不自动换边。</p>
+ ${thumbnails()}<h3>用同一次跳跃比较</h3>
+ <p>在候选回放选第 19 步，点左侧弹板，再带入对话。写一句草稿后，用底栏切换布局。点“看触铃瞬间”，观察视线要从哪里移到哪里。最后对比原版，看看是否还记得引用的是哪一帧。</p>
+ <table><thead><tr><th>布局</th><th>适合</th><th>代价</th></tr></thead><tbody>
+ <tr><td>A　场景居中</td><td>反复看效果、点对象、改一处</td><td>长回复容易换行</td></tr>
+ <tr><td>B　左侧对话</td><td>从会话接着提需求，再看右侧效果</td><td>对话和导航相邻，左侧文字密集</td></tr>
+ <tr><td>C　对话为主</td><td>左边保留预览，主要区域读长文和规则</td><td>场景缩小，小目标更难点选</td></tr>
+ </tbody></table>
+ <h3>实测空间</h3>
+ <p>同一段 16∶9 回放、相同输入和导航。A、B 只互换位置，C 将主区约 58% 留给对话。下表使用默认分栏，尺寸单位为 CSS 像素。</p>
+ <table><thead><tr><th>窗口</th><th>A / B 画面</th><th>C 画面</th><th>专注画面</th></tr></thead><tbody><tr><td>775×540</td><td>381×214</td><td>272×153</td><td>663×373</td></tr><tr><td>1024×768</td><td>630×354</td><td>367×206</td><td>1024×576</td></tr><tr><td>1280×800</td><td>682×384</td><td>414×233</td><td>1091×614</td></tr><tr><td>1440×900</td><td>772×434</td><td>470×264</td><td>1269×714</td></tr><tr><td>1920×1080</td><td>1245×700</td><td>672×378</td><td>1589×894</td></tr></tbody></table><p>在 1280 × 800 下，A 或 B 的对话宽 358，C 为 627。A 收起导航后，画面从 682 × 384 增至 828 × 466，对话不变。窗口高度有限时，16∶9 画面仍会受高度限制。</p>
+ <p>窄窗优先收起导航。小于 675 像素时，预览与对话使用顶部页签。可以从上方缩略图对比桌面布局。几何尺寸只说明可用空间。左右偏好、阅读效率和误操作率仍需创作者实测。</p>
+ <h3>研究依据</h3>
+<p><a href="https://docs.unity.com/en-us/unity-spark/create/workspace/ui/ui-reference" target="_blank" rel="noopener">Unity Spark · 布局参考</a> 中，新项目默认把主要空间交给对话，场景留在窄栏。编辑布局则让场景变大，对话放在左侧。对太初的启发是把“讨论玩法”和“反复试一处”分开，保留同一条会话。</p>
+ <p><a href="https://code.visualstudio.com/docs/agents/run/chat-view" target="_blank" rel="noopener">VS Code · Chat view</a> 允许在编辑区旁显示、放大或隐藏对话。<a href="https://support.claude.com/en/articles/17153992-what-are-artifacts-and-how-do-i-use-them" target="_blank" rel="noopener">Claude · Artifacts</a> 将作品与对话并排。两者说明可以保持作品和对话的联系，无法证明左右哪边更快。</p>
+ <p><a href="https://docs.godotengine.org/en/stable/tutorials/editor/game_embedding.html" target="_blank" rel="noopener">Godot · 嵌入游戏</a> 将运行画面、选择和控制放在同一工作区。<a href="https://docs.unity.com/en-us/unity-spark/create/assistant/tweaks/use-tweaks-play-mode" target="_blank" rel="noopener">Unity Spark · Play 模式</a> 放大场景时收起停靠窗口。这启发我们把暂停点选和专注查看做成独立状态。</p>
+ <p>太初已有<a href="../../src/renderer/main.tsx">左侧导航、编辑视图和右侧对话</a>，以及<a href="../../src/renderer/ui/PaneDivider.tsx">可调分隔条</a>和<a href="../../src/renderer/ui/DiscussionSurface.tsx">画面标注</a>。建议扩展引用内容，记录对象、候选和时刻。悬停时不要抢占游戏输入。</p>
+ <p class="sub">对照的是工作台布局。关卡为示意画面，轨迹来自双弹板 Godot 实验。本页没有连接 Cocos、模型或真实工程。保留、对话与引用只在本页生效。</p>`,
+        )
+      }
+      all('[data-sample]').forEach(
+        (b) =>
+          (b.onclick = () => {
+            sample(b.dataset.sample)
+            mobile('scene')
+          }),
+      )
+      all('[data-layout]').forEach((b) => (b.onclick = () => use(b.dataset.layout)))
+      all('#mobileTabs button').forEach((el, i) => (el.onclick = () => mobile(i ? 'chat' : 'scene')))
+      $('back').onclick = () => cycle(-1)
+      $('forward').onclick = () => cycle(1)
+      $('reset').onclick = reset
+      $('play').onclick = () => (timer ? pause() : run())
+      $('replay').onclick = () => {
+        time = 0
+        paint()
+        run()
+      }
+      $('time').oninput = () => seek(+$('time').value)
+      $('prev').onclick = () => seek(time - 1)
+      $('next').onclick = () => seek(time + 1)
+      for (const id of ['left', 'right']) $(id).onclick = () => pick(id)
+      $('attach').onclick = () => {
+        pin()
+        if (focus) setFocus(false)
+        mobile('chat')
+        $('draft').focus()
+      }
+      $('chip').onclick = unpin
+      $('send').onclick = post
+      $('draft').oninput = () => {
+        $('send').disabled = !$('draft').value.trim()
+      }
+      $('draft').onkeydown = (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+          e.preventDefault()
+          post()
+        }
+      }
+      $('viewCandidate').onclick = () => {
+        sample('local', 0)
+        mobile('scene')
+        run()
+      }
+      $('keep').onclick = () => keep(!kept)
+      $('showBase').onclick = () => {
+        sample('base')
+        mobile('scene')
+      }
+      $('showBell').onclick = () => {
+        sample('high', 25)
+        mobile('scene')
+      }
+      $('studyButton').onclick = study
+      $('close').onclick = () => $('dialog').close()
+      $('focus').onclick = () => setFocus(!focus)
+      $('navToggle').onclick = () => {
+        manual = !shell.classList.contains('slim')
+        compact()
+      }
+      $('studio').onclick = () => {
+        mobile('scene')
+        $('play').focus()
+      }
+      $('threadLink').onclick = () => {
+        mobile('chat')
+        $('draft').focus()
+      }
+      $('expandChat').onclick = () => use(variant === 'c' ? 'a' : 'c')
+      $('about').onclick = () =>
+        openInfo(
+          '原型说明',
+          '<p>这是工作台布局对照。切换原版、候选和过高，或拖动进度条。暂停时点选左、右弹板，点击“带入对话”后，引用会固定在选定的版本和时刻。</p><p>拖动中间分隔条调整宽度，双击恢复。左右方向键切换方案。Esc 退出专注。重置会清空本页草稿和模拟回复。</p><p>这段演示使用 Godot 实验的高度和事件，画面为原创示意。回复按固定规则读取样例，不执行指令，不写入文件。<a href="../../docs/GamePack-map.html">查看架构研究</a></p>',
+        )
+      $('assets').onclick = () => {
+        openInfo(
+          '关卡对象',
+          '<p>两个同源实例。点选后可将该实例和当前回放时刻带入对话。</p><div class="actions"><button id="objL">左侧弹板 · ' +
+            shots[shot].speed +
+            ' px/s</button><button id="objR">右侧弹板 · 360 px/s</button></div>',
+        )
+        ;['objL', 'objR'].forEach(
+          (id, i) =>
+            ($(id).onclick = () => {
+              pick(i ? 'right' : 'left')
+              $('dialog').close()
+              mobile('scene')
+            }),
+        )
+      }
+      function setWidth(w) {
+        main.style.setProperty(
+          '--custom',
+          Math.round(Math.min(main.clientWidth - 312, Math.max(266, w))) + 'px',
+        )
+      }
+      bar.onpointerdown = (e) => {
+        dragging = true
+        bar.setPointerCapture(e.pointerId)
+        shell.classList.add('resizing')
+      }
+      bar.onpointermove = (e) => {
+        if (!dragging) return
+        const r = main.getBoundingClientRect()
+        setWidth((variant === 'b' ? e.clientX - r.left : r.right - e.clientX) - 4)
+      }
+      bar.onlostpointercapture = () => {
+        dragging = false
+        shell.classList.remove('resizing')
+      }
+      bar.ondblclick = () => main.style.removeProperty('--custom')
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && focus && !$('dialog').open) setFocus(false)
+        if (
+          e.defaultPrevented ||
+          $('dialog').open ||
+          e.isComposing ||
+          e.altKey ||
+          e.ctrlKey ||
+          e.metaKey ||
+          e.target.matches('textarea,input') ||
+          !['ArrowLeft', 'ArrowRight'].includes(e.key)
+        )
+          return
+        e.preventDefault()
+        const step = e.key === 'ArrowLeft' ? -1 : 1
+        if (e.target === bar) setWidth($('chat').clientWidth + step * (variant === 'b' ? 16 : -16))
+        else cycle(step)
+      })
+      window.addEventListener('resize', compact)
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) pause()
+      })
+      sample(shot)
+      pick(selected)
+      pin()
+      keep(false)
+      compact()
+      mobile('scene')
+      use(variant)
+      $('send').disabled = true
+    </script>
+  </body>
+</html>

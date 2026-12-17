@@ -1,0 +1,190 @@
+import { studios } from './studio/host.ts'
+import { skillLibrary } from './skills.ts'
+import { shortcuts } from './chatContext.ts'
+import { headlessHandler } from './toolCatalog.ts'
+import { conversations } from './chat.ts'
+import { commands } from './commands.ts'
+import { execution } from './execution.ts'
+import { proposals } from './proposals.ts'
+import { randomUUID } from 'node:crypto'
+import { runtime } from '../shared/piRuntime.ts'
+import { modelSession } from './modelSession.ts'
+import { providerHost } from './providers.ts'
+import { viewRevocations } from './viewRevocations.ts'
+import { recordSuggestion } from './recordSuggestion.ts'
+import { publicationWarning, readPublished } from './artifacts.ts'
+import type { workspace } from './store.ts'
+import {
+  protocolVersion,
+  fail,
+  type ModelRequest,
+  type Save,
+  type ExtensionRequest,
+  type Snapshot,
+  type Result,
+} from '../shared/protocol.ts'
+
+export function workspaceHost(
+  store: ReturnType<typeof workspace>,
+  broadcast: (snapshot: Snapshot) => void,
+  temporary = false,
+) {
+  let modelGeneration = randomUUID()
+  const host = providerHost(
+    snapshot,
+    changed,
+    (generation, target) => {
+      views.forget(generation, target)
+      agent.detach(generation, target)
+      if (target) return auth.dropTickets(generation, target)
+      auth.revoke(generation)
+      projects.revoke(generation)
+      tasks.abort(generation)
+      suggestions.abort(generation)
+    },
+    temporary,
+  )
+  const { providers, diagnostics, mount } = host
+  const initial = store.snapshot()
+  const library = skillLibrary(initial.directory)
+  let catalog = library.scan()
+  const warning = publicationWarning(initial.directory, initial.artifacts)
+  if (warning) diagnostics.push(warning)
+  const tasks = execution(store, host, snapshot, changed, async (i, p) => ({
+    studio: await projects.dispatch(i, p),
+    snapshot: snapshot(),
+  }))
+  const projects = studios(
+    initial,
+    host,
+    tasks,
+    publishSnapshot,
+    () => store.snapshot(),
+    () => modelGeneration,
+  )
+
+  const auth = commands(snapshot, host, tasks, projects.claimed)
+  const views = viewRevocations(host, auth.dropTickets, publishSnapshot)
+  const { check } = auth
+  let sequence = 0
+  function snapshot(): Snapshot {
+    const config = runtime()
+    const info = config?.agent
+    return {
+      ...store.snapshot(),
+      protocolVersion,
+      agent: info,
+      chatEnabled: !!info,
+      steering: true,
+      shortcuts: shortcuts(!!info, catalog),
+      modelGeneration,
+      nativeTools: config?.nativeTools ? true : undefined,
+      pi: !!info && providers.some((p) => p.kind === 'canvas'),
+      sequence,
+      catalogRevision: host.revision(),
+      extensions: providers,
+      studios: projects.list(),
+      diagnostics,
+      running: tasks.running(),
+      revocations: views.snapshot(),
+    }
+  }
+  function publishSnapshot() {
+    sequence++
+    broadcast(snapshot())
+  }
+  function changed() {
+    agent.invalidate()
+    publishSnapshot()
+  }
+  const agent = proposals(snapshot, check, store.setTool, changed, views, (id, line) => {
+    if (store.recordOutcome(id, line)) publishSnapshot()
+  })
+  const operations = {
+    compute: tasks.compute,
+    snapshot,
+    check,
+    studioTools: projects.tools,
+    diagnose: projects.diagnose,
+  }
+  const chat = conversations(store, publishSnapshot, agent, snapshot, library, operations)
+  const suggestions = recordSuggestion(operations)
+  const busy = () => suggestions.busy() || agent.busy() || chat.busy()
+  const model = modelSession(snapshot, busy, () => {
+    modelGeneration = randomUUID()
+    publishSnapshot()
+  })
+  function save(x: Save) {
+    if (!auth.canSave(x.id)) fail('ID_MISMATCH')
+    return store.save(x)
+  }
+  async function handle(x: ExtensionRequest | ModelRequest): Promise<Result> {
+    if (x.op === 'studioRead') return { ...(await projects.read(x)), snapshot: snapshot() }
+    if (x.op === 'viewAck' || x.op === 'cancel') {
+      if (x.workspaceId !== snapshot().workspaceId) fail('DENIED')
+      if (x.op === 'viewAck') {
+        views.acknowledge(x)
+        agent.revoked(x)
+      } else if (!views.freeze(x)) {
+        await auth.handle(x, agent)
+      }
+      changed()
+      return { snapshot: snapshot() }
+    }
+    if (x.op === 'refreshSkills') {
+      if (x.workspaceId !== initial.workspaceId) fail('DENIED')
+      const next = library.scan()
+      if (JSON.stringify(next) !== JSON.stringify(catalog)) {
+        catalog = next
+        publishSnapshot()
+      }
+      return { snapshot: snapshot() }
+    }
+    if (x.op === 'resolve') return tasks.resolve(x.intent, { id: x.provider, version: x.version })
+    if (x.op === 'model') return model(x)
+    if (x.op === 'propose' && suggestions.busy()) fail('BUSY')
+    if (x.op === 'toggle') return host.change(x)
+    if (x.op === 'suggest') {
+      if (busy()) fail('BUSY')
+      return suggestions.suggest(x)
+    }
+    if (x.op === 'readResult') {
+      const s = snapshot()
+      if (x.workspaceId !== s.workspaceId) fail('DENIED')
+      return { snapshot: s, ...readPublished(s, x.id) }
+    }
+    if (
+      x.op === 'propose' ||
+      x.op === 'revise' ||
+      x.op === 'dismiss' ||
+      x.op === 'remember' ||
+      x.op === 'feedback' ||
+      x.op === 'undone' ||
+      x.op === 'forget'
+    )
+      return agent.handle(x)
+    return auth.handle(x, agent)
+  }
+  return {
+    snapshot,
+    working: () => tasks.working() || projects.working(),
+    save,
+    changed,
+    handle,
+    chat(...args: Parameters<typeof chat.handle>) {
+      if (suggestions.busy() && args[0].op === 'chat') fail('CHAT_BUSY')
+      return chat.handle(...args)
+    },
+    tools: headlessHandler(operations),
+    changeThread: chat.change,
+    mount,
+    stop() {
+      projects.stop()
+      views.stop()
+      suggestions.abort()
+      chat.stop()
+      agent.clear()
+      tasks.abort()
+    },
+  }
+}

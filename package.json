@@ -1,0 +1,49 @@
+{
+  "name": "taichu",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./studio": { "types": "./src/studio.ts", "default": "./dist/studio.js" }
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "scripts": {
+    "core": "node src/core/main.ts",
+    "cli": "node src/cli.ts",
+    "build": "tsc && node scripts/assemble.ts",
+    "studio:sdk": "node scripts/studio-sdk.ts",
+    "start": "npm run build && node src/desktop/start.ts",
+    "video": "npm run build && node scripts/video.ts",
+    "test": "npm run build && node --test --test-timeout=30000 --test-concurrency=1 --test-reporter=./scripts/test-budget.mjs tests/*.test.ts",
+    "test:core": "node --test --test-timeout=30000 tests/core.test.ts",
+    "typecheck:host": "tsc -p tsconfig.host.json",
+    "typecheck": "tsc -p tsconfig.check.json",
+    "test:architecture": "node --test tests/architecture.test.ts",
+    "test:fast": "node --test tests/architecture.test.ts tests/contracts.test.ts tests/dependencies.test.ts tests/rpc.test.ts tests/history.test.ts",
+    "test:visual": "npm run build && node tests/visual.ts",
+    "verify": "npm run typecheck && npm test && node tests/visual.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "electron": "43.8.3",
+    "playwright-core": "1.66.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/server": "2.5.0",
+    "@napi-rs/canvas": "1.2.1",
+    "jiti": "2.7.0",
+    "lucide-react": "1.91.0",
+    "react-markdown": "10.1.0",
+    "yaml": "2.9.0",
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,152 @@
+diff --git a/src/renderer/chat/Composer.tsx b/src/renderer/chat/Composer.tsx
+index f69cdcb..05d1e68 100644
+--- a/src/renderer/chat/Composer.tsx
++++ b/src/renderer/chat/Composer.tsx
+@@ -17,9 +17,11 @@ import {
+   Puzzle,
+   RotateCcw,
+   Settings,
++  Search,
+   X,
+ } from 'lucide-react'
+ import { ModelIcon } from '../ui/Icons.tsx'
++import { additions } from './additions.ts'
+ import type { Chat } from './useChat.ts'
+ 
+ type Props = {
+@@ -28,6 +30,7 @@ type Props = {
+   state: DesktopState
+   busy: boolean
+   manage: () => void
++  search: () => void
+   onProvider: (p: Provider) => void
+   models: () => void
+   switchModel: (id: string) => void
+@@ -39,6 +42,7 @@ export function Composer({
+   busy,
+   editor,
+   manage,
++  search,
+   onProvider,
+   models,
+   switchModel,
+@@ -107,6 +111,15 @@ export function Composer({
+     input.value = ''
+     field.current?.focus()
+   }
++  function searchFromInput() {
++    // Native dialog.close() restores focus to the previous element.
++    field.current?.focus({ preventScroll: true })
++    search()
++  }
++  const actions = {
++    search: { title: '搜索对话', Icon: Search, open: searchFromInput },
++    models: { title: '管理模型', Icon: Settings, open: models },
++  }
+   const more = menu === 'more' || menu === 'files'
+   return (
+     <div className="entry" ref={root}>
+@@ -317,6 +330,15 @@ export function Composer({
+               计划模式<small>{canChat ? '本轮只规划步骤，不执行操作' : '需要配置模型'}</small>
+               {chat.input.plan && <Check />}
+             </button>
++            {Array.from(additions, (id) => {
++              const { title, Icon, open } = actions[id]
++              return (
++                <button key={id} onClick={() => run(open)}>
++                  <Icon />
++                  {title}
++                </button>
++              )
++            })}
+             {(text || attachments.length > 0) && (
+               <button onClick={() => run(discard)}>
+                 <X />
+diff --git a/src/renderer/chat/additions.ts b/src/renderer/chat/additions.ts
+new file mode 100644
+index 0000000..bf1c0e1
+--- /dev/null
++++ b/src/renderer/chat/additions.ts
+@@ -0,0 +1,23 @@
++/// <reference types="vite/client" />
++
++// Only host actions are selectable. Read declarations as text so one malformed
++// file cannot prevent other entries from loading.
++const files = import.meta.glob<string>('./additions/*.json', {
++  eager: true,
++  query: '?raw',
++  import: 'default',
++})
++export const additions = new Set<'search' | 'models'>()
++for (const raw of Object.values(files)) {
++  try {
++    const item = JSON.parse(raw)
++    if (
++      item &&
++      Object.keys(item).length === 1 &&
++      (item.action === 'search' || item.action === 'models')
++    )
++      additions.add(item.action)
++  } catch {
++    // Ignore malformed JSON.
++  }
++}
+diff --git a/src/renderer/chat/additions/models.json b/src/renderer/chat/additions/models.json
+new file mode 100644
+index 0000000..2a2b7d4
+--- /dev/null
++++ b/src/renderer/chat/additions/models.json
+@@ -0,0 +1 @@
++{"action":"models"}
+diff --git a/src/renderer/chat/additions/search.json b/src/renderer/chat/additions/search.json
+new file mode 100644
+index 0000000..3a5aec9
+--- /dev/null
++++ b/src/renderer/chat/additions/search.json
+@@ -0,0 +1 @@
++{"action":"search"}
+diff --git a/src/renderer/main.tsx b/src/renderer/main.tsx
+index dac8e12..02bb81b 100644
+--- a/src/renderer/main.tsx
++++ b/src/renderer/main.tsx
+@@ -184,6 +184,10 @@ function App() {
+   }, [key, tab, collapsed, chat.thread, current?.last, current?.pinned])
+   const pageName = tab === 'home' && hasMessages ? '对话' : pages[tab]
+   useLayoutEffect(() => focusCanvas(false), [key, tab, target, focus])
++  function openSearch() {
++    find('')
++    show('搜索')
++  }
+   const dialog = dialogProps.ref
+   useEffect(() => {
+     const off = api.listen(set)
+@@ -198,8 +202,7 @@ function App() {
+         !document.querySelector('dialog[open]')
+       ) {
+         e.preventDefault()
+-        find('')
+-        show('搜索')
++        openSearch()
+       }
+     }
+     window.addEventListener('keydown', keys)
+@@ -468,6 +471,7 @@ function App() {
+       busy={busy}
+       editor={editor}
+       manage={manage}
++      search={openSearch}
+       onProvider={(p) => chooseProvider(p.id)}
+       models={() => settings('models')}
+       switchModel={(id) =>
+@@ -485,10 +489,7 @@ function App() {
+       className="icon"
+       title="搜索 ⌘ K"
+       aria-label={label}
+-      onClick={() => {
+-        find('')
+-        show('搜索')
+-      }}
++      onClick={openSearch}
+     >
+       <Search />
+     </button>

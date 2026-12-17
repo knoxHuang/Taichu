@@ -1,0 +1,257 @@
+.popup {
+  position: fixed;
+  position-anchor: --composer;
+  position-area: top span-right;
+  align-self: end;
+  justify-self: start;
+  width: min(336px, 100% - 8px);
+  margin-bottom: 6px;
+  max-height: min(400px, 100% - var(--band) - 12px);
+  padding: 5px;
+  border: 1px solid var(--rim);
+  border-radius: var(--radius);
+  box-shadow: var(--floating);
+  background: var(--raised);
+  overflow: auto;
+  overscroll-behavior: contain;
+  z-index: 30;
+}
+
+.popup.modelPicker {
+  position-area: top span-left;
+  justify-self: end;
+  width: min(360px, 100% - 8px);
+}
+.popup small {
+  display: block;
+  margin: 4px 8px;
+}
+.popup button {
+  width: 100%;
+  padding: 5px 8px;
+  min-height: 30px;
+  gap: 8px;
+  justify-content: start;
+  text-align: left;
+}
+.popup button .cut {
+  text-align: left;
+}
+.popup button small {
+  margin: 0 0 0 auto;
+}
+.popup button[aria-pressed='true'] {
+  background: var(--hover);
+}
+.popup .lucide-check {
+  color: var(--accent);
+}
+.modelPicker button:last-child svg:last-child {
+  margin-left: auto;
+}
+.picker label {
+  padding: 3px 8px;
+  color: var(--sub);
+}
+.picker label input {
+  flex: 1;
+  border: none;
+  padding: 5px;
+  background: none;
+  color: var(--text);
+}
+.popup hr {
+  margin-inline: 4px;
+}
+.popup kbd {
+  color: var(--sub);
+  font: 12px system-ui;
+}
+
+.homeMeta .where,
+.top .where,
+.workspaceBar,
+.workspaceRow {
+  anchor-scope: --workspace;
+  anchor-name: --workspace;
+}
+.popup.picker {
+  position-anchor: --workspace;
+  width: min(288px, 100% - 8px);
+}
+.top .picker {
+  position-area: bottom span-right;
+  max-height: min(400px, 100% - 14px);
+  align-self: start;
+  margin: 5px 0 0;
+}
+
+.nav .where {
+  flex: none;
+}
+.nav .picker {
+  position-area: right span-bottom;
+  align-self: start;
+  margin: 0 0 0 10px;
+  max-height: min(380px, 100% - 8px);
+  width: 252px;
+}
+.workspaceRow .picker {
+  width: 184px;
+}
+
+/* The menu shares the composer's anchor. Only the results scroll. */
+.shortcutMenu {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  gap: 4px;
+  max-height: min(390px, 100% - var(--band) - 10px);
+  --icon: 15px;
+}
+.editing .shortcutMenu,
+.editing .shortcutInfo {
+  position-area: top span-left;
+  justify-self: end;
+  width: min(336px, anchor-size(width));
+}
+.shortcutTabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  background: var(--field);
+  border-radius: 9px;
+}
+.shortcutTabs button {
+  justify-content: center;
+  min-height: 28px;
+  gap: 4px;
+  padding: 3px;
+  font-size: var(--caption);
+  color: var(--sub);
+}
+.shortcutTabs b {
+  font:
+    600 14px/1.2 ui-monospace,
+    monospace;
+}
+.shortcutTabs button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--chosen);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.shortcutSearch,
+.shortcutHint,
+.noShortcut {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sub);
+  padding: 6px 9px;
+  font-size: var(--caption);
+}
+.shortcutSearch {
+  border-bottom: 1px solid var(--line);
+  min-height: 30px;
+}
+.shortcutSearch input {
+  flex: 1;
+  padding: 0;
+  border: none;
+  background: none;
+  outline: none;
+  color: var(--ink);
+}
+.shortcutRows {
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scroll-padding: 3px;
+}
+.shortcutRows button {
+  padding: 7px 9px;
+  gap: 10px;
+  min-height: 34px;
+}
+.shortcutRows button > svg:first-child {
+  color: var(--sub);
+}
+.shortcutRows button[data-current='true']:enabled {
+  background: var(--hover);
+  color: var(--ink);
+}
+.shortcutRows button[data-current='true'] > svg:first-child {
+  color: var(--accent);
+}
+.shortcutCopy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.shortcutRows .shortcutCopy small {
+  margin: 0;
+  font-size: 11.5px;
+}
+.shortcutRows[data-section='/'] .shortcutCopy {
+  flex-direction: row;
+  align-items: center;
+  flex: 1;
+  gap: 12px;
+}
+.shortcutRows[data-section='/'] .shortcutCopy > span {
+  min-width: 82px;
+  font-family: ui-monospace, monospace;
+}
+.shortcutRows[data-section='/'] button {
+  min-height: 39px;
+}
+.shortcutRows button {
+  padding-block: 6px;
+}
+.shortcutHint {
+  flex-shrink: 0;
+}
+.shortcutMenu .shortcutSearch input {
+  min-height: 0;
+}
+.shortcutCopy + svg {
+  margin-left: auto;
+}
+.shortcutRows button > small {
+  font-size: 11px;
+}
+.shortcutHint {
+  padding: 5px 7px 2px;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.shortcutHint kbd {
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  padding-inline: 3px;
+  font-size: 10.5px;
+}
+.noShortcut {
+  justify-content: center;
+  min-height: 64px;
+  overflow-wrap: anywhere;
+}
+.shortcutInfo {
+  padding: 12px;
+  display: grid;
+  gap: 7px;
+}
+.shortcutInfo p,
+.shortcutInfo small {
+  font-size: var(--caption);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.shortcutInfo button {
+  justify-content: center;
+  background: var(--hover);
+}

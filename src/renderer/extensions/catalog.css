@@ -1,0 +1,140 @@
+.catalog {
+  width: min(100%, 960px);
+  margin-inline: auto;
+  padding: 0 var(--page-pad) var(--page-pad);
+  overflow: auto;
+  scroll-padding-top: 88px;
+}
+.catalogHeading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--page-pad) 0 18px;
+  gap: 12px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.catalog .search {
+  width: min(40%, 230px);
+  --icon: 15px;
+  font-size: var(--caption);
+}
+.catalog .search:focus-within {
+  border-color: var(--accent);
+}
+.catalog .search input:focus {
+  outline: none;
+}
+.catalog .empty {
+  padding: 15vh 0;
+}
+.catalog .empty svg {
+  width: 32px;
+  height: 32px;
+  color: var(--accent);
+}
+.catalog [role='status'] {
+  padding-block: 12px;
+  color: var(--warning);
+}
+.capability {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0 14px;
+  padding: 18px 3px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.capIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: var(--chosen);
+  color: var(--accent);
+  border-radius: 11px;
+  --icon: 22px;
+}
+.capability:has(.enter:disabled) .capIcon {
+  color: var(--sub);
+  background: var(--hover);
+}
+.capSummary > .line {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.capSummary h2 {
+  font-size: 15px;
+}
+.capSummary .line small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.capSummary .line small::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.capSummary .ready {
+  color: var(--accent);
+}
+.capSummary .waiting {
+  color: var(--warning);
+}
+.capSummary p {
+  margin-block: 4px;
+  color: var(--text);
+}
+.capActions button {
+  min-height: 30px;
+  font-size: var(--caption);
+  padding-inline: 12px;
+}
+.capActions .enter {
+  color: var(--accent);
+  background: var(--chosen);
+}
+.capActions .enter:enabled:hover {
+  background: var(--accent);
+  color: var(--field);
+}
+.capability details {
+  display: contents;
+  font-size: var(--caption);
+  color: var(--text);
+}
+.capability summary {
+  padding: 6px 0;
+}
+.capability details::details-content {
+  grid-column: 2/-1;
+}
+.capability details[open]::details-content {
+  margin-top: 8px;
+}
+.capability details .line {
+  gap: 16px;
+  padding-block: 3px;
+}
+.capability details small {
+  flex: none;
+}
+.savedTools {
+  padding-block: 18px;
+}
+.savedTools .saved {
+  margin-top: 10px;
+  justify-content: space-between;
+}
+@media (max-width: 900px) {
+  .capability {
+    column-gap: 9px;
+  }
+  .capSummary p {
+    font-size: var(--caption);
+  }
+}

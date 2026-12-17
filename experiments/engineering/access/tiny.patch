@@ -1,0 +1,12 @@
+diff --git a/src/renderer/chat/Composer.tsx b/src/renderer/chat/Composer.tsx
+index f69cdcb..eb13230 100644
+--- a/src/renderer/chat/Composer.tsx
++++ b/src/renderer/chat/Composer.tsx
+@@ -323,6 +323,7 @@ export function Composer({
+                 放弃草稿…
+               </button>
+             )}
++            <button onClick={() => run(models)}><Settings />管理模型</button>
+             {!!available.length && (
+               <>
+                 <hr />

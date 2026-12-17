@@ -1,0 +1,3 @@
+interface:
+  display_name: "Taichu Verify"
+  short_description: "复核太初验收证据与实际入口，对照评估 Agent 和运行时技能效果"

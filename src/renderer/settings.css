@@ -1,0 +1,290 @@
+.preferences h2 {
+  margin: 14px 10px 8px;
+}
+.preferences .wordmark {
+  display: flex;
+  gap: var(--gap);
+  align-items: center;
+  font-size: 13px;
+  color: var(--sub);
+  margin: 10px;
+}
+.preferences .wordmark .mark {
+  width: 17px;
+}
+.settingsPage {
+  width: min(clamp(840px, 68vw, 980px), 100%);
+  min-height: 0;
+  overflow: auto;
+  padding: var(--page-pad);
+  margin-inline: auto;
+}
+.settingsPage > h1,
+.pageTitle {
+  margin-bottom: 5px;
+}
+.settingLine,
+.archiveRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding: 7px 0;
+  min-height: 40px;
+}
+.settingLine > svg,
+.settingLine p,
+.instructions p,
+.generalPage .block > p,
+.archivePage > p {
+  color: var(--sub);
+}
+.settingLine .grow {
+  overflow-wrap: anywhere;
+}
+.settingLine p {
+  font-size: var(--caption);
+  margin-top: 2px;
+}
+.block,
+.archiveGroup {
+  padding: 12px 16px;
+  border-radius: 11px;
+  background: var(--side);
+  box-shadow: var(--edge);
+  margin-top: 14px;
+}
+.block h3 {
+  font-size: var(--caption);
+  color: var(--sub);
+  margin-bottom: 7px;
+}
+.listline {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.listline:last-child {
+  padding-bottom: 0;
+}
+.modelGroup .importModel {
+  color: var(--sub);
+  --icon: 14px;
+  font-weight: 400;
+  min-height: 24px;
+  padding: 2px 5px;
+}
+.modelGlyph {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--raised);
+  border-radius: var(--r);
+  border: 1px solid var(--rim);
+}
+.modelDescription {
+  display: grid;
+  gap: 3px;
+  font-weight: 400;
+  overflow: hidden;
+}
+.modelDescription strong {
+  font-weight: 600;
+}
+.checkModel {
+  padding: 0;
+}
+.using svg,
+.planning svg {
+  color: var(--accent);
+}
+.testConnection {
+  display: none;
+  gap: var(--gap);
+  align-items: center;
+  font-size: var(--caption);
+  margin-inline: 6px;
+}
+.checkModel:is(:hover, :focus-visible) .using {
+  display: none;
+}
+.checkModel:is(:hover, :focus-visible, .reconnect) .testConnection {
+  display: inline-flex;
+}
+.reconnect {
+  color: var(--warning);
+}
+.generalPage .block > p {
+  margin-top: 8px;
+}
+.instructions {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.instructions label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.instructions > label {
+  font-weight: 550;
+}
+.instructions label small {
+  font-weight: 400;
+}
+.instructions p {
+  margin: 4px 0 9px;
+}
+.instructions textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  line-height: 1.5;
+  padding: 8px 10px;
+  background: var(--field);
+  margin-bottom: 8px;
+}
+.instructions input {
+  margin: 0;
+}
+.instructions .line {
+  flex-wrap: wrap;
+}
+.conflict {
+  margin-bottom: 10px;
+  max-height: 26vh;
+  overflow: auto;
+  border-radius: var(--radius);
+}
+.conflict pre,
+dialog pre {
+  overflow: auto;
+  max-height: 20vh;
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 8px;
+  background: var(--field);
+  border-radius: var(--radius);
+  font: inherit;
+}
+.modelNotice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.modelNotice[role='status'] {
+  color: var(--accent);
+}
+.modelNotice[role='alert'] {
+  border-radius: var(--radius);
+  padding: 8px 10px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rotating {
+    animation: spin 1s linear infinite;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.modelDialog {
+  width: min(480px, 90%);
+  max-height: 94vh;
+}
+.modelDialog .dialogBody {
+  position: relative;
+  padding: 18px;
+  gap: 11px;
+  max-height: calc(94vh - 2px);
+}
+.modelDialog .close {
+  position: absolute;
+  right: 12px;
+  top: 14px;
+}
+.modelForm {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.modelFields {
+  align-items: start;
+  gap: 12px;
+}
+.modelIdentifier {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+}
+.modelForm label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  align-items: stretch;
+}
+.modelForm :is(input:not([type='checkbox']), select) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+}
+.modelForm label.clearKey {
+  flex-direction: row;
+  align-items: center;
+}
+.modelForm input[type='password']:placeholder-shown:not(:focus) {
+  opacity: 0.66;
+}
+.modelIdentifier button {
+  height: 34px;
+}
+.modelActions {
+  position: sticky;
+  bottom: -18px;
+  padding: 12px 0 0;
+  background: var(--raised);
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 890px) {
+  .preferences {
+    width: 158px;
+  }
+}
+@media (max-height: 614px) {
+  .settingsPage {
+    padding-block: 14px;
+  }
+  .settingLine {
+    min-height: 36px;
+    padding-block: 5px;
+  }
+  .block,
+  .archiveGroup {
+    margin-top: 10px;
+    padding: 10px 13px;
+  }
+  .modelDialog .dialogBody {
+    padding: 14px 16px;
+    gap: 8px;
+  }
+  .modelForm {
+    gap: 8px;
+  }
+  .modelActions {
+    bottom: -14px;
+  }
+}

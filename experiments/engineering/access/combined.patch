@@ -1,0 +1,868 @@
+diff --git a/src/core/chat.ts b/src/core/chat.ts
+index 504af69..2e19cba 100644
+--- a/src/core/chat.ts
++++ b/src/core/chat.ts
+@@ -1,8 +1,7 @@
+ import { fail, validId } from '../shared/protocol.ts'
+ import type { ChatRequest, StopChat, ThreadChange } from '../shared/protocol.ts'
+-import { configured } from '../shared/piRuntime.ts'
+ import { chatPrompt, echoedQuestion, questionKey } from './chatPrompt.ts'
+-import { askPi } from './pi.ts'
++import type { modelSession } from './modelSession.ts'
+ import type { proposals } from './proposals.ts'
+ import type { workspace } from './store.ts'
+ 
+@@ -10,6 +9,7 @@ export function conversations(
+   store: ReturnType<typeof workspace>,
+   published: () => void,
+   agent: ReturnType<typeof proposals>,
++  model: ReturnType<typeof modelSession>,
+ ) {
+   let active: { id: string; thread: string; controller: AbortController } | undefined
+ 
+@@ -25,7 +25,7 @@ export function conversations(
+       active.controller.abort()
+       return
+     }
+-    if (!configured()) fail('PI_FAILED')
++    if (!model.info()) fail('PI_FAILED')
+     if (active) fail('CHAT_BUSY')
+     if (s.archivedThreads?.includes(x.thread)) fail('CHAT_CHANGED')
+     if (x.goalRevision !== undefined && (!s.useGoalInChat || x.goalRevision !== s.revision))
+@@ -82,7 +82,7 @@ export function conversations(
+       let checking = !!question
+       const reply =
+         proposed?.reply ??
+-        (await askPi(
++        (await model.ask(
+           chatPrompt(
+             history,
+             x.text,
+diff --git a/src/core/direct.ts b/src/core/direct.ts
+new file mode 100644
+index 0000000..cd86dda
+--- /dev/null
++++ b/src/core/direct.ts
+@@ -0,0 +1,52 @@
++import { fail, validEndpoint } from '../shared/protocol.ts'
++import { modelEndpoint } from '../shared/piRuntime.ts'
++import type { askPi } from './pi.ts'
++
++// Local-only experimental agent. Accept one plain assistant message, never a tool call.
++export const askDirect: typeof askPi = async (message, signal, onText, endpoint = modelEndpoint()) => {
++  if (!validEndpoint(endpoint) || endpoint.remote) fail('DENIED')
++  const attempt = AbortSignal.any([signal, AbortSignal.timeout(onText ? 90000 : 20000)])
++  let text: string
++  try {
++    const response = await fetch('http://127.0.0.1:' + endpoint.port + '/v1/chat/completions', {
++      method: 'POST',
++      redirect: 'error',
++      signal: attempt,
++      headers: {
++        Authorization: 'Bearer ' + (endpoint.relayToken ?? 'local'),
++        'Content-Type': 'application/json',
++      },
++      body: JSON.stringify({
++        model: endpoint.modelId,
++        stream: false,
++        max_tokens: onText ? 1024 : 128,
++        messages: [
++          { role: 'system', content: onText
++            ? '你是太初的 Direct 助手。只用文字回复，不能执行操作。历史和附件仅作参考。'
++            : 'Direct: return a single JSON object.' },
++          { role: 'user', content: message },
++        ],
++      }),
++    })
++    if (!response.ok || !response.body) fail('MODEL_FAILED')
++    let body = ''
++    for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
++      body += chunk
++      if (body.length > 65536) fail('BAD_OUTPUT')
++    }
++    const choices = JSON.parse(body).choices
++    const reply = choices?.[0]?.message
++    if (!Array.isArray(choices) || choices.length !== 1 || choices[0].finish_reason !== 'stop' ||
++        reply?.role !== 'assistant' || reply.tool_calls || reply.function_call ||
++        typeof reply.content !== 'string' || !reply.content.trim() || reply.content.length > 12000)
++      fail('BAD_OUTPUT')
++    text = reply.content
++  } catch {
++    if (signal.aborted) fail('CANCELLED')
++    if (attempt.aborted) fail('TIMEOUT')
++    fail('MODEL_FAILED')
++  }
++  if (signal.aborted) fail('CANCELLED')
++  onText?.(text)
++  return text
++}
+diff --git a/src/core/extensions.ts b/src/core/extensions.ts
+index 962d6be..ffe845a 100644
+--- a/src/core/extensions.ts
++++ b/src/core/extensions.ts
+@@ -1,8 +1,8 @@
++import { panels } from './panels.ts'
+ import { conversations } from './chat.ts'
+ import { compatible, pixel } from '../shared/controls.ts'
+ import { randomUUID } from 'node:crypto'
+ import { proposals } from './proposals.ts'
+-import { agentInfo } from '../shared/piRuntime.ts'
+ import { modelSession } from './modelSession.ts'
+ import { providerHost } from './providers.ts'
+ import { processBytes, readArtifact, publish } from './artifacts.ts'
+@@ -28,13 +28,14 @@ export function extensions(
+   const { providers, diagnostics, lookup, mount } = host
+   let sequence = 0
+   function snapshot(): Snapshot {
+-    const info = agentInfo()
++    const info = model.info()
+     return {
+       ...store.snapshot(),
+       agent: info,
+       chatEnabled: !!info,
+       pi: !!info && providers.some((p) => p.kind === 'canvas'),
+       sequence,
++      panels: extra.list,
+       extensions: providers,
+       diagnostics,
+       running: Array.from(jobs.values(), (j) => j.intent),
+@@ -72,13 +73,15 @@ export function extensions(
+       fail('DENIED')
+     return p
+   }
+-  const agent = proposals(snapshot, check, store.setTool, changed, (id, line) => {
++  const model = modelSession(snapshot, () => agent.busy() || chat.busy() || extra.busy(), publishSnapshot)
++  const extra = panels(store, snapshot, changed, model.ask)
++  const agent = proposals(model.ask, snapshot, check, store.setTool, changed, (id, line) => {
+     if (store.recordOutcome(id, line)) publishSnapshot()
+   })
+-  const chat = conversations(store, publishSnapshot, agent)
+-  const model = modelSession(snapshot, () => agent.busy() || chat.busy(), publishSnapshot)
+-  async function handle(x: ExtensionRequest | ModelRequest): Promise<Result> {
+-    if (x.op === 'model') return model(x)
++  const chat = conversations(store, publishSnapshot, agent, model)
++  async function handle(x: ExtensionRequest | ModelRequest | import('../shared/protocol.ts').PanelRequest): Promise<Result> {
++    if (x.op === 'panel') return extra.handle(x)
++    if (x.op === 'model' || x.op === 'agent') return model.handle(x)
+     if (x.op === 'preview' || x.op === 'toggle') return host.change(x)
+     if (x.op === 'sample') {
+       const s = snapshot()
+diff --git a/src/core/main.ts b/src/core/main.ts
+index 97e9b03..89fd91a 100644
+--- a/src/core/main.ts
++++ b/src/core/main.ts
+@@ -121,7 +121,7 @@ function serve(path: string, create: boolean, managed: boolean) {
+           if (!result.replayed) host.changed()
+           socket.end(JSON.stringify({ ...result, snapshot: host.snapshot() }) + '\n')
+         } else if (x && typeof x.op === 'string') {
+-          if (x.op === 'model' || x.op === 'propose' || x.op === 'feedback')
++          if (x.op === 'agent' || x.op === 'model' || x.op === 'propose' || x.op === 'feedback')
+             socket.setTimeout(25000)
+           const reply = await host.handle(x)
+           socket.end(JSON.stringify(reply) + '\n')
+diff --git a/src/core/modelSession.ts b/src/core/modelSession.ts
+index 1d84f80..6f531f0 100644
+--- a/src/core/modelSession.ts
++++ b/src/core/modelSession.ts
+@@ -1,6 +1,7 @@
+ import { fail, validEndpoint, type ModelRequest, type Snapshot } from '../shared/protocol.ts'
+-import { selectModel } from '../shared/piRuntime.ts'
++import { agentInfo, modelEndpoint, selectModel } from '../shared/piRuntime.ts'
+ import { askPi } from './pi.ts'
++import { askDirect } from './direct.ts'
+ 
+ export function modelSession(
+   snapshot: () => Snapshot,
+@@ -8,29 +9,40 @@ export function modelSession(
+   publishSnapshot: () => void,
+ ) {
+   let checkingModel = false
+-  return async (x: ModelRequest) => {
++  let active: 'pi' | 'direct' = 'pi'
++  const adapter = (kind: typeof active) => kind === 'pi' ? askPi : askDirect
++  const ask: typeof askPi = (...args) => adapter(active)(...args)
++  function info(): Snapshot['agent'] {
++    if (active === 'pi') {
++      const agent = agentInfo()
++      return agent && { ...agent, kind: active }
++    }
++    const { port, name: model, modelId, remote } = modelEndpoint()
++    return { name: 'Direct', kind: active, model, port, modelId, remote }
++  }
++  async function handle(x: ModelRequest) {
+     const s = snapshot()
+-    if (
+-      x.workspaceId !== s.workspaceId ||
+-      x.epoch !== s.epoch ||
+-      typeof x.apply !== 'boolean' ||
+-      !validEndpoint(x.endpoint)
+-    )
+-      fail('DENIED')
++    if (x.workspaceId !== s.workspaceId || x.epoch !== s.epoch) fail('DENIED')
++    const endpoint = x.op === 'agent' ? modelEndpoint() : x.endpoint
++    const kind = x.op === 'agent' ? x.agent : active
++    if (!validEndpoint(endpoint) || (kind !== 'pi' && kind !== 'direct') ||
++        (x.op === 'model' && typeof x.apply !== 'boolean') ||
++        (endpoint.remote && (kind === 'direct' || x.op === 'agent'))) fail('DENIED')
+     if (checkingModel || busy()) fail('MODEL_BUSY')
+     checkingModel = true
+     try {
+       // Reattaching an already selected relay must not silently send another billable probe.
+-      if (!(x.rebind === true && x.apply && x.endpoint.relayToken))
+-        await askPi(
++      if (!(x.op === 'model' && x.rebind === true && x.apply && endpoint.relayToken))
++        await adapter(kind)(
+           'Reply with the JSON object {"ok":true}.',
+           AbortSignal.timeout(16000),
+           undefined,
+-          x.endpoint,
++          endpoint,
+         ).catch(() => fail('MODEL_FAILED'))
+-      if (x.apply) {
++      if (x.op === 'agent' || x.apply) {
+         if (busy()) fail('MODEL_BUSY')
+-        selectModel(x.endpoint)
++        if (x.op === 'agent') active = kind
++        else selectModel(endpoint)
+         publishSnapshot()
+       }
+       return { snapshot: snapshot() }
+@@ -38,4 +50,5 @@ export function modelSession(
+       checkingModel = false
+     }
+   }
++  return { handle, info, ask }
+ }
+diff --git a/src/core/panels.ts b/src/core/panels.ts
+new file mode 100644
+index 0000000..9558f05
+--- /dev/null
++++ b/src/core/panels.ts
+@@ -0,0 +1,74 @@
++import { randomUUID, createHash } from 'node:crypto'
++import { fail, validId, type PanelRequest, type Snapshot, type Result } from '../shared/protocol.ts'
++import type { workspace } from './store.ts'
++import sealed from './sealed.ts'
++import { askPi } from './pi.ts'
++
++// Trusted, statically linked lab functions. They are not a sandbox for third-party code.
++export type Pack = {
++  id: string
++  title: string
++  version: number
++  example: string
++  valid: (value: unknown) => boolean
++  run: (value: unknown) => Promise<string>
++  verify: (value: unknown, result: string) => boolean
++}
++export function panels(store: ReturnType<typeof workspace>, snapshot: () => Snapshot, changed: () => void, ask: typeof askPi) {
++  const packs: Pack[] = sealed
++  const list = packs.map(({ id, title, example, version }) => {
++    if (!validId(id) || version !== 1 || packs.filter(p => p.id === id).length !== 1) fail('INVALID')
++    return { id, title, version, example, generation: randomUUID() as string, enabled: true }
++  })
++  const running = new Set<string>()
++  let proposing = false
++  async function handle(x: PanelRequest): Promise<Result> {
++    function check() {
++      const s = store.snapshot()
++      const p = list.find(p => p.id === x.id && p.generation === x.generation && p.enabled)
++      if (!p || x.epoch !== s.epoch || x.workspaceId !== s.workspaceId || s.revision !== x.base ||
++          !validId(x.command) || typeof x.input !== 'string' || x.input.length > 4000) fail('DENIED')
++      if (s.records?.some(r => r.command === x.command)) fail('ID_MISMATCH')
++      return p
++    }
++    const p = check()
++    if (x.mode === 'disable') {
++      p.enabled = false
++      p.generation = randomUUID()
++      changed()
++      return { snapshot: snapshot() }
++    }
++    const pack = packs.find(a => a.id === p.id)!
++    const decode = (text: string) => {
++      try {
++        const data: unknown = JSON.parse(text)
++        if (text.length <= 4000 && pack.valid(data)) return data
++      } catch {}
++      fail('BAD_OUTPUT')
++    }
++    if (x.mode === 'suggest') {
++      if (proposing) fail('BUSY')
++      proposing = true
++      const suggestion = await ask('只返回符合示例的 JSON。' + p.title + ' 示例 ' + p.example + ' 要求 ' + x.input, AbortSignal.timeout(3800)).finally(() => { proposing = false })
++      check()
++      decode(suggestion)
++      return { suggestion, snapshot: snapshot() }
++    }
++    if (x.mode !== 'publish' || running.has(x.command)) fail('DENIED')
++    running.add(x.command)
++    try {
++      const data = decode(x.input)
++      const body = await pack.run(data)
++      if (!body || Buffer.byteLength(body) > 8192 || !pack.verify(decode(x.input), body)) fail('BAD_OUTPUT')
++      check()
++      const hash = (v: string) => createHash('sha256').update(v).digest('hex')
++      store.record({ id: randomUUID(), provider: p.id, version: p.version, command: x.command,
++        source: hash(x.input), sha: hash(body), body })
++      changed()
++      return { snapshot: snapshot() }
++    } finally {
++      running.delete(x.command)
++    }
++  }
++  return { list, handle, busy: () => proposing }
++}
+diff --git a/src/core/proposals.ts b/src/core/proposals.ts
+index 679e94f..98cf541 100644
+--- a/src/core/proposals.ts
++++ b/src/core/proposals.ts
+@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto'
+ import { fail, validId } from '../shared/protocol.ts'
+ import type { Intent, Snapshot, Tool, AgentRequest, Result } from '../shared/protocol.ts'
+ import { parseTool, prompt } from './toolPolicy.ts'
+-import { askPi } from './pi.ts'
++import type { askPi } from './pi.ts'
+ 
+ import { pixel } from '../shared/controls.ts'
+ import type { ChatRequest, Offer } from '../shared/protocol.ts'
+ 
+ export function proposals(
++  ask: typeof askPi,
+   snapshot: () => Snapshot,
+   check: (i: Intent) => unknown,
+   save: (tool?: Tool) => void,
+@@ -97,7 +98,7 @@ export function proposals(
+     )
+     if (!available.some((p) => matches.includes(p)))
+       return { reply: '画布尚未就绪。请先结束试调或恢复画布，再发出指令。' }
+-    const raw = await askPi(
++    const raw = await ask(
+       [
+         '根据用户的编辑指令选择一个匹配的画布动作。只返回 {"action":"动作编号"}。缺少对应能力、指令不明确或要求多个动作时返回 {"action":null}。不要猜测。',
+         '可用动作：' +
+@@ -217,7 +218,7 @@ export function proposals(
+         const attempt = signal
+           ? AbortSignal.any([a.controller.signal, signal])
+           : a.controller.signal
+-        const response = await askPi(prompt(x.text, p, value), attempt)
++        const response = await ask(prompt(x.text, p, value), attempt)
+         if (attempt.aborted) fail('CANCELLED')
+         valid(a)
+         a.tool = parseTool(response, p, x.text, value)
+@@ -274,7 +275,7 @@ export function proposals(
+           )
+         }
+         // This turn has no path back to the proposal decoder.
+-        const explanation = await askPi(
++        const explanation = await ask(
+           'Verified canvas red channel: ' + x.red + '. Acknowledge the reading in JSON.',
+           a.controller.signal,
+         )
+diff --git a/src/core/sealed.ts b/src/core/sealed.ts
+new file mode 100644
+index 0000000..9859f07
+--- /dev/null
++++ b/src/core/sealed.ts
+@@ -0,0 +1 @@
++export default []
+diff --git a/src/core/store.ts b/src/core/store.ts
+index fd90ab6..5a9184e 100644
+--- a/src/core/store.ts
++++ b/src/core/store.ts
+@@ -146,5 +146,10 @@ export function workspace(directory: string, create: boolean) {
+     raw = persist(next, raw)
+     data = next
+   }
+-  return { snapshot, save, publish, setTool, appendTurn, recordOutcome, changeThread }
++  function record(item: import('../shared/protocol.ts').PanelRecord) {
++    const next = { ...data, records: [...(data.records ?? []), item] }
++    raw = persist(next, raw)
++    data = next
++  }
++  return { record, snapshot, save, publish, setTool, appendTurn, recordOutcome, changeThread }
+ }
+diff --git a/src/desktop/bridge.ts b/src/desktop/bridge.ts
+index a99957d..fa57a55 100644
+--- a/src/desktop/bridge.ts
++++ b/src/desktop/bridge.ts
+@@ -49,6 +49,7 @@ export type ExtensionOp =
+   | import('../shared/protocol.ts').AgentRequest['op']
+ 
+ export interface Desktop {
++  panel(data: import('../shared/protocol.ts').PanelRequest): Promise<{ error?:string; suggestion?:string }>
+   listen(fn: (v: DesktopState) => void): () => void
+   choose(target: Destination): Promise<Workspace | 'temporary' | undefined>
+   save(
+diff --git a/src/desktop/main.ts b/src/desktop/main.ts
+index 1fb402c..aafe5be 100644
+--- a/src/desktop/main.ts
++++ b/src/desktop/main.ts
+@@ -299,6 +299,19 @@ app
+       if (!trusted(event) || choosing || changingModel) return { error: errors.MODEL_BUSY }
+       changingModel = true
+       try {
++        if (action?.op === 'agent') {
++          const s = snapshot
++          if (!s || !online) fail('OFFLINE')
++          await request(s.directory, {
++            op: 'agent',
++            workspaceId: s.workspaceId,
++            epoch: s.epoch,
++            agent: action.agent,
++          })
++          await refresh()
++          models.connection(true)
++          return {}
++        }
+         const result = await models.action(
+           action,
+           async (endpoint, apply) => {
+@@ -347,6 +360,22 @@ app
+         emit()
+       }
+     })
++    ipcMain.handle('panel', async (event, x: import('../shared/protocol.ts').PanelRequest) => {
++      const s = snapshot, connection = activeConnection
++      const p = s?.panels?.find(p => p.enabled && p.generation === x?.generation && p.id === x.id)
++      if (!trusted(event) || !online || !s || !p || s.directory === scratch || x.op !== 'panel' ||
++          s.workspaceId !== x.workspaceId || s.epoch !== x.epoch || typeof x.input !== 'string') return { error: errors.DENIED }
++      try {
++        if (x.mode === 'publish') {
++          const result = await dialog.showMessageBox(win, { message: p.title + ' · 发布独立记录？',
++            detail: x.input, buttons: ['取消','授权发布'], defaultId:0, cancelId:0 })
++          if (result.response !== 1) fail('CANCELLED')
++        }
++        if (connection !== activeConnection || !trusted(event)) fail('DENIED')
++        const { suggestion } = await request(s.directory, x)
++        return { suggestion }
++      } catch (e) { return { error: errors[codeOf(e)] } }
++    })
+     ipcMain.handle('extension', (event, op, data, pixels) => {
+       if (!trusted(event) || !online || !snapshot) return { error: errors.DENIED }
+       const connection = activeConnection
+@@ -436,7 +465,7 @@ app
+         return { offer }
+       } catch (e) {
+         const code = codeOf(e)
+-        if (code === 'PI_FAILED') models.connection(false)
++        if (code === 'PI_FAILED' || code === 'MODEL_FAILED') models.connection(false)
+         return { error: code === 'CANCELLED' ? '已停止回复' : errors[code] }
+       }
+     })
+diff --git a/src/desktop/preload.cts b/src/desktop/preload.cts
+index 770eb49..c634401 100644
+--- a/src/desktop/preload.cts
++++ b/src/desktop/preload.cts
+@@ -1,5 +1,6 @@
+ const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron')
+ const desktop: import('./bridge.ts').Desktop = {
++  panel: (data) => ipcRenderer.invoke('panel', data),
+   model: (action) => ipcRenderer.invoke('model', action),
+   chat: async (target, request, stream) => {
+     const listener = (_: unknown, id: string, delta: string) => {
+diff --git a/src/renderer/chat/Composer.tsx b/src/renderer/chat/Composer.tsx
+index f69cdcb..e6060d6 100644
+--- a/src/renderer/chat/Composer.tsx
++++ b/src/renderer/chat/Composer.tsx
+@@ -1,5 +1,8 @@
++import { Panel } from './Panel.tsx'
++import { useState } from 'react'
+ import { useOverlay } from '../ui/motion.ts'
+ import { useEffect, useLayoutEffect, useRef } from 'react'
++import type { AgentKind } from '../../shared/models.ts'
+ import type { DesktopState } from '../../desktop/bridge.ts'
+ import type { Provider } from '../../shared/protocol.ts'
+ import {
+@@ -16,6 +19,7 @@ import {
+   Plus,
+   Puzzle,
+   RotateCcw,
++  Search,
+   Settings,
+   X,
+ } from 'lucide-react'
+@@ -27,9 +31,11 @@ type Props = {
+   editor: boolean
+   state: DesktopState
+   busy: boolean
++  openSearch: () => void
+   manage: () => void
+   onProvider: (p: Provider) => void
+   models: () => void
++  switchAgent: (kind: AgentKind) => void
+   switchModel: (id: string) => void
+   discard: () => void
+ }
+@@ -38,10 +44,12 @@ export function Composer({
+   state,
+   busy,
+   editor,
++  openSearch,
+   manage,
+   onProvider,
+   models,
+   switchModel,
++  switchAgent,
+   discard,
+ }: Props) {
+   const s = state.snapshot
+@@ -67,6 +75,9 @@ export function Composer({
+       field.current?.focus({ preventScroll: true })
+     wasPending.current = !!chat.pending
+   }, [chat.pending, chat.input.retry])
++  const [selected, select] = useState('')
++  const panels = state.temporary ? [] : s?.panels?.filter(p => p.enabled) ?? []
++  const current = panels.find(p => p.generation === selected)
+   const available = (s?.extensions ?? []).filter((p) => p.enabled)
+   function run(action: () => void) {
+     setMenu(null)
+@@ -110,6 +121,7 @@ export function Composer({
+   const more = menu === 'more' || menu === 'files'
+   return (
+     <div className="entry" ref={root}>
++      {current && s && <Panel key={selected} s={s} pack={current} close={()=>{select('');field.current?.focus()}} />}
+       <ChatError chat={chat} online={canChat} />
+       <div className="composeBlock">
+         <div className="composer">
+@@ -192,6 +204,17 @@ export function Composer({
+                 <Lightbulb />
+               </button>
+             )}
++            {s?.agent && !s.agent.remote && (
++              <select
++                aria-label="选择 Agent"
++                disabled={busy || !state.online}
++                value={s.agent.kind ?? 'pi'}
++                onChange={(e) => switchAgent(e.target.value as AgentKind)}
++              >
++                <option value="pi">Pi</option>
++                <option value="direct">Direct</option>
++              </select>
++            )}
+             {s ? (
+               <div className="model">
+                 <button
+@@ -317,12 +340,24 @@ export function Composer({
+               计划模式<small>{canChat ? '本轮只规划步骤，不执行操作' : '需要配置模型'}</small>
+               {chat.input.plan && <Check />}
+             </button>
++            <button
++              onClick={() => {
++                field.current?.focus({ preventScroll: true })
++                run(openSearch)
++              }}
++            >
++              <Search />
++              搜索对话
++            </button>
+             {(text || attachments.length > 0) && (
+               <button onClick={() => run(discard)}>
+                 <X />
+                 放弃草稿…
+               </button>
+             )}
++            {panels.map(p => <button disabled={!state.online} key={p.id} onClick={()=>run(()=>select(p.generation))}>
++              <Puzzle /><span className="cut">{p.title}</span>
++            </button>)}
+             {!!available.length && (
+               <>
+                 <hr />
+diff --git a/src/renderer/chat/Panel.tsx b/src/renderer/chat/Panel.tsx
+new file mode 100644
+index 0000000..ff9596b
+--- /dev/null
++++ b/src/renderer/chat/Panel.tsx
+@@ -0,0 +1,35 @@
++import { useState, useLayoutEffect, useRef } from 'react'
++import type { Snapshot, PanelRequest, PanelInfo } from '../../shared/protocol.ts'
++export function Panel({ s, pack, close }: {s: Snapshot; pack: PanelInfo; close: () => void}) {
++  const [input, edit] = useState(pack.example)
++  const [goal, setGoal] = useState('')
++  const [busy, wait] = useState(false)
++  const [status, report] = useState('')
++  const ref = useRef<HTMLDialogElement>(null)
++  useLayoutEffect(() => { ref.current?.showModal() }, [])
++  async function act(mode: PanelRequest['mode']) {
++    wait(true)
++    try {
++      const result = await window.taichu.panel({op:'panel', id:pack.id, generation:pack.generation,
++        workspaceId:s.workspaceId, base:s.revision, epoch:s.epoch, command:crypto.randomUUID(),
++        mode, input:mode === 'suggest' ? goal : input})
++      if (result.suggestion) edit(result.suggestion)
++      report(result.error || (mode === 'suggest' ? '请核对参数' : '已发布'))
++    } finally { wait(false) }
++  }
++  return <dialog ref={ref} aria-label={pack.title} onClose={close}>
++    <div className="dialogBody">
++      <strong>{pack.title}</strong>
++      <input aria-label="操作要求" disabled={busy} value={goal} onChange={e=>setGoal(e.target.value)}/>
++      <button disabled={busy || !s.chatEnabled || !goal} onClick={()=>act('suggest')}>发送要求，生成参数</button>
++      <textarea rows={5} aria-label="结构化参数" disabled={busy} value={input} onChange={e=>edit(e.target.value)} />
++      <div role="status">{status}</div>
++      <div className="dialogActions">
++        <button disabled={busy} onClick={()=>act('disable')}>停用此包</button>
++        <button onClick={()=>ref.current?.close()}>关闭面板</button>
++        <button disabled={busy} className="primary" onClick={()=>act('publish')}>核对并发布</button>
++      </div>
++      <pre style={{overflow:'auto'}}>{s.records?.findLast(r=>r.provider===pack.id)?.body}</pre>
++    </div>
++  </dialog>
++}
+diff --git a/src/renderer/extensions/CanvasView.tsx b/src/renderer/extensions/CanvasView.tsx
+index 08bd2ce..a0f08b0 100644
+--- a/src/renderer/extensions/CanvasView.tsx
++++ b/src/renderer/extensions/CanvasView.tsx
+@@ -29,6 +29,7 @@ export function editorKey(s: Snapshot, p: Provider) {
+   ])
+ }
+ export function CanvasView({ s, p, report, incoming, views, activeView, memory }: CanvasProps) {
++  const agentName = s.agent?.kind === 'direct' ? 'Direct' : 'Pi'
+   const c = p.control
+   // Never carry an old mount, proposal or authorization into another generation.
+   const memoryKey = editorKey(s, p)
+@@ -248,7 +249,7 @@ export function CanvasView({ s, p, report, incoming, views, activeView, memory }
+         const reply = await call(s, p, 'feedback', { command, value: red })
+         if (active.current !== approval) return
+         setReading(
+-          '已核验 256 个像素 · 红色通道 ' + red + (reply.error ? ' · 回传失败' : ' · 已回传 Pi'),
++          '已核验 256 个像素 · 红色通道 ' + red + (reply.error ? ' · 回传失败' : ' · 已回传 ' + agentName),
+         )
+         dismiss()
+       }
+@@ -397,7 +398,7 @@ export function CanvasView({ s, p, report, incoming, views, activeView, memory }
+               value={candidate}
+               change={setCandidate}
+             />
+-            <small>应用后更新当前画布，并向 Pi 回传红色读数。冻结快照可单独保存。</small>
++            <small>应用后更新当前画布，并向 {agentName} 回传红色读数。冻结快照可单独保存。</small>
+             <div className="line reviewActions">
+               <button onClick={dismiss} disabled={pending}>
+                 拒绝
+@@ -478,7 +479,7 @@ function Saved({
+   return (
+     <div className="toolbox">
+       <b>
+-        Pi · {p.control.label}　{level} → {value}
++        工具 · {p.control.label}　{level} → {value}
+       </b>
+       <small>
+         范围 {p.min}–{p.max} · {tool.unit}
+diff --git a/src/renderer/extensions/Extensions.tsx b/src/renderer/extensions/Extensions.tsx
+index c6871a3..631fdbf 100644
+--- a/src/renderer/extensions/Extensions.tsx
++++ b/src/renderer/extensions/Extensions.tsx
+@@ -103,7 +103,7 @@ export function Extensions({
+   const forget = saved && (
+     <div className="line saved">
+       <span>
+-        Pi · {binding?.control.label ?? saved.action}
++        工具 · {binding?.control.label ?? saved.action}
+         {!binding?.ready ? ' · 暂不可用' : ''}
+       </span>
+       <button
+diff --git a/src/renderer/main.tsx b/src/renderer/main.tsx
+index dac8e12..76b8000 100644
+--- a/src/renderer/main.tsx
++++ b/src/renderer/main.tsx
+@@ -184,6 +184,10 @@ function App() {
+   }, [key, tab, collapsed, chat.thread, current?.last, current?.pinned])
+   const pageName = tab === 'home' && hasMessages ? '对话' : pages[tab]
+   useLayoutEffect(() => focusCanvas(false), [key, tab, target, focus])
++  function openSearch() {
++    find('')
++    show('搜索')
++  }
+   const dialog = dialogProps.ref
+   useEffect(() => {
+     const off = api.listen(set)
+@@ -198,8 +202,7 @@ function App() {
+         !document.querySelector('dialog[open]')
+       ) {
+         e.preventDefault()
+-        find('')
+-        show('搜索')
++        openSearch()
+       }
+     }
+     window.addEventListener('keydown', keys)
+@@ -467,9 +470,17 @@ function App() {
+       state={state}
+       busy={busy}
+       editor={editor}
++      openSearch={openSearch}
+       manage={manage}
+       onProvider={(p) => chooseProvider(p.id)}
+       models={() => settings('models')}
++      switchAgent={(agent) =>
++        run(async () => {
++          const result = await api.model({ op: 'agent', agent })
++          if (result.error) warn(result.error)
++          else focusInput()
++        })
++      }
+       switchModel={(id) =>
+         run(async () => {
+           const result = await api.model({ op: 'use', id })
+@@ -485,10 +496,7 @@ function App() {
+       className="icon"
+       title="搜索 ⌘ K"
+       aria-label={label}
+-      onClick={() => {
+-        find('')
+-        show('搜索')
+-      }}
++      onClick={openSearch}
+     >
+       <Search />
+     </button>
+diff --git a/src/renderer/settings/GeneralPage.tsx b/src/renderer/settings/GeneralPage.tsx
+index 2f74f44..22986a5 100644
+--- a/src/renderer/settings/GeneralPage.tsx
++++ b/src/renderer/settings/GeneralPage.tsx
+@@ -142,7 +142,7 @@ export function GeneralPage({
+             <b>{s?.agent?.model ?? '未配置模型'}</b>
+             <p>
+               {s?.agent
+-                ? [s.agent.name, 'RPC', s.agent.remote ? '远程服务' : '本机服务'].join(' · ')
++                ? [s.agent.name, s.agent.kind === 'direct' ? 'HTTP' : 'RPC', s.agent.remote ? '远程服务' : '本机服务'].join(' · ')
+                 : '可离线写草稿、查阅已有对话。'}
+             </p>
+           </div>
+diff --git a/src/renderer/settings/Models.tsx b/src/renderer/settings/Models.tsx
+index 64fb86b..3360a34 100644
+--- a/src/renderer/settings/Models.tsx
++++ b/src/renderer/settings/Models.tsx
+@@ -159,7 +159,7 @@ export function Models({ state, busy, lock }: Props) {
+                     act(
+                       { op: 'check', id: m.id },
+                       '正在检查 ' + m.name,
+-                      '连接正常，Pi 已收到模型回复。',
++                      '连接正常，已收到模型回复。',
+                     )
+                   }
+                 >
+@@ -418,7 +418,7 @@ export function Models({ state, busy, lock }: Props) {
+                 <button
+                   disabled={busy || !valid || !connected}
+                   onClick={() =>
+-                    act({ op: 'probe', draft }, '正在检查连接…', '连接正常，Pi 已收到模型回复。')
++                    act({ op: 'probe', draft }, '正在检查连接…', '连接正常，已收到模型回复。')
+                   }
+                 >
+                   <Power />
+diff --git a/src/shared/client.ts b/src/shared/client.ts
+index 44540f3..250a7dd 100644
+--- a/src/shared/client.ts
++++ b/src/shared/client.ts
+@@ -62,7 +62,7 @@ function exchange(
+     socket.setTimeout(
+       request.op === 'chat'
+         ? 95000
+-        : request.op === 'model' || request.op === 'propose' || request.op === 'feedback'
++        : request.op === 'agent' || request.op === 'model' || request.op === 'propose' || request.op === 'feedback'
+           ? 25000
+           : 5000,
+       () => socket.destroy(),
+diff --git a/src/shared/manifest.ts b/src/shared/manifest.ts
+index bd020c9..b6e1fae 100644
+--- a/src/shared/manifest.ts
++++ b/src/shared/manifest.ts
+@@ -1,3 +1,4 @@
++import { createHash } from 'node:crypto'
+ import { validWidgets, units } from './controls.ts'
+ import fs from 'node:fs'
+ import { join } from 'node:path'
+@@ -140,6 +141,10 @@ export function parse(raw: string): Manifest {
+       ))
+   )
+     fail('INVALID')
++  if (m.records !== undefined && (!Array.isArray(m.records) || m.records.some((r: any) =>
++    !r || !validId(r.id) || !validId(r.command) || !validId(r.provider) || r.version !== 1 ||
++    typeof r.body !== 'string' || !/^[a-f0-9]{64}$/.test(r.source) ||
++    createHash('sha256').update(r.body).digest('hex') !== r.sha))) fail('INVALID')
+   return m
+ }
+ 
+diff --git a/src/shared/models.ts b/src/shared/models.ts
+index 975c14f..7e2c685 100644
+--- a/src/shared/models.ts
++++ b/src/shared/models.ts
+@@ -24,7 +24,9 @@ export type ModelEntry = {
+   imported?: boolean
+ }
+ export type ModelDraft = Profile & { key?: string; clearKey?: boolean }
++export type AgentKind = 'pi' | 'direct'
+ export type ModelAction =
++  | { op: 'agent'; agent: AgentKind }
+   | { op: 'folder' }
+   | { op: 'save' | 'list' | 'probe'; draft: ModelDraft }
+   | { op: 'remove' | 'check' | 'use'; id: string }
+diff --git a/src/shared/protocol.ts b/src/shared/protocol.ts
+index 1f145ec..bd27279 100644
+--- a/src/shared/protocol.ts
++++ b/src/shared/protocol.ts
+@@ -1,4 +1,4 @@
+-import { validModelId, validName } from './models.ts'
++import { type AgentKind, validModelId, validName } from './models.ts'
+ import type { Provider, Tool } from './controls.ts'
+ export type { Provider, Tool } from './controls.ts'
+ export type Goal = { text: string }
+@@ -26,6 +26,11 @@ export type ModelEndpoint = {
+   remote?: boolean
+ }
+ export type ModelRequest = {
++  op: 'agent'
++  workspaceId: string
++  epoch: string
++  agent: AgentKind
++} | {
+   op: 'model'
+   workspaceId: string
+   epoch: string
+@@ -80,7 +85,11 @@ export type ThreadChange = {
+   last: string
+   archived: boolean
+ }
++export type PanelInfo = { id:string; title:string; example:string; generation:string; version:number; enabled:boolean }
++export type PanelRecord = { id:string; provider:string; version:number; command:string; source:string; sha:string; body:string }
++export type PanelRequest = { op:'panel'; mode:'disable'|'suggest'|'publish'; workspaceId:string; base:number; epoch:string; id:string; generation:string; command:string; input:string }
+ export type Request =
++  | PanelRequest
+   | ModelRequest
+   | ThreadChange
+   | ChatRequest
+@@ -100,13 +109,15 @@ export type Manifest = {
+   archivedThreads?: string[]
+   archivedAt?: Record<string, string>
+   useGoalInChat?: boolean
++  records?: PanelRecord[]
+   artifacts?: Artifact[]
+   tool?: Tool
+ }
+ export type Snapshot = Manifest & {
++  panels?: PanelInfo[]
+   pi?: boolean
+   chatEnabled?: boolean
+-  agent?: { name: string; model: string; port: number; modelId: string; remote?: boolean }
++  agent?: { kind?: AgentKind; name: string; model: string; port: number; modelId: string; remote?: boolean }
+   epoch: string
+   pid: number
+   directory: string
+@@ -117,6 +128,7 @@ export type Snapshot = Manifest & {
+ }
+ export type Result = {
+   snapshot: Snapshot
++  suggestion?: string
+   offer?: Offer
+   receipt?: Receipt
+   replayed?: boolean
+@@ -130,7 +142,7 @@ export type Result = {
+ }
+ export const errors = {
+   CHAT_ECHO: '模型只重复了问题，未保存这次回复。可修改问题后重试。',
+-  MODEL_BUSY: '请先完成或取消当前对话和提案，再切换模型。',
++  MODEL_BUSY: '请先完成或取消当前对话和提案，再切换模型或 Agent。',
+   MODEL_FAILED: '模型连接失败，请检查服务地址、密钥和模型 ID。',
+   CHAT_BUSY: '工作区正在回复，请等待或停止当前回复。',
+   CHAT_CHANGED: '对话已更新，请核对最后一条消息后重试。',

@@ -1,0 +1,117 @@
+diff --git a/src/core/packs/loom.ts b/src/core/packs/loom.ts
+index 3903bca..8238af7 100644
+--- a/src/core/packs/loom.ts
++++ b/src/core/packs/loom.ts
+@@ -2,6 +2,7 @@ import type { Pack } from '../panels.ts'
+ import { drawdown, type Draft } from './drawdown.ts'
+ const loom: Pack = {
+   id: 'loom', title: '织纹排版', version: 1,
++  view: 'lift-grid',
+   example: JSON.stringify({ name:'波纹A', threading:[1,2,3,2], lifts:[[1,3],[2],[1,2]], repeat:1 }),
+   valid(input) {
+     const d = input as Draft
+diff --git a/src/core/panels.ts b/src/core/panels.ts
+index 9558f05..fa5004b 100644
+--- a/src/core/panels.ts
++++ b/src/core/panels.ts
+@@ -10,15 +10,16 @@ export type Pack = {
+   title: string
+   version: number
+   example: string
++  view?: string
+   valid: (value: unknown) => boolean
+   run: (value: unknown) => Promise<string>
+   verify: (value: unknown, result: string) => boolean
+ }
+ export function panels(store: ReturnType<typeof workspace>, snapshot: () => Snapshot, changed: () => void, ask: typeof askPi) {
+   const packs: Pack[] = sealed
+-  const list = packs.map(({ id, title, example, version }) => {
++  const list = packs.map(({ id, title, example, version, view }) => {
+     if (!validId(id) || version !== 1 || packs.filter(p => p.id === id).length !== 1) fail('INVALID')
+-    return { id, title, version, example, generation: randomUUID() as string, enabled: true }
++    return { id, title, version, example, view, generation: randomUUID() as string, enabled: true }
+   })
+   const running = new Set<string>()
+   let proposing = false
+diff --git a/src/renderer/chat/LiftGrid.tsx b/src/renderer/chat/LiftGrid.tsx
+new file mode 100644
+index 0000000..b4e4138
+--- /dev/null
++++ b/src/renderer/chat/LiftGrid.tsx
+@@ -0,0 +1,39 @@
++const shafts = [1, 2, 3]
++
++export function LiftGrid({ input, edit, disabled }: {
++  input: string
++  edit: (value: string) => void
++  disabled: boolean
++}) {
++  if (input.length > 4000) return null
++  let draft: {lifts: number[][]}
++  try {
++    draft = JSON.parse(input)
++  } catch {
++    return null
++  }
++  const rows = draft?.lifts
++  if (!Array.isArray(rows) || !rows.length || !rows.every(row =>
++    Array.isArray(row) && row.every(n => shafts.includes(n)) && row.length === new Set(row).size
++  )) return null
++
++  function toggle(i: number, n: number) {
++    const row: number[] = rows[i]
++    rows[i] = row.includes(n) ? row.filter(x => x !== n) : [...row, n]
++    edit(JSON.stringify(draft))
++  }
++
++  return <div style={{maxHeight: '26vh', overflow: 'auto'}}>
++    {rows.map((row: number[], i: number) =>
++      <div key={i} style={{display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', alignItems: 'center', gap: 4}}>
++        <span>第{i+1}纬</span>
++        {shafts.map(n =>
++          <button key={n} aria-label={`第${i+1}纬第${n}综`} disabled={disabled}
++            aria-pressed={row.includes(n)} onClick={() => toggle(i,n)}>
++            {row.includes(n) ? '●' : '○'} 第{n}综
++          </button>
++        )}
++      </div>
++    )}
++  </div>
++}
+diff --git a/src/renderer/chat/Panel.tsx b/src/renderer/chat/Panel.tsx
+index ff9596b..6f52473 100644
+--- a/src/renderer/chat/Panel.tsx
++++ b/src/renderer/chat/Panel.tsx
+@@ -1,6 +1,11 @@
+ import { useState, useLayoutEffect, useRef } from 'react'
+ import type { Snapshot, PanelRequest, PanelInfo } from '../../shared/protocol.ts'
++import { LiftGrid } from './LiftGrid.tsx'
++
++const views = new Map([['lift-grid', LiftGrid]])
++
+ export function Panel({ s, pack, close }: {s: Snapshot; pack: PanelInfo; close: () => void}) {
++  const View = pack.view && views.get(pack.view)
+   const [input, edit] = useState(pack.example)
+   const [goal, setGoal] = useState('')
+   const [busy, wait] = useState(false)
+@@ -23,6 +28,7 @@ export function Panel({ s, pack, close }: {s: Snapshot; pack: PanelInfo; close:
+       <input aria-label="操作要求" disabled={busy} value={goal} onChange={e=>setGoal(e.target.value)}/>
+       <button disabled={busy || !s.chatEnabled || !goal} onClick={()=>act('suggest')}>发送要求，生成参数</button>
+       <textarea rows={5} aria-label="结构化参数" disabled={busy} value={input} onChange={e=>edit(e.target.value)} />
++      {View && <View input={input} edit={edit} disabled={busy} />}
+       <div role="status">{status}</div>
+       <div className="dialogActions">
+         <button disabled={busy} onClick={()=>act('disable')}>停用此包</button>
+diff --git a/src/shared/protocol.ts b/src/shared/protocol.ts
+index bd27279..d8ab191 100644
+--- a/src/shared/protocol.ts
++++ b/src/shared/protocol.ts
+@@ -85,7 +85,7 @@ export type ThreadChange = {
+   last: string
+   archived: boolean
+ }
+-export type PanelInfo = { id:string; title:string; example:string; generation:string; version:number; enabled:boolean }
++export type PanelInfo = { view?:string; id:string; title:string; example:string; generation:string; version:number; enabled:boolean }
+ export type PanelRecord = { id:string; provider:string; version:number; command:string; source:string; sha:string; body:string }
+ export type PanelRequest = { op:'panel'; mode:'disable'|'suggest'|'publish'; workspaceId:string; base:number; epoch:string; id:string; generation:string; command:string; input:string }
+ export type Request =

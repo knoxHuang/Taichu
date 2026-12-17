@@ -1,0 +1,363 @@
+import { skillLibrary } from '../src/core/skills.ts'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import fs from 'node:fs'
+import { join } from 'node:path'
+import { _electron } from 'playwright-core'
+import { fixture, controlHost } from './support.ts'
+import { workspace } from '../src/core/store.ts'
+import { publish } from '../src/core/artifacts.ts'
+import { chatPrompt } from '../src/core/chatPrompt.ts'
+import { resolveContext } from '../src/core/chatContext.ts'
+import { configured } from '../src/shared/piRuntime.ts'
+import type { ChatRequest } from '../src/shared/protocol.ts'
+import { shortcutAt } from '../src/renderer/chat/shortcuts.ts'
+
+function skills(home: string) {
+  for (const [name, description, body] of [
+    ['需求梳理', 'brief', '先梳理目标'],
+    ['分镜设计', 'storyboard', '用分镜表给出镜头和时长'],
+    ['配色建议', 'palette', '提供色板'],
+    ['rewrite', 'rewrite', '先给改写稿'],
+  ]) {
+    const path = join(home, '.agents', 'skills', name)
+    fs.mkdirSync(path, { recursive: true })
+    fs.writeFileSync(
+      join(path, 'SKILL.md'),
+      ['---', 'name: ' + name, 'description: ' + description, '---', body].join('\n'),
+    )
+  }
+}
+
+test('agent skills: portable frontmatter, distinct sources, stale or unsafe files', (t) => {
+  const f = fixture(t)
+  fs.mkdirSync(f.dir)
+  const write = (base: string, root: string, body: string) => {
+    const dir = join(base, root, 'skills', 'sample')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(
+      join(dir, 'SKILL.md'),
+      '---\nname: sample\ndescription: >-\n  Real skill\n  description\n---\n' + body,
+    )
+    return dir
+  }
+  const dir = write(f.dir, '.agents', 'project')
+  for (const root of ['.agents', '.codex', '.pi/agent', '.dsh', '.claude'])
+    write(f.home, root, 'personal')
+  fs.symlinkSync(join(f.home, '.codex/skills/sample'), join(f.dir, '.agents/skills/escape'))
+  const library = skillLibrary(f.dir, f.home)
+  const list = library.scan()
+  assert.equal(list.length, 2)
+  assert.deepEqual(list[0].sources, ['项目 · 通用'])
+  assert.equal(list[1].sources.length, 5)
+  assert.equal(list[0].description, 'Real skill description')
+  assert.equal(library.resolve(list[0].id).body, 'project')
+  fs.appendFileSync(join(dir, 'SKILL.md'), 'changed')
+  assert.throws(() => library.resolve(list[0].id), /CHAT_REFERENCE/)
+  assert.equal(library.resolve(list[1].id).body, 'personal')
+})
+
+test('shortcuts: caret boundaries, ordinary text and context integrity', (t) => {
+  for (const text of [
+    'https://example.com',
+    'mail@sample',
+    'C++',
+    '3+2',
+    '$100',
+    '/tmp/x',
+    '`$code',
+    'hello /model ',
+  ])
+    assert.equal(shortcutAt(text, text.length), undefined, text)
+  assert.deepEqual(shortcutAt('请用$分镜调整', 5), {
+    section: '$',
+    query: '分镜',
+    start: 2,
+    end: 5,
+  })
+  const f = fixture(t)
+  skills(f.home)
+  fs.mkdirSync(f.dir)
+  const store = workspace(f.dir, true)
+  const state = store.snapshot()
+  const bytes = Buffer.from('current-only')
+  const file = publish(
+    f.dir,
+    {
+      kind: 'txt',
+      action: 'report',
+      source: 'a'.repeat(64),
+      provider: 'demo',
+      generation: 'g',
+      command: 'c',
+      version: 1,
+      format: 1,
+      revision: 0,
+    },
+    bytes,
+  )
+  store.publish(file)
+  const request: ChatRequest = {
+    op: 'chat',
+    modelGeneration: 'fixture',
+    workspaceId: state.workspaceId,
+    epoch: state.epoch,
+    id: 'a',
+    thread: 'x',
+    text: '给我建议',
+    files: [],
+    parent: null,
+  }
+  const library = skillLibrary(f.dir, f.home)
+  const rewrite = library.scan().find((k) => k.name === 'rewrite')!
+  const resolve = (picks: unknown) =>
+    resolveContext(store.snapshot(), { ...request, picks } as ChatRequest, library)
+  for (const bad of [
+    ['$absent'],
+    ['workspace', 'workspace'],
+    ['artifact:../file'],
+    ['goal:1'],
+    ['/model'],
+    ['/compact'],
+    [null],
+    [{ path: 'private' }],
+  ]) {
+    assert.throws(() => resolve(bad), /CHAT_REFERENCE|CHAT_INVALID/)
+  }
+  const key = 'artifact:' + file.id
+  const info = resolve(['$' + rewrite.id, key])
+  assert.match(JSON.stringify(info.references), /current-only/)
+  assert.match(info.guidance.join(''), /改写稿/)
+  assert(!info.allowProposal)
+  assert.throws(
+    () =>
+      resolveContext(store.snapshot(), {
+        ...request,
+        picks: [key],
+        files: [{ name: 'x.txt', text: 'x'.repeat(8192) }],
+      }),
+    /CHAT_BUDGET/,
+  )
+  const path = join(f.dir, '.taichu-artifacts', file.id + '.txt')
+  fs.renameSync(path, path + '.old')
+  fs.writeFileSync(path, Buffer.alloc(bytes.length))
+  assert.throws(() => resolve([key]), /BAD_OUTPUT/)
+  const turn = { id: 'one', thread: 'x', text: 'old-only', reply: 'old-answer', files: [] }
+  const summary = { ...turn, id: 'two', text: '总结', reply: 'new-only', tags: ['/compact'] }
+  const next = chatPrompt([turn, summary], 'continue', [])
+  assert.match(next, /new-only/)
+  assert.doesNotMatch(next, /old-only/)
+})
+
+test(
+  'shortcuts: Electron, real Pi, selections, retry, single-turn context and compaction',
+  { skip: !configured(), timeout: 45000 },
+  async (t) => {
+    const f = fixture(t)
+    skills(f.home)
+    const requests: string[] = []
+    const server = createServer(async (req, res) => {
+      let raw = ''
+      for await (const data of req) raw += data
+      const body = JSON.parse(raw)
+      assert.equal(body.tools?.length ?? 0, 0)
+      requests.push(JSON.stringify(body.messages))
+      if (requests.length === 1) {
+        res.writeHead(400, { 'Content-Type': 'application/json' })
+        res.end('{"error":{"message":"fixture"}}')
+        return
+      }
+      const delta = { role: 'assistant', content: '回复-' + requests.length }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      res.end(
+        'data: ' +
+          JSON.stringify({
+            id: 'local',
+            object: 'chat.completion.chunk',
+            model: 'default_model',
+            choices: [{ index: 0, delta, finish_reason: 'stop' }],
+          }) +
+          '\n\ndata: [DONE]\n\n',
+      )
+    }).listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    t.after(() => {
+      server.closeAllConnections()
+      server.close()
+    })
+    const addr = server.address()
+    assert(addr && typeof addr !== 'string')
+    Object.assign(f.env, { TAICHU_PI_PORT: String(addr.port) })
+    fs.mkdirSync(f.dir)
+    const store = workspace(f.dir, true)
+    const { workspaceId } = store.snapshot()
+    store.save({
+      op: 'save',
+      workspaceId,
+      id: 'one',
+      goal: { text: '只在指定轮次引用的内容' },
+      base: 0,
+    })
+    await f.core(f.dir, '', controlHost(f).entry).ready
+    const app = await _electron.launch({
+      args: ['dist/desktop/main.js', f.dir, '--user-data-dir=' + join(f.home, 'profile')],
+      env: f.env as Record<string, string>,
+    })
+    try {
+      const page = await app.firstWindow()
+      await app.evaluate(({ BrowserWindow, dialog }) => {
+        BrowserWindow.getAllWindows()[0].setFocusable(false)
+        dialog.showMessageBoxSync = () => 1
+      })
+      page.setDefaultTimeout(5700)
+      const b = (name: string) => page.getByRole('button', { name, exact: true })
+      const input = page.getByRole('textbox', { name: '对话消息' })
+      const popup = page.locator('.shortcutMenu:not([inert])')
+      const choose = async (text: string, press = 'Enter') => {
+        await input.fill(text)
+        await popup.waitFor()
+        await input.press(press)
+        await popup.waitFor({ state: 'hidden' })
+      }
+      await page.locator('.online').waitFor()
+      const bounds = await page.locator('.composer').boundingBox()
+      assert(
+        bounds &&
+          (page.viewportSize()?.height ?? (await page.evaluate(() => innerHeight))) -
+            bounds.y -
+            bounds.height <
+            32,
+      )
+      await input.fill('/')
+      await popup.getByText('/model').waitFor()
+      await input.press('ArrowDown')
+      await input.press('Enter')
+      await b('关闭计划模式').click()
+      await input.fill('$')
+      await input.press('Escape')
+      assert.equal(await input.inputValue(), '$')
+      await choose('$分镜', 'Tab')
+      await b('移除 $分镜设计').waitFor()
+      await choose('@工作区指令')
+      await b('移除 @工作区指令').waitFor()
+      await input.fill('故事第一句')
+      await b('新对话').click()
+      assert.equal(await page.locator('.pickChip').count(), 0)
+      await page.locator('.threadRow').getByText('故事第一句').click()
+      assert.equal(await page.locator('.pickChip').count(), 2)
+      await input.press('Enter')
+      await b('重试').click()
+      await page.getByText('回复-2', { exact: true }).waitFor()
+      assert.equal(requests.length, 2)
+      for (const body of requests) {
+        assert.match(body, /用分镜表/)
+        assert.match(body, /只在指定轮次引用的内容/)
+      }
+      assert.deepEqual(f.manifest().turns[0].tags, ['$分镜设计', '@工作区指令'])
+      assert(!JSON.stringify(f.manifest().turns).includes('用分镜表'))
+      await choose('/compact')
+      await b('移除 /compact').waitFor()
+      assert.equal(requests.length, 2)
+      await input.press('Enter')
+      await page.getByText('回复-3', { exact: true }).waitFor()
+      assert.match(requests[2], /交接摘要/)
+      assert.match(requests[2], /故事第一句/)
+      assert.doesNotMatch(requests[2], /用分镜表|只在指定轮次/)
+      await input.fill('接着讲')
+      await input.press('Enter')
+      await page.getByText('回复-4', { exact: true }).waitFor()
+      assert.match(requests[3], /回复-3/)
+      assert.doesNotMatch(requests[3], /故事第一句/)
+      await b('项目').click()
+      const slider = page.locator('.liveControl input:enabled')
+      await slider.press('End')
+      await page.getByText('数值 4', { exact: true }).waitFor()
+      await input.fill('@')
+      await popup.getByText('参数面板 · 4').click()
+      await input.fill('解释当前读数')
+      await input.press('Enter')
+      await page.getByText('回复-5', { exact: true }).waitFor()
+      assert.match(requests[4], /参数面板/)
+      await choose('@画布')
+      await slider.press('Home')
+      await page.getByText('数值 1', { exact: true }).waitFor()
+      await input.fill('不应发送')
+      await input.press('Enter')
+      await page.getByText(/引用已变化/).waitFor()
+      assert.equal(requests.length, 5)
+      assert.equal(workspace(f.dir, false).snapshot().turns?.length, 4)
+    } finally {
+      await app.close()
+    }
+  },
+)
+
+test('shortcuts: narrow viewport, search, cursor insertion, menus', async (t) => {
+  const f = fixture(t)
+  skills(f.home)
+  f.env.TAICHU_PI_DIR = 'disabled'
+  await f.core().ready
+  const app = await _electron.launch({
+    args: ['dist/desktop/main.js', f.dir, '--user-data-dir=' + join(f.home, 'user')],
+    env: f.env as Record<string, string>,
+  })
+  try {
+    const page = await app.firstWindow()
+    await app.evaluate(({ BrowserWindow, dialog }) => {
+      dialog.showMessageBoxSync = () => 1
+      const win = BrowserWindow.getAllWindows()[0]
+      win.setFocusable(false)
+      win.setContentSize(775, 540)
+    })
+    page.setDefaultTimeout(5000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.locator('.online').waitFor()
+    const field = page.getByLabel('对话消息')
+    const b = (name: string) => page.getByRole('button', { name, exact: true })
+    const menu = page.locator('.shortcutMenu:not([inert])')
+    const bottom = async () => {
+      const entry = await page.locator('.composer').boundingBox()
+      const area = await menu.boundingBox()
+      assert(entry && area)
+      assert(entry.y + entry.height >= 520 && entry.y + entry.height <= 540)
+      assert(
+        area.y >= 34 &&
+          area.y + area.height <= entry.y &&
+          area.x >= 0 &&
+          area.x + area.width <= 775,
+      )
+    }
+    await field.fill('前文 后文')
+    await field.evaluate((e: HTMLTextAreaElement) => e.setSelectionRange(3, 3))
+    await page.keyboard.insertText('$')
+    await bottom()
+    await page.keyboard.insertText('分镜')
+    await field.press('Enter')
+    await b('移除 $分镜设计').waitFor()
+    assert.equal(await field.inputValue(), '前文 后文')
+    await field.press('Home')
+    await field.press('Backspace')
+    assert.equal(await page.locator('.pickChip').count(), 0)
+    await b('添加').click()
+    await b('技能列表').click()
+    await page.getByLabel('搜索快捷项').fill('palette')
+    await menu.getByText('配色建议').click()
+    await b('移除 $配色建议').click()
+    await field.fill('/model')
+    await field.press('Enter')
+    await page.getByRole('group', { name: '选择模型' }).waitFor()
+    await page.keyboard.press('Escape')
+    await field.fill('+')
+    await bottom()
+    await field.press('Escape')
+    await field.fill('@找不到这个名字')
+    await menu.getByText('没有匹配的引用').waitFor()
+    await field.press('Escape')
+    assert.equal(await field.inputValue(), '@找不到这个名字')
+    assert.equal(f.manifest().turns, undefined)
+  } finally {
+    await app.close()
+  }
+})

@@ -1,0 +1,230 @@
+diff --git a/tests/fixtures/loom-case.json b/tests/fixtures/loom-case.json
+new file mode 100644
+index 0000000..6f97b2c
+--- /dev/null
++++ b/tests/fixtures/loom-case.json
+@@ -0,0 +1,11 @@
++{
++  "id":"loom",
++  "title":"织纹排版",
++  "input":{"name":"波纹A","threading":[1,2,3,2],"lifts":[[1,3],[2],[1,2]],"repeat":2},
++  "action":"将波纹A的纬向重复次数改为 2，生成织纹",
++  "interaction":"提综矩阵逐格切换，异步导出",
++  "expected":"pick,w1,w2,w3,w4\n1,1,0,1,0\n2,0,1,0,1\n3,1,1,0,1\n4,1,0,1,0\n5,0,1,0,1\n6,1,1,0,1\n",
++  "consumer":"独立读回 CSV 统计各经线浮点数",
++  "counts":[4,4,2,4],
++  "reject":"越界综号、非整数重复、格式破坏的 CSV"
++}
+diff --git a/tests/fixtures/loom/drawdown.ts b/tests/fixtures/loom/drawdown.ts
+new file mode 100644
+index 0000000..3d448d2
+--- /dev/null
++++ b/tests/fixtures/loom/drawdown.ts
+@@ -0,0 +1,31 @@
++// Three-shaft draft. The caller owns all file access.
++export type Draft = {
++  name: string
++  threading: number[]
++  lifts: number[][]
++  repeat: number
++}
++
++function shaft(n: number) {
++  return Number.isInteger(n) && n >= 1 && n <= 3
++}
++
++export function toggleLift(draft: Draft, pick: number, n: number): Draft {
++  if (!Number.isInteger(pick) || !draft.lifts[pick] || !shaft(n)) throw Error('CELL')
++  const lifts = draft.lifts.map((row, i) =>
++    pick !== i ? row : row.includes(n) ? row.filter(x => x !== n) : [...row, n],
++  )
++  return { ...draft, lifts }
++}
++
++export async function* drawdown({ name, threading, lifts, repeat }: Draft) {
++  if (!name.trim() || !threading.length || !threading.every(shaft)) throw Error('THREADING')
++  if (!lifts.length || !lifts.every(row => row.every(shaft) && new Set(row).size === row.length))
++    throw Error('LIFTS')
++  if (!Number.isInteger(repeat) || repeat < 1 || repeat > 64) throw Error('REPEAT')
++  yield 'pick,' + threading.map((_, i) => 'w' + (i + 1)).join(',') + '\n'
++  for (let p = 0; p < lifts.length * repeat; p++) {
++    const raised = lifts[p % lifts.length]
++    yield [p + 1, ...threading.map(n => Number(raised.includes(n)))].join(',') + '\n'
++  }
++}
+diff --git a/tests/fixtures/loom/manifest.json b/tests/fixtures/loom/manifest.json
+new file mode 100644
+index 0000000..61ac1c6
+--- /dev/null
++++ b/tests/fixtures/loom/manifest.json
+@@ -0,0 +1,24 @@
++{
++  "id": "loom",
++  "version": 1,
++  "api": 1,
++  "kind": "panel",
++  "action": "drawdown",
++  "requires": [],
++  "permission": "publish-artifact",
++  "input": "weaving-draft",
++  "output": "csv",
++  "control": {
++    "title": "织纹排版",
++    "label": "提综矩阵",
++    "description": "编辑穿综和逐纬提综，按纬向重复并导出经纬交织表。",
++    "terms": ["织纹", "提综"],
++    "fields": [
++      {"key":"name","widget":"text"},
++      {"key":"threading","widget":"shaft-list","min":1,"max":3},
++      {"key":"lifts","widget":"lift-matrix","columns":3},
++      {"key":"repeat","widget":"number","min":1,"max":64}
++    ],
++    "submit": "导出织纹"
++  }
++}
+diff --git a/tests/loom.acceptance.ts b/tests/loom.acceptance.ts
+new file mode 100644
+index 0000000..b58ee09
+--- /dev/null
++++ b/tests/loom.acceptance.ts
+@@ -0,0 +1,85 @@
++import { test } from 'node:test'
++import assert from 'node:assert/strict'
++import fs from 'node:fs'
++import { join } from 'node:path'
++import { _electron } from 'playwright-core'
++import { request } from '../src/shared/client.ts'
++import { fixture, isolatedHost } from './support.ts'
++
++const spec = JSON.parse(fs.readFileSync('tests/fixtures/loom-case.json', 'utf8'))
++
++test('真实桌面必须从添加菜单打开织纹排版面板', async (t) => {
++  const f = fixture(t)
++  const home = process.env.HOME
++  process.env.HOME = f.home
++  t.after(() => { process.env.HOME = home })
++  f.env.TAICHU_PI_DIR = 'disabled'
++  const { root, entry } = isolatedHost(f, 'tests/fixtures/loom')
++  async function launch(profile: string) {
++    const core = f.core(f.dir, '', entry)
++    await core.ready
++    const app = await _electron.launch({
++      args: ['dist/desktop/main.js', f.dir, '--user-data-dir=' + join(f.home, profile)],
++      env: f.env as Record<string, string>,
++    })
++    try {
++      const page = await app.firstWindow()
++      page.setDefaultTimeout(5000)
++      const button = (name: string) => page.getByRole('button', { name, exact: true })
++      const state = await f.cli('open', f.dir)
++      const { extensions, diagnostics, revision, workspaceId } = state
++      const draft = page.getByRole('textbox', { name: '对话消息' })
++      await draft.fill(spec.action)
++      await draft.press('Enter')
++      const sendDisabled = await button('发送消息').isDisabled()
++      await button('添加').click()
++      const menu = page.getByRole('group', { name: '添加菜单' })
++      await menu.waitFor()
++      const item = menu.getByRole('button', { name: spec.title })
++      const found = await item.count()
++      console.log({ profile, extensions, diagnostics, menu: await menu.innerText(), sendDisabled, found })
++      if (process.env.LOOM_OUT)
++        await page.screenshot({ path: join(process.env.LOOM_OUT, profile + '.png') })
++      await page.keyboard.press("Escape")
++      await draft.fill("")
++      await draft.blur()
++      await button("添加").click()
++      await menu.waitFor()
++      if (found) {
++        await item.click()
++        await page.getByText('提综矩阵', { exact: true }).first().waitFor()
++      } else if (profile === 'installed') {
++        // No provider was issued. Probe missing-target behavior, never supply a ticket.
++        const missing = { workspaceId, generation: 'loom-unregistered' }
++        const probe = request(f.dir, { op: 'propose', ...missing, target: 'loom',
++          command: 'loom-proposal', revision, text: spec.action })
++        await assert.rejects(probe, /PI_FAILED/)
++        await assert.rejects(request(f.dir, { op: 'toggle', ...missing, enable: false }), /DISABLED/)
++        console.log('无提供者的负例：提案 PI_FAILED，停用 DISABLED')
++      }
++      assert.deepEqual(f.manifest().artifacts ?? [], [])
++      return { found, workspaceId, extensions, diagnostics, goal: state.goal.text }
++    } finally {
++      await app.close()
++      core.child.kill()
++      await core.exit
++    }
++  }
++  const first = await launch('installed')
++  fs.renameSync(root, join(f.home, 'removed'))
++  const empty = await launch('removed')
++  assert.deepEqual(empty.extensions, [])
++  assert.deepEqual(empty.diagnostics, [])
++  assert.equal(empty.found, 0)
++  assert.equal(empty.workspaceId, first.workspaceId)
++  const writer = f.core(f.dir, '', entry)
++  await writer.ready
++  await f.cli('save', f.dir, '无包保存')
++  writer.child.kill()
++  await writer.exit
++  const reopened = await launch('reopened')
++  assert.deepEqual(reopened.extensions, [])
++  assert.equal(reopened.workspaceId, first.workspaceId)
++  assert.equal(reopened.goal, '无包保存')
++  assert.equal(first.found, 1, JSON.stringify(first.diagnostics))
++})
+diff --git a/tests/loom.test.ts b/tests/loom.test.ts
+new file mode 100644
+index 0000000..271b247
+--- /dev/null
++++ b/tests/loom.test.ts
+@@ -0,0 +1,49 @@
++import { test } from 'node:test'
++import assert from 'node:assert/strict'
++import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { drawdown, toggleLift } from './fixtures/loom/drawdown.ts'
++
++const { input, expected, counts } = JSON.parse(await readFile('tests/fixtures/loom-case.json', 'utf8'))
++
++// Downstream accepts only the exported CSV, without the weaving draft.
++function countRaised(csv: string) {
++  const [header, ...rows] = csv.trimEnd().split('\n')
++  const totals = header.split(',').slice(1).map(() => 0)
++  if (!rows.length || !totals.length ||
++      header !== 'pick,' + totals.map((_, i) => 'w' + (i + 1)).join(',')) throw Error('HEADER')
++  rows.forEach((row, i) => {
++    const [pick, ...cells] = row.split(',')
++    if (pick !== String(i + 1) || cells.length !== totals.length ||
++        cells.some(cell => !/^[01]$/.test(cell))) throw Error('ROW')
++    cells.forEach((cell, j) => { totals[j] += Number(cell) })
++  })
++  return totals
++}
++
++test('独立织纹导出、逐格编辑、下游读回及旧版复核', async t => {
++  const dir = await mkdtemp(join(process.env.LOOM_OUT || tmpdir(), 'woven-'))
++  if (!process.env.LOOM_OUT) t.after(() => rm(dir, { recursive: true }))
++  const first = join(dir, 'first.csv')
++  const next = join(dir, 'next.csv')
++  await writeFile(first, drawdown(input))
++  const bytes = await readFile(first, 'utf8')
++  assert.equal(bytes, expected)
++  assert.deepEqual(countRaised(bytes), counts)
++  const edited = toggleLift(input, 0, 2)
++  await writeFile(next, drawdown(edited))
++  assert.deepEqual(countRaised(await readFile(next, 'utf8')), [4, 6, 2, 6])
++  assert.equal(await readFile(first, 'utf8'), expected)
++  assert.deepEqual(toggleLift(edited, 0, 2), input)
++  console.log({ counts: countRaised(bytes), dir })
++})
++
++test('拒绝越界、非整数、破损行', async () => {
++  await assert.rejects(drawdown({ ...input, lifts: [[4]] }).next(), /LIFTS/)
++  await assert.rejects(drawdown({ ...input, threading: [0] }).next(), /THREADING/)
++  await assert.rejects(drawdown({ ...input, repeat: 1.5 }).next(), /REPEAT/)
++  assert.throws(() => toggleLift(input, 3, 1), /CELL/)
++  assert.throws(() => countRaised(expected.replace('1,1,0', '1,2,0')), /ROW/)
++  assert.throws(() => countRaised(expected.replace('1,1,0', '1,0')), /ROW/)
++})

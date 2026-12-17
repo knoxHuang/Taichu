@@ -1,0 +1,107 @@
+/* The application is unchanged outside the one control being compared. */
+.vp .vp-top:empty {
+  display: none;
+}
+.vp .vp-top .returnIcon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--sub);
+}
+.top::before {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 11px;
+  width: 12px;
+  height: 12px;
+  background: #fa6159;
+  border-radius: 50%;
+  box-shadow:
+    20px 0 #f5b64a,
+    40px 0 #45c55f;
+}
+.returnStudy {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--sub);
+  padding: 0 15px;
+  height: 48px;
+  flex: none;
+  background: #202228;
+  border-top: 1px solid var(--rim);
+  z-index: 15;
+}
+.returnStudy button {
+  font-size: 12px;
+  --icon: 14px;
+  gap: 5px;
+}
+.studyTitle {
+  margin-right: 6px;
+  border-right: 1px solid var(--rim);
+  padding-right: 14px;
+}
+.caseState {
+  padding-left: 6px;
+}
+.variants {
+  display: flex;
+  background: #151619;
+  padding: 3px;
+  border-radius: 9px;
+  gap: 2px;
+}
+.variants button {
+  padding: 3px 12px;
+}
+.returnStudy select {
+  width: 150px;
+  padding: 4px 8px;
+  min-height: 29px;
+  font-size: 12px;
+}
+.studyGuide {
+  position: fixed;
+  right: 12px;
+  bottom: 58px;
+  width: min(405px, 94%);
+  padding: 19px;
+  background: var(--raised);
+  border: 1px solid var(--rim);
+  box-shadow: var(--floating);
+  border-radius: 12px;
+  max-height: 75vh;
+  overflow: auto;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.studyGuide .icon {
+  float: right;
+}
+.studyGuide p {
+  margin-top: 10px;
+}
+@media (max-width: 910px) {
+  .studyTitle {
+    display: none;
+  }
+  .returnStudy {
+    gap: 2px;
+    padding: 0 6px;
+  }
+  .returnStudy button {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 680px) {
+  .caseState {
+    display: none;
+  }
+  .returnStudy select {
+    width: 99px;
+  }
+}

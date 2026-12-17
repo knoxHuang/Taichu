@@ -1,0 +1,1100 @@
+import { studioViews } from './studioViews.ts'
+import { StudioSlot, studioEntry, type Entries } from './ui/StudioSlot.tsx'
+import { capabilityTitle, fileLabel, valueLabel, type Capability } from './ui/labels.ts'
+import { Catalog } from './extensions/Catalog.tsx'
+import { SearchDialog } from './SearchDialog.tsx'
+import { Records } from './Records.tsx'
+import { GeneralPage } from './settings/GeneralPage.tsx'
+import { overlayOpen, rearrangeCards, useOverlay } from './ui/motion.ts'
+import { Welcome } from './chat/Welcome.tsx'
+import { ConversationSurface } from './chat/ConversationSurface.tsx'
+import { EditorBinding, type ActiveEditor } from './ui/activeEditor.ts'
+import { Discuss } from './ui/DiscussionSurface.tsx'
+import { PaneDivider } from './ui/PaneDivider.tsx'
+import { WorkspacePicker, type PickerPosition } from './WorkspacePicker.tsx'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  Cpu,
+  ArrowUpRight,
+  Archive,
+  ArrowLeft,
+  Folder,
+  FileText,
+  ChevronDown,
+  ChevronRight,
+  Scan,
+  PanelRight,
+  History,
+  Layers,
+  LayoutGrid,
+  List,
+  Monitor,
+  PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Minimize,
+  Puzzle,
+  Search,
+  Settings,
+  SquarePen,
+  X,
+} from 'lucide-react'
+import type { EditorMemory } from './extensions/CanvasView.tsx'
+import { ArtifactTile } from './extensions/Artifacts.tsx'
+import { usePublications } from './extensions/usePublications.ts'
+import { Extensions } from './extensions/Extensions.tsx'
+import type { CanvasState, Offer } from '../shared/protocol.ts'
+import type { Destination, Desktop, DesktopState } from '../desktop/bridge.ts'
+import { Models } from './settings/Models.tsx'
+import { ArchivePage } from './settings/ArchivePage.tsx'
+import { ThreadList, ThreadPicker } from './chat/ThreadList.tsx'
+import { useThreadActions, type ThreadModal } from './chat/useThreadActions.tsx'
+import { useChat } from './chat/useChat.ts'
+import { Messages } from './chat/Chat.tsx'
+import { Mark } from './ui/Icons.tsx'
+import { Composer } from './chat/Composer.tsx'
+import { nameOf, scope } from './workspace.ts'
+import { useInstructions } from './settings/useInstructions.ts'
+import './ui/tokens.css'
+import './ui/base.css'
+import './style.css'
+import './conversation.css'
+import './ui/menus.css'
+import './ui/dialog.css'
+import './settings.css'
+import './settings/archive.css'
+import './workspace.css'
+import './ui/tabs.css'
+import './extensions/studio.css'
+import './extensions/catalog.css'
+import './motion.css'
+
+declare global {
+  interface Window {
+    taichu: Desktop
+  }
+}
+const api = window.taichu
+const narrowStudio = window.matchMedia('(width < 980px)')
+type Modal = ThreadModal | '搜索' | '工作区记录' | '清空工作区指令'
+const pages = {
+  home: '首页',
+  project: '项目工作空间',
+  studio: '专业工程',
+  assets: '素材',
+  catalog: '能力中心',
+  general: '通用设置',
+  archive: '归档',
+  models: '模型管理',
+} as const
+type Page = keyof typeof pages
+function App() {
+  const [state, set] = useState<DesktopState>({
+    online: false,
+    notice: '',
+    recent: [],
+    archives: [],
+  })
+  const [instruction, setInstruction] = useState<{
+    provider: string
+    text: string
+    offer?: Offer
+  }>()
+  const memory = useRef(new Map<string, EditorMemory>())
+  const [lastPreview, setLastPreview] = useState<{ thread: string; view: CanvasState }>()
+  const [waitingOffer, setWaitingOffer] = useState<{ text: string; offer: Offer }>()
+  const publications = usePublications(state.publications)
+  const views = useRef(new Map<string, CanvasState>())
+  const [working, setBusy] = useState(false)
+  const [tab, go] = useState<Page>('home')
+  const [search, find] = useState('')
+  const previousTab = useRef<Page>('home')
+  const {
+    active: activeModal,
+    value: modal,
+    show,
+    props: dialogProps,
+  } = useOverlay<Modal, HTMLDialogElement>()
+  const [error, warn] = useState('')
+  const [list, setList] = useState(false)
+  const grid = useRef<HTMLDivElement>(null)
+  const [collapsed, collapse] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const [compactChoice, setCompact] = useState<boolean>()
+  const [narrow, setNarrow] = useState(() => narrowStudio.matches)
+  useEffect(() => {
+    const sync = () => setNarrow(narrowStudio.matches)
+    narrowStudio.addEventListener('change', sync)
+    return () => narrowStudio.removeEventListener('change', sync)
+  }, [])
+  const [closedTabs, setClosedTabs] = useState<string[]>([])
+  const [target, select] = useState('')
+  const [focus, setFocus] = useState('')
+  const s = state.snapshot
+  const screen = JSON.stringify([scope(s), s?.epoch, tab, target, focus, activeModal])
+  const currentScreen = useRef(screen)
+  useLayoutEffect(() => {
+    currentScreen.current = screen
+  }, [screen])
+  function review(offer: Offer, text: string) {
+    setFocused(false)
+    setWaitingOffer(undefined)
+    setInstruction({ provider: offer.tool.provider, text, offer })
+    chooseProvider(offer.tool.provider)
+  }
+  function dropOffer(offer: Offer) {
+    setWaitingOffer(undefined)
+    if (s)
+      void api.extension({
+        op: 'dismiss',
+        workspaceId: s.workspaceId,
+        command: offer.command,
+        generation: offer.generation,
+      })
+  }
+  useEffect(() => {
+    if (!waitingOffer) return
+    const timer = setTimeout(() => dropOffer(waitingOffer.offer), 60000)
+    return () => clearTimeout(timer)
+  }, [waitingOffer])
+  const activeEditor = useRef<ActiveEditor | undefined>(undefined)
+  const chat = useChat(
+    s,
+    views.current,
+    activeEditor,
+    tab === 'home' ? target : undefined,
+    (offer, text) => {
+      if (currentScreen.current !== screen || (tab !== 'home' && tab !== 'project'))
+        setWaitingOffer({ text, offer })
+      else review(offer, text)
+    },
+  )
+  const busy = working
+  const switching = working || chat.inFlight
+  const threads = useThreadActions({ chat, owner: s, busy, modal, show, run, warn })
+  function discuss(note: string) {
+    const draft = [chat.input.text, note].filter(Boolean).join('\n')
+    if (busy || draft.length > 4000) return false
+    chat.edit(draft)
+    setFocused(false)
+    requestAnimationFrame(() => {
+      const input = document.querySelector<HTMLTextAreaElement>('.composer textarea')
+      input?.focus({ preventScroll: true })
+      input?.setSelectionRange(draft.length, draft.length)
+    })
+    return true
+  }
+  const instructions = useInstructions(s)
+  const [entries, updateEntries] = useState<Entries>(() => new Map())
+  const [opened, setOpened] = useState<string[]>([])
+  const [studioId, chooseStudio] = useState('')
+  const studios = (s?.studios ?? []).flatMap((provider) => {
+    const view = studioViews.get(provider.id)
+    if (!view) return []
+    const entry = entries.get(provider.id)
+    return [{ provider, view, ...studioEntry(provider, view, entry, state.online) }]
+  })
+  const activeStudio = studios.find(({ provider }) => provider.id === studioId)
+  const dirtyStudios = studios.filter(({ provider }) => entries.get(provider.id)?.dirty)
+  const studioDirty = dirtyStudios.length > 0
+  const dirty = chat.dirty || instructions.dirty || studioDirty
+  useEffect(() => api.dirty(dirty), [dirty])
+  const { key } = instructions
+  const providers = useMemo(
+    () => s?.extensions?.slice().sort((a, b) => a.kind.localeCompare(b.kind)) ?? [],
+    [s?.extensions],
+  )
+  const items = useMemo(() => s?.artifacts?.slice().reverse() ?? [], [s?.artifacts])
+  const name = s ? nameOf(s) : ''
+  const capabilities: Capability[] = [...(s?.studios ?? []), ...providers]
+  const project = !!(providers.length || items.length)
+  const inSettings = tab === 'general' || tab === 'archive' || tab === 'models'
+  const editor = tab === 'project'
+  const inStudio = tab === 'studio'
+  const missingStudio = inStudio && state.online && !activeStudio
+  useLayoutEffect(() => {
+    if (missingStudio) go('home')
+  }, [missingStudio])
+  const compact = inStudio && (compactChoice ?? narrow)
+  const hasMessages = !!(chat.turns.length || chat.pending)
+  const welcome = tab === 'home' && !hasMessages
+  const title = chat.threads.find((t) => t.id === chat.thread)?.title ?? '新对话'
+  const pageName =
+    tab === 'home' && hasMessages ? '对话' : inStudio ? activeStudio?.provider.title : pages[tab]
+  useLayoutEffect(() => setFocused(false), [key, tab, target, focus, studioId])
+  const dialog = dialogProps.ref
+  useEffect(() => {
+    let previous: DesktopState['snapshot']
+    const off = api.listen((next) => {
+      const snapshot = next.snapshot
+      if (next.reuseTurns) {
+        if (
+          !snapshot?.turnsKey ||
+          previous?.turnsKey !== snapshot.turnsKey ||
+          previous.epoch !== snapshot.epoch ||
+          previous.workspaceId !== snapshot.workspaceId
+        ) {
+          void api.refresh()
+          return
+        }
+        next = { ...next, snapshot: { ...snapshot, turns: previous.turns } }
+      }
+      previous = next.snapshot
+      set(next)
+    })
+    void api.refresh()
+    const keys = (e: KeyboardEvent) => {
+      if (e.isComposing || e.defaultPrevented) return
+      if (e.key === 'Escape' && !overlayOpen()) setFocused(false)
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === 'k' &&
+        !document.querySelector('dialog[open]')
+      ) {
+        e.preventDefault()
+        find('')
+        show('搜索')
+      }
+    }
+    window.addEventListener('keydown', keys)
+    return () => {
+      off()
+      window.removeEventListener('keydown', keys)
+    }
+  }, [])
+  useLayoutEffect(() => {
+    go('home')
+    setLastPreview(undefined)
+    show(null)
+    previousTab.current = 'home'
+    setInstruction(undefined)
+    setWaitingOffer(undefined)
+    setClosedTabs([])
+    setOpened([])
+    chooseStudio('')
+    updateEntries(new Map())
+    warn('')
+    select('')
+    setFocus('')
+  }, [key])
+  useLayoutEffect(() => {
+    if (activeModal) {
+      dialog.current?.showModal()
+      dialog.current
+        ?.querySelector<HTMLInputElement>('input:not([type=checkbox]), textarea')
+        ?.focus()
+    } else dialog.current?.close()
+  }, [activeModal, dialog])
+  async function run(task: () => Promise<void>) {
+    if (busy) return
+    setBusy(true)
+    warn('')
+    try {
+      await task()
+    } catch {
+      warn('操作未完成，请检查工作区后重试。')
+    } finally {
+      setBusy(false)
+    }
+  }
+  function changeLayout(compact: boolean) {
+    if (compact !== list && grid.current) rearrangeCards(grid.current, () => setList(compact))
+  }
+  function settings(area: 'general' | 'models') {
+    if (!inSettings) previousTab.current = tab
+    go(area)
+  }
+  function home() {
+    if (tab === 'project') {
+      const provider = providers.find((p) => p.id === target)
+      const view = provider && !focus && views.current.get(provider.generation)
+      setLastPreview(view && view.edit ? { thread: chat.thread, view } : undefined)
+    }
+    go('home')
+    show(null)
+  }
+  function choose(dest: Destination) {
+    if (switching) return
+    show(null)
+    if (typeof dest === 'object' && scope(dest) === key) return home()
+    if (dest === 'temporary' && (!s || state.temporary)) return home()
+    if (studioDirty) {
+      const labels = dirtyStudios.map(({ view }) => view.label).join('、')
+      if (!window.confirm('切换工作区会放弃未保存的' + labels + '修改，继续吗？')) return
+    }
+    void run(async () => {
+      if (await api.choose(dest)) home()
+    })
+  }
+  function saveInstructions(confirmed = false) {
+    const { draft, conflict } = instructions
+    if (!s || state.temporary || !state.online || !draft || conflict || busy) return
+    if (!draft.text.trim()) {
+      if (!s.goal.text) return
+      if (!confirmed) return show('清空工作区指令')
+    }
+    void run(async () => {
+      const r = await api.save(
+        { directory: s.directory, workspaceId: s.workspaceId },
+        draft.id,
+        draft.base,
+        draft.text.trim() ? draft.text : '',
+        draft.enabled,
+      )
+      if (r.error) return warn(r.error)
+      instructions.reset()
+      show(null)
+    })
+  }
+  function chooseProvider(id: string) {
+    id = id || providers.find((p) => !closedTabs.includes(p.id))?.id || providers[0]?.id || ''
+    setClosedTabs((old) => old.filter((tab) => tab !== id))
+    select(id)
+    setFocus('')
+    go('project')
+    show(null)
+  }
+  function canOpen(p: Capability) {
+    if (!state.online || !p.enabled) return false
+    // The project mounts the canvas view required for readiness.
+    if (p.kind === 'canvas' && p.unavailable === 'view') return true
+    return p.ready && (p.kind !== 'studio' || studioViews.has(p.id))
+  }
+  function openCapability(p: Capability) {
+    if (!canOpen(p)) return
+    if (p.kind !== 'studio') return chooseProvider(p.id)
+    setOpened((old) => (old.includes(p.id) ? old : [...old, p.id]))
+    chooseStudio(p.id)
+    show(null)
+    go('studio')
+  }
+  function closeTab(id: string, next?: string) {
+    setClosedTabs((old) => [...old, id])
+    if (next === undefined) return
+    select(next)
+    if (!next && !focus) focusInput()
+  }
+  function inspect(id: string) {
+    setFocus(id)
+    go('project')
+    show(null)
+  }
+  function manage() {
+    show(null)
+    go('catalog')
+  }
+  function focusInput() {
+    home()
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus(),
+    )
+  }
+  function openChat(id: string = crypto.randomUUID()) {
+    if (busy) return
+    chat.select(id)
+    focusInput()
+  }
+  const canvas = s?.pi
+    ? providers.find((p) => p.kind === 'canvas' && p.ready && p.enabled)
+    : undefined
+  const picker = (position: PickerPosition) => (
+    <WorkspacePicker
+      state={state}
+      busy={switching}
+      choose={choose}
+      records={() => show('工作区记录')}
+      instructions={() => {
+        settings('general')
+        requestAnimationFrame(() => document.getElementById('workspaceInstructions')?.focus())
+      }}
+      key={key + position}
+      position={position}
+      compact={compact}
+    />
+  )
+  const persistent = !!s && !state.temporary
+  const saved = studios.filter((item) => item.title)
+  const notices = studios.filter((item) => item.status)
+  const hasContent = !!(saved.length || items.length || chat.threads.length)
+  const summary = [
+    ...saved.map(({ view }) => view.label + '工程'),
+    items.length ? '已发布产物' : '',
+    chat.threads.length ? chat.threads.length + ' 条对话' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const [folded, setFolded] = useState<Set<string>>(() => new Set())
+  const expanded = !persistent || !folded.has(key)
+  function toggleContents() {
+    setFolded((old) => {
+      const next = new Set(old)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+  const preview =
+    tab === 'home' && lastPreview?.thread === chat.thread ? lastPreview.view : undefined
+  const previewProvider =
+    preview && providers.find((p) => p.generation === preview.generation && p.ready)
+  const messages = (
+    <Messages
+      key={'log:' + key + chat.thread}
+      chat={chat}
+      propose={
+        canvas && !busy
+          ? (text) => {
+              setInstruction({ provider: canvas.id, text })
+              chooseProvider(canvas.id)
+            }
+          : undefined
+      }
+    />
+  )
+  const composer = (
+    <Composer
+      chat={chat}
+      key={key + chat.thread}
+      state={state}
+      busy={busy}
+      editor={editor}
+      newChat={() => openChat()}
+      settings={() => settings('general')}
+      manage={manage}
+      onProvider={(p) => chooseProvider(p.id)}
+      models={() => settings('models')}
+      switchModel={(id) =>
+        run(async () => {
+          const result = await api.model({ op: 'use', id })
+          if (result.error) warn(result.error)
+          else focusInput()
+        })
+      }
+      discard={() => show('放弃草稿')}
+    />
+  )
+  const searchButton = (label = '搜索') => (
+    <button
+      className="icon"
+      title="搜索 ⌘ K"
+      aria-label={label}
+      onClick={() => {
+        find('')
+        show('搜索')
+      }}
+    >
+      <Search />
+    </button>
+  )
+  const brand = (
+    <button className="wordmark" onClick={home} aria-label="首页" title="太初">
+      <Mark />
+      <b>太初</b>
+    </button>
+  )
+  function navigation(
+    label: string,
+    icon: React.ReactNode,
+    action: () => void,
+    selected = false,
+    aria = label,
+    disabled = false,
+    id?: string,
+  ) {
+    return (
+      <button
+        key={id}
+        aria-label={aria}
+        aria-pressed={selected}
+        disabled={disabled}
+        title={label}
+        onClick={action}
+      >
+        {icon}
+        <span>{label}</span>
+      </button>
+    )
+  }
+  const collapseButton = (
+    <button
+      className="icon collapse"
+      title={compact ? '展开侧栏' : '收起侧栏'}
+      aria-label={compact ? '展开侧栏' : '收起侧栏'}
+      onClick={() => (inStudio ? setCompact(!compact) : collapse(true))}
+    >
+      {compact ? <PanelLeftOpen /> : <PanelLeftClose />}
+    </button>
+  )
+  const agent = s?.agent
+  const connected = state.online && state.models?.health !== 'offline'
+  const hidden = !inSettings && (inStudio ? focused : collapsed || (editor && focused))
+  const toolbar = collapsed && !inSettings && !focused && !inStudio
+  const topPicker = !inSettings && !inStudio && (hidden || (!persistent && !welcome))
+  const turnCount = (!chat.pending || chat.turns.length > 0) && (
+    <small className="turnCount">{chat.turns.length} 轮</small>
+  )
+  return (
+    <div
+      className={
+        'shell' +
+        (editor ? ' editing' : '') +
+        (inStudio ? ' inStudio' : '') +
+        (editor && focused ? ' focused' : '') +
+        (hidden ? ' collapsed' : '')
+      }
+    >
+      <header className="top">
+        {toolbar && (
+          <button
+            className="icon"
+            aria-label="展开侧栏"
+            title="展开侧栏"
+            onClick={() => collapse(false)}
+          >
+            <PanelLeft />
+          </button>
+        )}
+        {inSettings ? (
+          <>
+            <span>设置</span>
+            <ChevronRight />
+          </>
+        ) : inStudio && (compact || hidden) ? (
+          <>
+            <span className="cut" title={s?.directory}>
+              {name}
+            </span>
+            <ChevronRight />
+          </>
+        ) : topPicker ? (
+          <>
+            {picker('header')}
+            <ChevronRight />
+          </>
+        ) : null}
+        {tab === 'home' && hasMessages ? (
+          <>
+            <strong className="cut" title={title}>
+              {title}
+            </strong>
+            {turnCount}
+          </>
+        ) : (
+          (topPicker || (!welcome && tab !== 'catalog')) && (
+            <strong key={pageName}>{pageName}</strong>
+          )
+        )}
+        <div className="grow" />
+        {toolbar && (
+          <>
+            {tab !== 'home' && (
+              <button onClick={home} aria-label="首页">
+                <Mark />
+              </button>
+            )}
+            {searchButton()}
+            <button className="icon" aria-label="新对话" disabled={busy} onClick={() => openChat()}>
+              <SquarePen />
+            </button>
+          </>
+        )}
+        {inStudio && (
+          <button
+            className="studioFocus"
+            title={focused ? '退出专注' : '专注模式'}
+            aria-pressed={focused}
+            onClick={() => setFocused(!focused)}
+          >
+            {focused ? <Minimize /> : <Scan />}
+            {focused ? '退出专注' : '专注模式'}
+          </button>
+        )}
+        {editor ? (
+          <button
+            className="icon"
+            aria-label={focused ? '还原布局' : '专注画布'}
+            title={focused ? '还原布局' : '专注画布'}
+            aria-pressed={focused}
+            onClick={() => setFocused(!focused)}
+          >
+            {focused ? <PanelRight /> : <Scan />}
+          </button>
+        ) : (
+          <div className={'connection' + (connected ? ' online' : '')} role="status">
+            {agent && connected && <i />}
+            {s && !state.online
+              ? '正在重连'
+              : state.models?.health === 'offline'
+                ? '连接中断'
+                : (agent?.name ?? '离线草稿')}
+          </div>
+        )}
+        <button
+          className="icon"
+          aria-label="记录"
+          title="工作区记录"
+          disabled={!s}
+          onClick={() => show('工作区记录')}
+        >
+          <History />
+        </button>
+      </header>
+      <div className="layout">
+        {inSettings ? (
+          <aside className="nav preferences">
+            <button onClick={() => go(previousTab.current)}>
+              <ArrowLeft />
+              返回工作台
+            </button>
+            <h2>设置</h2>
+            <button aria-pressed={tab === 'general'} onClick={() => go('general')}>
+              <Settings />
+              通用
+            </button>
+            <button aria-pressed={tab === 'models'} disabled={working} onClick={() => go('models')}>
+              <Cpu />
+              模型
+            </button>
+            <button aria-pressed={tab === 'archive'} onClick={() => go('archive')}>
+              <Archive />
+              归档
+            </button>
+            <div className="grow" />
+            <div className="wordmark">
+              <Mark />
+              太初
+            </div>
+          </aside>
+        ) : (
+          <aside inert={hidden} className={compact ? 'nav compactNav' : 'nav'}>
+            {compact ? (
+              collapseButton
+            ) : (
+              <div className="brandrow">
+                {brand}
+                <div className="grow" />
+                {searchButton()}
+                {collapseButton}
+              </div>
+            )}
+            {navigation(
+              '新对话',
+              <SquarePen />,
+              () => openChat(),
+              tab === 'home' && !hasMessages,
+              '新对话',
+              busy,
+            )}
+            {compact && (
+              <>
+                {searchButton()}
+                <ThreadPicker chat={chat} busy={busy} open={openChat} />
+              </>
+            )}
+            {project &&
+              navigation('项目', <Monitor />, () => chooseProvider(target), tab === 'project')}
+            {(items.length > 0 || (s && !state.temporary)) &&
+              navigation('素材', <Layers />, () => go('assets'), tab === 'assets')}
+            {studios.some(({ provider }) => provider.enabled) && (
+              <section className="capLinks" aria-label="能力">
+                <small>能力</small>
+                {studios.map(
+                  ({ provider, view: { Icon }, title }) =>
+                    provider.enabled &&
+                    navigation(
+                      provider.title,
+                      <Icon />,
+                      () => openCapability(provider),
+                      inStudio && provider.id === studioId && (compact || !title || !expanded),
+                      capabilityTitle(provider, capabilities),
+                      !canOpen(provider),
+                      provider.id,
+                    ),
+                )}
+              </section>
+            )}
+            {compact && !hidden && picker('switch')}
+            {persistent && !hidden && !compact && (
+              <>
+                <div className="line workspaceBar">
+                  <small>工作区</small>
+                  <div className="grow" />
+                  {picker('switch')}
+                  {picker('add')}
+                </div>
+                <div className="line workspaceRow">
+                  {hasContent ? (
+                    <button
+                      className="workspaceName"
+                      title={s.directory}
+                      aria-expanded={expanded}
+                      aria-controls="workspaceContents"
+                      onClick={toggleContents}
+                    >
+                      {expanded ? <ChevronDown /> : <ChevronRight />}
+                      <Folder />
+                      <span className="cut">{name}</span>
+                    </button>
+                  ) : (
+                    <strong className="workspaceName cut" title={s.directory}>
+                      {name}
+                    </strong>
+                  )}
+                  {picker('manage')}
+                </div>
+                {!expanded && hasContent && (
+                  <small className="workspaceHint cut" title={summary}>
+                    {summary}
+                  </small>
+                )}
+                {notices.map(({ provider, status }) => (
+                  <small key={provider.id} className="workspaceHint" role="status">
+                    {status}
+                  </small>
+                ))}
+                {!hasContent && !notices.length && (
+                  <small className="workspaceHint">
+                    {state.online ? '暂无对话或工程' : '正在重新连接工作区'}
+                  </small>
+                )}
+              </>
+            )}
+            <div
+              id="workspaceContents"
+              className="sessions"
+              hidden={compact || !expanded || !hasContent}
+              key={key}
+            >
+              {!persistent && !!chat.threads.length && <small>临时对话</small>}
+              {persistent &&
+                saved.map(({ provider, title, view }) => (
+                  <button
+                    key={provider.id}
+                    className="workspaceItem"
+                    aria-pressed={inStudio && studioId === provider.id}
+                    title={title}
+                    disabled={!canOpen(provider)}
+                    onClick={() => openCapability(provider)}
+                  >
+                    <FileText />
+                    <span className="cut">{title}</span>
+                    <small>{view.label}</small>
+                  </button>
+                ))}
+              {persistent && items.length > 0 && (
+                <button className="workspaceItem" onClick={() => go('assets')}>
+                  <Layers />
+                  已发布产物<small>{items.length}</small>
+                </button>
+              )}
+              <ThreadList
+                chat={chat}
+                busy={busy}
+                online={state.online}
+                home={tab === 'home'}
+                collapsed={hidden || compact || !expanded}
+                open={openChat}
+                actions={threads}
+              />
+            </div>
+            <div className="grow" />
+            <div className="navsep" />
+            {navigation('能力中心', <Puzzle />, manage, tab === 'catalog', '能力')}
+            {navigation('设置', <Settings />, () => settings('general'))}
+          </aside>
+        )}
+        <main>
+          {waitingOffer && (
+            <div className="taskStrip">
+              画布提案已就绪
+              <div className="grow" />
+              <button onClick={() => dropOffer(waitingOffer.offer)}>放弃</button>
+              <button
+                className="outline"
+                onClick={() => review(waitingOffer.offer, waitingOffer.text)}
+              >
+                查看提案
+              </button>
+            </div>
+          )}
+          {chat.pending && tab !== 'home' && tab !== 'project' && (
+            <div className="taskStrip">
+              正在处理对话…
+              <div className="grow" />
+              <button disabled={chat.pending.stopping} onClick={chat.stop}>
+                停止回复
+              </button>
+            </div>
+          )}
+          {state.notice && <div role="alert">{state.notice}</div>}
+          {error && !activeModal && <div role="alert">{error}</div>}
+          {s &&
+            studios.map(({ provider, view }) => (
+              <StudioSlot
+                key={key + provider.id}
+                s={s}
+                provider={provider}
+                view={view}
+                visible={inStudio && studioId === provider.id}
+                opened={opened.includes(provider.id)}
+                online={state.online}
+                update={updateEntries}
+              />
+            ))}
+          {tab === 'general' && (
+            <GeneralPage
+              state={state}
+              busy={busy}
+              manage={manage}
+              models={() => go('models')}
+              records={() => show('工作区记录')}
+              instructions={instructions}
+              saveInstructions={saveInstructions}
+            />
+          )}
+          {tab === 'models' && <Models state={state} busy={switching} lock={setBusy} />}
+          {tab === 'archive' && (
+            <ArchivePage groups={state.archives} busy={busy} change={threads.changeArchived} />
+          )}
+          {tab === 'assets' && s && (
+            <section className="home">
+              <h1>项目素材</h1>
+              {!items.length && <p>当前工作区还没有已发布的产物。</p>}
+              {items.length > 0 && (
+                <div className="line assetHeading">
+                  <b>工作区产物</b>
+                  <small>{items.length}</small>
+                  <div className="grow" />
+                  <button
+                    aria-label="网格"
+                    title="网格"
+                    aria-pressed={!list}
+                    onClick={() => changeLayout(false)}
+                  >
+                    <LayoutGrid />
+                  </button>
+                  <button
+                    aria-label="列表"
+                    title="列表"
+                    aria-pressed={list}
+                    onClick={() => changeLayout(true)}
+                  >
+                    <List />
+                  </button>
+                </div>
+              )}
+              <div ref={grid} className={list ? 'cards compact' : 'cards'}>
+                {items.map((a) => (
+                  <button key={a.id} className="card" onClick={() => inspect(a.id)}>
+                    <ArtifactTile />
+                    <b title={a.id + '.' + a.kind}>{fileLabel(s, a)}</b>
+                    <small>
+                      {a.kind.toUpperCase()} · {a.bytes} B
+                    </small>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          {tab === 'catalog' &&
+            (s && !state.online ? (
+              <div className="empty">正在重新连接工作区</div>
+            ) : (
+              <Catalog
+                key={key + s?.epoch}
+                s={s}
+                temporary={state.temporary}
+                capabilities={capabilities}
+                views={studioViews}
+                open={openCapability}
+                canOpen={canOpen}
+              />
+            ))}
+          <EditorBinding.Provider value={editor && !busy ? activeEditor : undefined}>
+            <Discuss.Provider value={editor && !busy ? { add: discuss } : undefined}>
+              <div className="workarea" hidden={tab !== 'home' && !editor}>
+                {s && state.online ? (
+                  <div hidden={!editor} className="host">
+                    <Extensions
+                      key={key + s.epoch}
+                      s={s}
+                      visible={editor}
+                      manage={manage}
+                      target={target}
+                      focus={focus}
+                      inspect={inspect}
+                      choose={chooseProvider}
+                      home={home}
+                      views={views.current}
+                      memory={memory.current}
+                      providers={providers}
+                      publications={publications}
+                      closedTabs={closedTabs}
+                      closeTab={closeTab}
+                      instruction={instruction}
+                    />
+                  </div>
+                ) : (
+                  editor && <div className="empty">正在重新连接工作区</div>
+                )}
+                <PaneDivider shown={editor} />
+                {(tab === 'home' || editor) && (
+                  <ConversationSurface
+                    key={key + chat.thread}
+                    mode={editor ? 'editor' : welcome ? 'welcome' : 'conversation'}
+                  >
+                    {editor && (
+                      <div className="bar">
+                        <Mark />
+                        <strong className="cut" title={title}>
+                          {hasMessages ? title : '太初对话'}
+                        </strong>
+                        <div className="grow" />
+                        {turnCount}
+                        <button
+                          className="icon"
+                          title="展开对话"
+                          aria-label="展开对话"
+                          onClick={home}
+                        >
+                          <ArrowUpRight />
+                        </button>
+                      </div>
+                    )}
+                    {welcome ? (
+                      <Welcome />
+                    ) : hasMessages ? (
+                      messages
+                    ) : (
+                      <div className="logEmpty">点击画布标注位置，或在这里描述要调整的细节。</div>
+                    )}
+                    <div className={welcome ? 'homeinput' : 'inputZone'}>
+                      {preview &&
+                        previewProvider?.kind === 'canvas' &&
+                        !closedTabs.includes(previewProvider.id) && (
+                          <div className="resumePreview line">
+                            <button
+                              aria-label="继续编辑画布"
+                              onClick={() => chooseProvider(previewProvider.id)}
+                            >
+                              <strong className="cut">{previewProvider.control.title}</strong>
+                              <small>{valueLabel(previewProvider, preview.value)}</small>
+                              <div className="grow" />
+                              继续编辑 <ArrowUpRight />
+                            </button>
+                            <button
+                              className="icon"
+                              aria-label="收起作品预览"
+                              onClick={() => setLastPreview(undefined)}
+                            >
+                              <X />
+                            </button>
+                          </div>
+                        )}
+                      {welcome && (
+                        <>
+                          {(project || (!persistent && !hidden)) && (
+                            <div className="homeMeta">
+                              {!persistent && !hidden && picker('home')}
+                              <div className="grow" />
+                              {project && (
+                                <button
+                                  aria-label="项目工作空间"
+                                  onClick={() => chooseProvider(target)}
+                                >
+                                  <Monitor />
+                                  项目工作空间
+                                  <ArrowUpRight />
+                                </button>
+                              )}
+                            </div>
+                          )}
+                          {state.temporary && (
+                            <p className="hint">
+                              临时对话 · 退出后清除。选择工作区可保留之后的对话。
+                            </p>
+                          )}
+                        </>
+                      )}
+                      {composer}
+                    </div>
+                  </ConversationSurface>
+                )}
+              </div>
+            </Discuss.Provider>
+          </EditorBinding.Provider>
+        </main>
+      </div>
+      <dialog
+        {...dialogProps}
+        className={
+          modal === '会话选项'
+            ? 'threadDialog'
+            : modal === '搜索'
+              ? 'searchDialog'
+              : modal === '工作区记录'
+                ? 'recordsDialog'
+                : undefined
+        }
+        aria-label={modal ?? ''}
+        onCancel={(e) => {
+          e.preventDefault()
+          show(null)
+        }}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) show(null)
+        }}
+      >
+        <section className="dialogBody" key={modal}>
+          <div className="line">
+            <h2>{modal}</h2>
+            <div className="grow" />
+            <button className="icon" aria-label="关闭" onClick={() => show(null)}>
+              <X />
+            </button>
+          </div>
+          {error && modal && <div role="alert">{error}</div>}
+          {threads.dialog}
+          {modal === '搜索' && (
+            <SearchDialog
+              search={search}
+              find={find}
+              state={state}
+              threads={chat.threads}
+              capabilities={capabilities.filter(canOpen).map((p) => ({
+                title: capabilityTitle(p, capabilities),
+                activate: () => openCapability(p),
+              }))}
+              items={items}
+              choose={choose}
+              openChat={openChat}
+              inspect={inspect}
+            />
+          )}
+          {modal === '清空工作区指令' && s && (
+            <>
+              <p>清空后不再附加这些指令，已有对话将保留。</p>
+              <pre>{s.goal.text}</pre>
+              <div className="line dialogActions">
+                <button disabled={busy} onClick={() => show(null)}>
+                  取消
+                </button>
+                <button
+                  className="danger outline"
+                  disabled={busy || !state.online || instructions.conflict}
+                  onClick={() => saveInstructions(true)}
+                >
+                  确认清空
+                </button>
+              </div>
+            </>
+          )}
+          {modal === '工作区记录' && s && <Records s={s} items={items} inspect={inspect} />}
+        </section>
+      </dialog>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(<App />)

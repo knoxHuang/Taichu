@@ -1,0 +1,487 @@
+import { registerMedia, studioBridge } from './studios.ts'
+import { workspaceConnection } from './workspaceConnection.ts'
+import { chatEditorBridge } from './chatEditorBridge.ts'
+import fs from 'node:fs'
+import { manifestReader, parse } from '../shared/manifest.ts'
+import { archiveGroup } from './archives.ts'
+import { randomUUID } from 'node:crypto'
+import { modelManager } from './modelManager.ts'
+import { configured, modelEndpoint } from '../shared/piRuntime.ts'
+import { extensionBridge } from './extensionBridge.ts'
+import { app, BrowserWindow, dialog, ipcMain, session, safeStorage } from 'electron'
+import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { createScratch, open, request } from '../shared/client.ts'
+import { codeOf, errors, fail } from '../shared/protocol.ts'
+import type { ChatRequest, StopChat, ThreadChange } from '../shared/protocol.ts'
+import type { ArchiveGroup, Destination, Workspace } from './bridge.ts'
+
+// Heavy local generation may starve the window compositor. Keep normal launches unchanged.
+if (process.env.TAICHU_CPU_COMPOSITING === '1')
+  app.commandLine.appendSwitch('disable-gpu-compositing')
+registerMedia()
+let revokeMedia: ReturnType<typeof studioBridge> | undefined
+const page = pathToFileURL(join(import.meta.dirname, '../ui/index.html')).href
+const models = modelManager(join(app.getPath('userData'), 'taichu-model.json'), safeStorage, () => {
+  if (win && !win.isDestroyed()) emit()
+})
+let changingModel = false
+let win: BrowserWindow
+let dirty = false,
+  choosing = false
+let notice = ''
+const views = extensionBridge(emit)
+const link = workspaceConnection({
+  emit,
+  async prepare(start) {
+    const { directory } = start
+    const endpoint = modelEndpoint()
+    if (models.settings.active && start.agent && !matchesModel(start.agent)) {
+      await request(directory, {
+        op: 'model',
+        workspaceId: start.workspaceId,
+        epoch: start.epoch,
+        endpoint,
+        rebind: !!endpoint.relayToken,
+        apply: true,
+      })
+    }
+  },
+  release: () => {
+    views.release()
+    revokeMedia?.()
+  },
+  remember(entry) {
+    notice = ''
+    if (entry.directory !== scratch) {
+      recent = [entry, ...recent.filter((item) => item.directory !== entry.directory)]
+      saveRecent()
+    }
+  },
+  destroyed: () => win.isDestroyed(),
+  changingModel: () => changingModel,
+})
+const { attach, refresh } = link
+// Only previously opened workspace identities are remembered. Never cache messages here.
+const recentPath = join(app.getPath('userData'), 'taichu-recent.json')
+function restoreRecent() {
+  if (!fs.existsSync(recentPath)) return
+  try {
+    const rows = JSON.parse(fs.readFileSync(recentPath, 'utf8'))
+    if (!Array.isArray(rows)) return
+    for (const row of rows) {
+      try {
+        if (
+          !row ||
+          typeof row.directory !== 'string' ||
+          fs.realpathSync(row.directory) !== row.directory
+        )
+          continue
+        const read = manifestReader(row.directory)
+        const raw = read()
+        const prior = { ...parse(raw), directory: row.directory, epoch: randomUUID() }
+        if (raw !== read()) continue
+        if (
+          prior.workspaceId !== row.workspaceId ||
+          recent.some((r) => r.directory === row.directory)
+        )
+          continue
+        recent.push({ directory: prior.directory, workspaceId: prior.workspaceId })
+        indexArchives(prior)
+      } catch {
+        /* Missing or damaged workspaces are never opened for writing. */
+      }
+    }
+  } catch {
+    notice = '无法读取最近工作区，请手动打开。'
+  }
+}
+function saveRecent() {
+  const temp = recentPath + '.' + randomUUID()
+  try {
+    fs.writeFileSync(temp, JSON.stringify(recent), { flag: 'wx', mode: 0o600 })
+    fs.renameSync(temp, recentPath)
+  } catch {
+    notice = '最近工作区列表未能保存。'
+  } finally {
+    fs.rmSync(temp, { force: true })
+  }
+}
+let recent: Workspace[] = []
+let scratch: string | undefined
+async function temporary() {
+  if (!scratch) {
+    const created = await createScratch(app.getPath('temp'))
+    if (win.isDestroyed()) {
+      created.release()
+      return
+    }
+    scratch = created.directory
+    win.once('closed', created.release)
+  }
+  return await attach(scratch)
+}
+// Keep only summaries for other workspaces opened in this window. Do not scan the disk.
+const archives = new Map<string, ArchiveGroup>()
+function indexArchives(s: Parameters<typeof archiveGroup>[0]) {
+  archives.set(s.directory, archiveGroup(s, s.directory === scratch))
+}
+function matchesModel(agent: NonNullable<import('../shared/protocol.ts').Snapshot['agent']>) {
+  const endpoint = modelEndpoint()
+  return (
+    agent.port === endpoint.port &&
+    agent.modelId === endpoint.modelId &&
+    agent.model === endpoint.name &&
+    !!agent.remote === !!endpoint.remote
+  )
+}
+let sentTurns: string | undefined
+function emit() {
+  const { snapshot, online } = link
+  revokeMedia?.(online ? snapshot : undefined)
+  const settings = models.settings
+  if (snapshot?.agent && !matchesModel(snapshot.agent)) {
+    // A different desktop can change a shared Core without changing our saved preference.
+    settings.active = undefined
+    settings.health = 'unknown'
+  }
+  if (win.isDestroyed()) return
+  if (snapshot) indexArchives(snapshot)
+  const reuseTurns = !!snapshot?.turnsKey && snapshot.turnsKey === sentTurns
+  win.webContents.send('state', {
+    snapshot: reuseTurns ? { ...snapshot, turns: undefined } : snapshot,
+    reuseTurns: reuseTurns || undefined,
+    publications: snapshot && views.publications(snapshot),
+    models: settings,
+    online,
+    notice: link.notice || notice,
+    recent,
+    archives: [...archives.values()],
+    temporary: !!scratch && snapshot?.directory === scratch,
+  })
+  sentTurns = snapshot?.turnsKey
+}
+function trusted(e: IpcMainEvent | IpcMainInvokeEvent) {
+  return (
+    e.sender === win.webContents &&
+    e.senderFrame === win.webContents.mainFrame &&
+    e.senderFrame?.url === page
+  )
+}
+function discard() {
+  return (
+    !dirty ||
+    dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      message: '退出将丢弃所有工作区中未保存的草稿，确定放弃？',
+      buttons: ['继续编辑', '放弃'],
+      defaultId: 0,
+      cancelId: 0,
+    }) === 1
+  )
+}
+app
+  .whenReady()
+  .then(async () => {
+    const icon = join(import.meta.dirname, '../ui/taichu.png')
+    app.dock?.setIcon(icon)
+    app.once('will-quit', () => models.stop())
+    restoreRecent()
+    await models.init()
+    session.defaultSession.setPermissionRequestHandler((_contents, _permission, respond) =>
+      respond(false),
+    )
+    win = new BrowserWindow({
+      width: 1280,
+      height: 800,
+      minWidth: 775,
+      minHeight: 540,
+      titleBarStyle: 'hidden',
+      trafficLightPosition: { x: 15, y: 11 },
+      backgroundColor: '#151619',
+      title: '太初 Taichu',
+      icon,
+      webPreferences: {
+        preload: join(import.meta.dirname, 'preload.cjs'),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    })
+    revokeMedia = studioBridge(win, link, trusted)
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    win.webContents.on('will-navigate', (event) => event.preventDefault())
+    win.webContents.on('before-input-event', (event, input) => {
+      if ((input.meta || input.control) && input.key.toLowerCase() === 'r') event.preventDefault()
+    })
+    win.webContents.on('render-process-gone', () => {
+      views.release()
+      if (!win.isDestroyed()) win.webContents.reload()
+    })
+    ipcMain.handle('model', async (event, action) => {
+      if (!trusted(event) || choosing || changingModel) return { error: errors.MODEL_BUSY }
+      changingModel = true
+      try {
+        const result = await models.action(
+          action,
+          async (endpoint, apply) => {
+            const s = link.snapshot
+            if (!s || !link.online) fail('OFFLINE')
+            await request(s.directory, {
+              op: 'model',
+              workspaceId: s.workspaceId,
+              epoch: s.epoch,
+              endpoint,
+              apply,
+            })
+            if (apply) await refresh()
+          },
+          async (base, op) => {
+            const { response } = await dialog.showMessageBox(win, {
+              type: 'question',
+              message: '允许连接 ' + base + '？',
+              detail:
+                op === 'list'
+                  ? '将使用填写的凭据获取模型列表，不发送对话。'
+                  : '连接测试将发送固定消息，服务商可能收费。' +
+                    (op === 'use'
+                      ? '切换后，发送消息会将对话上下文、启用的工作区指令、所选文件及工具请求交给该服务。'
+                      : '不发送工作区内容。'),
+              buttons: ['取消', op === 'use' ? '测试并切换' : '允许连接'],
+              defaultId: 0,
+              cancelId: 0,
+            })
+            return response === 1
+          },
+          async () => {
+            const pick = await dialog.showOpenDialog(win, {
+              title: '选择受信任的 MLX 模型目录',
+              properties: ['openDirectory'],
+            })
+            if (!pick.canceled && pick.filePaths[0]) return fs.realpathSync(pick.filePaths[0])
+          },
+        )
+        return result
+      } catch (e) {
+        const code = codeOf(e)
+        return { error: errors[code === 'PI_FAILED' ? 'MODEL_FAILED' : code] }
+      } finally {
+        changingModel = false
+        emit()
+      }
+    })
+    ipcMain.handle('extension', (event, data) => {
+      if (!trusted(event) || !link.online || !link.snapshot) return { error: errors.DENIED }
+      const connection = link.generation
+      return views.dispatch(
+        link.snapshot,
+        data,
+        () =>
+          connection === link.generation && !win.isDestroyed() && trusted(event)
+            ? link.snapshot
+            : undefined,
+        link.snapshot.directory === scratch,
+        async (title, input) => {
+          const choice = await dialog.showMessageBox(win, {
+            message: title + ' · 发布到当前工作区？',
+            detail: input,
+            buttons: ['取消', '授权发布'],
+            defaultId: 0,
+            cancelId: 0,
+          })
+          return choice.response === 1
+        },
+      )
+    })
+    ipcMain.on('dirty', (event, v) => {
+      if (trusted(event)) dirty = v === true
+    })
+    ipcMain.handle('refresh', (event) => {
+      if (trusted(event)) {
+        sentTurns = undefined
+        return refresh()
+      }
+    })
+    ipcMain.handle('choose', async (event, target: Destination) => {
+      if (!trusted(event) || choosing || changingModel) return
+      choosing = true
+      try {
+        if (target === 'temporary') {
+          if (configured()) return await temporary()
+          link.close()
+          notice = ''
+          emit()
+          return 'temporary'
+        }
+        if (target !== 'open' && target !== 'create') {
+          const entry = recent.find(
+            (item) =>
+              item.workspaceId === target?.workspaceId && item.directory === target?.directory,
+          )
+          if (!entry) return
+          return await attach(entry.directory, false, entry.workspaceId)
+        }
+        const create = target === 'create'
+        const choice = await dialog.showOpenDialog(win, {
+          title: create ? '选择新工作区目录' : '打开太初工作区',
+          properties: create ? ['openDirectory', 'createDirectory'] : ['openDirectory'],
+        })
+        if (!choice.canceled && choice.filePaths[0])
+          return await attach(choice.filePaths[0], create)
+      } finally {
+        choosing = false
+      }
+    })
+    ipcMain.handle('chat', async (event, target: Workspace, x: ChatRequest | StopChat) => {
+      const s = link.snapshot
+      if (
+        !trusted(event) ||
+        !s ||
+        !link.online ||
+        choosing ||
+        target?.directory !== s.directory ||
+        target.workspaceId !== s.workspaceId ||
+        x?.workspaceId !== s.workspaceId ||
+        x.epoch !== s.epoch ||
+        (x.op !== 'chat' && x.op !== 'stopChat')
+      )
+        return { error: errors.DENIED }
+      const connection = link.generation
+      const { view, finished, live } = chatEditorBridge(
+        win,
+        x,
+        () => connection === link.generation && !win.isDestroyed() && trusted(event),
+        trusted,
+      )
+      const sameModel = () =>
+        live() &&
+        x.op === 'chat' &&
+        !!s.agent &&
+        matchesModel(s.agent) &&
+        x.modelGeneration === link.snapshot?.modelGeneration
+      try {
+        const { offer, modelResponded } = await request(s.directory, x, {
+          summary: true,
+          stream: (delta) => {
+            if (connection === link.generation && !win.isDestroyed() && trusted(event))
+              win.webContents.send('chat-delta', x.id, delta)
+          },
+          view,
+        })
+        if (connection !== link.generation) fail('CHANGED')
+        if (x.op === 'chat') {
+          if (sameModel() && modelResponded === true) models.connection(true)
+          await refresh()
+        }
+        return { offer }
+      } catch (e) {
+        const code = codeOf(e)
+        if (code === 'CHAT_WAIT') return { deferred: true }
+        if (sameModel() && code === 'PI_FAILED') models.connection(false)
+        return { error: code === 'CANCELLED' ? '已停止回复' : errors[code] }
+      } finally {
+        finished.abort()
+      }
+    })
+    ipcMain.handle('thread', async (event, target: Workspace, x: ThreadChange) => {
+      const group = archives.get(target?.directory)
+      if (
+        !trusted(event) ||
+        choosing ||
+        !group ||
+        x?.op !== 'thread' ||
+        target.workspaceId !== group.workspaceId ||
+        x.workspaceId !== group.workspaceId ||
+        x.epoch !== group.epoch
+      )
+        return { error: errors.DENIED }
+      try {
+        if (group.directory === link.snapshot?.directory) {
+          if (!link.online) fail('OFFLINE')
+          await request(group.directory, x, { summary: true })
+          await refresh()
+        } else {
+          // An inactive workspace's Core may have exited. Revalidate the exact archive before writing.
+          const entry = group.entries.find((t) => t.id === x.thread)
+          if (
+            !entry ||
+            entry.last !== x.last ||
+            (entry.at ?? null) !== x.expectedArchivedAt ||
+            !x.archived ||
+            (x.action !== 'restore' && x.action !== 'delete')
+          )
+            fail('DENIED')
+          const current = await open(group.directory)
+          if (current.workspaceId !== group.workspaceId || current.directory !== group.directory)
+            fail('CHANGED')
+          indexArchives(current)
+          emit()
+          if (current.archivedAt?.[x.thread] !== entry.at) fail('CHAT_CHANGED')
+          const result = await request(group.directory, { ...x, epoch: current.epoch })
+          indexArchives(result.snapshot)
+          emit()
+        }
+        return {}
+      } catch (e) {
+        return { error: errors[codeOf(e)] }
+      }
+    })
+    ipcMain.handle(
+      'save',
+      async (event, target: Workspace, id, base, text, useInChat?: boolean) => {
+        if (!trusted(event) || !link.snapshot || !link.online || choosing)
+          return { error: errors.OFFLINE }
+        if (
+          target?.workspaceId !== link.snapshot.workspaceId ||
+          target?.directory !== link.snapshot.directory
+        )
+          return { error: errors.CHANGED }
+        const { directory, workspaceId } = link.snapshot
+        const connection = link.generation
+        try {
+          const current = (await request(directory, { op: 'open' }, { summary: true })).snapshot
+          if (
+            connection !== link.generation ||
+            current.workspaceId !== workspaceId ||
+            current.epoch !== link.snapshot?.epoch
+          )
+            fail('CHANGED')
+          const result = await request(
+            directory,
+            {
+              op: 'save',
+              workspaceId,
+              id,
+              base,
+              goal: { text },
+              useInChat,
+            },
+            { summary: true },
+          )
+          await refresh()
+          return { revision: result.receipt.revision }
+        } catch (e) {
+          await refresh()
+          return { error: errors[codeOf(e)] }
+        }
+      },
+    )
+    win.on('focus', () => {
+      if (!choosing && !changingModel) void refresh()
+    })
+    win.on('close', (e) => {
+      if (!discard()) e.preventDefault()
+    })
+    win.on('closed', () => {
+      link.close()
+      app.quit()
+    })
+    await win.loadURL(page)
+    if (process.argv[2] && !process.argv[2].startsWith('--')) await attach(process.argv[2])
+    else if (configured()) await temporary()
+  })
+  .catch((e) => {
+    console.error(e)
+    app.exit(1)
+  })

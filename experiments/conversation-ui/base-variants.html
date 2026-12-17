@@ -1,0 +1,2533 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>太初 · 工作台设计对照</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      scrollbar-width: thin;
+      scrollbar-color: #44474a transparent;
+    }
+    :root {
+      color-scheme: dark;
+      --ink: #eff0f2;
+      --sub: #b2b6bc;
+      --muted: #92969f;
+      --accent: #cff68a;
+      --bg: #16181b;
+      --nav: #121416;
+      --panel: #1e2024;
+      --line: #303337;
+      --border: #41444a;
+      --wide: 730px;
+      font:
+        14px/1.55 -apple-system,
+        BlinkMacSystemFont,
+        'PingFang SC',
+        'Microsoft YaHei',
+        sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+    }
+    body,
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    body {
+      height: 100dvh;
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) 40px;
+      overflow: hidden;
+    }
+    button,
+    input,
+    textarea {
+      font: inherit;
+      color: inherit;
+      background: transparent;
+      border: none;
+      padding: 0;
+    }
+    button {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      gap: 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      padding: 7px 10px;
+      line-height: 20px;
+      color: var(--sub);
+      transition:
+        background 0.12s,
+        color 0.12s;
+    }
+    button:hover:not(:disabled) {
+      color: #fff;
+      background: #ffffff0d;
+    }
+    button:active:not(:disabled) {
+      background: #ffffff17;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible {
+      outline: 1px solid var(--accent);
+      outline-offset: 2px;
+    }
+    svg {
+      width: 17px;
+      height: 17px;
+      stroke: currentColor;
+      stroke-width: 1.65;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      fill: none;
+      flex-shrink: 0;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    .row,
+    .bar,
+    header,
+    nav,
+    .brand,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .bar {
+      justify-content: space-between;
+    }
+    .fill {
+      flex: 1;
+      min-width: 0;
+    }
+    .sep {
+      height: 17px;
+      width: 1px;
+      background: #393c41;
+      margin: 0 6px;
+    }
+    .turn details {
+      margin-bottom: 5px;
+      color: #bac5aa;
+      font-size: 13px;
+    }
+    .turn summary {
+      cursor: pointer;
+    }
+    .turn details small {
+      white-space: pre-wrap;
+    }
+    .small,
+    small,
+    kbd {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 400;
+    }
+    kbd {
+      font-family: inherit;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .cut {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .icon {
+      padding: 7px;
+    }
+    .border {
+      background: #24272b;
+      color: #e0e1e3;
+      border: 1px solid #3b3e43;
+    }
+    .primary,
+    .primary:hover:not(:disabled) {
+      background: var(--accent);
+      color: #141a10;
+      font-weight: 550;
+    }
+    .primary:hover:not(:disabled) {
+      background: #dbffa1;
+    }
+    .brand {
+      color: #f9faf9;
+      font-weight: 630;
+      font-size: 20px;
+      gap: 11px;
+      letter-spacing: 0.07em;
+    }
+    .mark {
+      color: var(--accent);
+      height: 32px;
+      width: 32px;
+      fill: currentColor;
+      stroke: none;
+    }
+    #app {
+      min-height: 0;
+      display: flex;
+    }
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+    header {
+      flex: none;
+      min-width: 0;
+      height: 57px;
+      padding: 0 18px;
+      gap: 6px;
+    }
+    header h2,
+    .bar h2 {
+      font-size: 14px;
+      font-weight: 530;
+    }
+    header .brand {
+      padding-left: 5px;
+      margin-right: 7px;
+    }
+    .workspace {
+      font-weight: 460;
+      color: #d6d8dc;
+      max-width: min(38vw, 310px);
+    }
+    .workspace svg:last-child {
+      color: var(--muted);
+      width: 14px;
+    }
+    .chat {
+      display: flex;
+      min-width: 0;
+      min-height: 0;
+      flex: 1;
+      flex-direction: column;
+      position: relative;
+    }
+    .feed {
+      overflow: auto;
+      min-height: 0;
+      flex: 1;
+      padding: 30px max(calc((100% - var(--wide)) / 2), 22px) 10px;
+      scrollbar-gutter: stable both-edges;
+    }
+    .turn {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.85;
+      font-size: 15px;
+    }
+    .mine {
+      width: fit-content;
+      max-width: 87%;
+      margin: 0 0 0 auto;
+      border: 1px solid #36393f;
+      background: #24272b;
+      border-radius: 11px;
+      padding: 9px 15px;
+    }
+    .request {
+      display: flex;
+      flex-direction: column;
+      align-items: end;
+      margin-bottom: 8px;
+    }
+    .request button {
+      font-size: 12px;
+      color: var(--muted);
+      padding: 4px 6px;
+      margin-top: 2px;
+    }
+    .request button svg {
+      width: 14px;
+    }
+    @media (hover: hover) {
+      .request:not(:hover):not(:focus-within) button {
+        opacity: 0;
+      }
+    }
+    .reply {
+      margin: 0 0 30px;
+      line-height: 1.8;
+    }
+    .reply .row {
+      margin: 12px 0;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .reply button {
+      font-size: 13px;
+      padding: 4px 9px;
+    }
+    .by {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 14px;
+      font-weight: 560;
+      margin-bottom: 8px;
+    }
+    .by .mark {
+      width: 21px;
+      height: 21px;
+    }
+    .entry {
+      width: min(var(--wide), calc(100% - 52px));
+      margin: 0 auto 34px;
+      flex: none;
+    }
+    .start {
+      flex: 1;
+      justify-content: center;
+      overflow: auto;
+    }
+    .start .entry {
+      margin-block: 0;
+      padding: 30px 0 clamp(64px, 13vh, 165px);
+    }
+    .composer {
+      padding: 17px 16px 13px;
+      background: #222529;
+      border: 1px solid #40444a;
+      border-radius: 11px;
+      box-shadow: 0 3px 9px #0000000f;
+    }
+    .composer:focus-within {
+      border-color: #70776c;
+    }
+    textarea {
+      resize: none;
+      display: block;
+      width: 100%;
+      outline: none !important;
+      line-height: 1.7;
+      caret-color: var(--accent);
+    }
+    textarea::placeholder,
+    input::placeholder {
+      color: #92969e;
+    }
+    #input {
+      height: 66px;
+      font-size: 15px;
+      padding: 0 2px;
+    }
+    .composer > .row {
+      margin-top: 9px;
+      gap: 5px;
+    }
+    .composer button {
+      font-size: 13px;
+    }
+    .composer .icon {
+      padding: 6px;
+    }
+    .composer .mode {
+      color: #dadee1;
+      padding: 6px 8px;
+      gap: 7px;
+    }
+    .mode svg:last-child {
+      width: 13px;
+      color: var(--muted);
+    }
+    .send {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      margin-left: 5px;
+    }
+    .send svg {
+      width: 20px;
+      height: 20px;
+      stroke-width: 2;
+    }
+    .chip {
+      max-width: 45%;
+      padding: 4px 7px !important;
+      background: #c8f7830c;
+      color: #cbe89a;
+      border: 1px solid #c7eb8d29;
+    }
+    .chip svg {
+      width: 14px;
+    }
+    .intro {
+      margin: 0 0 20px;
+    }
+    .intro h1 {
+      font-size: 28px;
+      line-height: 1.3;
+      letter-spacing: 0.02em;
+      font-weight: 540;
+    }
+    .intro .workspace {
+      max-width: 50%;
+      font-size: 13px;
+    }
+    .footKeys {
+      margin: 13px 1px 0;
+      line-height: 20px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .footKeys button {
+      font-size: 12px;
+      padding: 2px 4px;
+      gap: 7px;
+      color: #989da6;
+    }
+    .footKeys button svg {
+      width: 14px;
+    }
+    .footKeys kbd {
+      font-size: 11px;
+      letter-spacing: 0.04em;
+    }
+    .a {
+      background: #15171a;
+      --wide: 660px;
+    }
+    .a header {
+      padding: 0 22px;
+      height: 60px;
+    }
+    .a .start .entry {
+      padding-bottom: clamp(68px, 12vh, 150px);
+    }
+    .a .intro {
+      justify-content: center;
+      margin-bottom: 33px;
+    }
+    .a .brand.big {
+      font-size: 36px;
+      gap: 16px;
+      letter-spacing: 0.1em;
+    }
+    .big .mark {
+      height: 58px;
+      width: 58px;
+    }
+    .a .composer {
+      padding: 11px 12px 11px 18px;
+      border-radius: 9px;
+      display: flex;
+      gap: 12px;
+      align-items: flex-end;
+      background: #202327;
+      border-color: #46494d;
+    }
+    .a .composer:focus-within {
+      border-color: #7f9365;
+    }
+    .a #input {
+      padding: 5px 0;
+      height: 36px;
+      max-height: 144px;
+      flex: 1;
+    }
+    .a .composer > .row {
+      margin: 0 0 1px;
+      flex-shrink: 0;
+    }
+    .a .composer .mode {
+      padding: 4px;
+    }
+    .a .footKeys {
+      justify-content: center;
+      gap: 21px;
+      margin-top: 19px;
+    }
+    .a .footKeys button {
+      font-size: 13px;
+      color: #a9aeb5;
+      padding: 3px 7px;
+    }
+    .a .footKeys svg {
+      width: 16px;
+    }
+    .a .composer .chip {
+      max-width: 140px;
+    }
+    .a .composer > .row {
+      max-width: 52%;
+    }
+    .a #input {
+      min-width: 0;
+    }
+    .a .composer .sep {
+      margin: 0 2px;
+    }
+    aside {
+      flex: none;
+      width: clamp(226px, 18.3vw, 288px);
+      display: flex;
+      flex-direction: column;
+      padding: 0 12px 13px;
+      border-right: 1px solid #2b2d30;
+      background: #111315;
+      min-height: 0;
+    }
+    aside .brand {
+      padding: 0 6px;
+      height: 66px;
+      flex: none;
+    }
+    aside .brand button {
+      padding: 5px;
+      color: var(--muted);
+    }
+    aside > button,
+    aside .recent button {
+      flex-shrink: 0;
+      justify-content: flex-start;
+      color: #c8cbd0;
+      gap: 12px;
+      min-width: 0;
+      text-align: left;
+      padding: 9px 11px;
+    }
+    aside button kbd {
+      margin-left: auto;
+    }
+    aside .new {
+      margin: 9px 0 4px;
+      background: #23262a;
+      border: 1px solid #33363a;
+      color: #f1f3f5;
+    }
+    aside .new svg {
+      color: var(--accent);
+    }
+    aside h3 {
+      padding: 24px 11px 8px;
+      font-size: 12px;
+      font-weight: 450;
+      color: var(--muted);
+    }
+    .recent {
+      overflow: auto;
+      flex: 1;
+      min-height: 45px;
+      margin-bottom: 12px;
+    }
+    .recent button {
+      width: 100%;
+      font-size: 13px;
+    }
+    .recent .here {
+      color: var(--accent);
+      background: #cbf8870c;
+    }
+    aside .baseActions {
+      border-top: 1px solid #2a2c2f;
+      padding-top: 9px;
+      display: flex;
+      flex-direction: column;
+    }
+    .baseActions button {
+      justify-content: flex-start;
+      gap: 12px;
+      padding: 9px 11px;
+    }
+    #app.b {
+      background: #181a1d;
+    }
+    .b main header {
+      height: 58px;
+      gap: 8px;
+      border-bottom: 1px solid #ffffff0a;
+    }
+    .b main header .icon {
+      color: #adb1b9;
+    }
+    .b .intro {
+      margin-left: 1px;
+      margin-bottom: 19px;
+    }
+    .b .chat.start {
+      justify-content: flex-end;
+    }
+    .b .chat .entry {
+      padding: 0;
+      margin: 0 auto clamp(14px, 2.45vh, 30px);
+    }
+    .b .chat .intro {
+      flex: 1;
+      min-height: 120px;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+      margin: 0;
+      padding: 0 0 3vh;
+    }
+    .b .intro .mark {
+      color: #686d73;
+      width: 47px;
+      height: 47px;
+    }
+    .b .intro h1 {
+      font-weight: 400;
+      font-size: clamp(22px, 2vw, 28px);
+      letter-spacing: 0;
+    }
+    .b .entry .where {
+      margin: 0 12px -15px;
+      padding: 4px 12px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 13px;
+      color: #c1c5ca;
+      background: #202226;
+      border: 1px solid #313338;
+      border-radius: 14px 14px 0 0;
+    }
+    .where svg {
+      width: 15px;
+      height: 15px;
+    }
+    .b .entry .where .workspace {
+      gap: 7px;
+      padding: 5px 7px;
+      color: var(--sub);
+      max-width: 100%;
+    }
+    .b .entry .where .workspace[aria-expanded='true'] {
+      background: #ffffff0d;
+      color: var(--ink);
+    }
+    .b .start #input {
+      height: 60px;
+    }
+    .b .composer {
+      position: relative;
+      background: #25282c;
+      border-radius: 20px;
+      padding: 14px 12px 10px;
+    }
+    .b .composer #input {
+      padding-inline: 5px;
+    }
+    .b .composer .send {
+      border-radius: 50%;
+    }
+    .b .composer .icon[aria-expanded='true'] {
+      background: #35393e;
+      color: white;
+    }
+    .b .composer .chip {
+      display: flex;
+      margin: 0 0 9px 3px;
+    }
+    #picker {
+      position: fixed;
+      inset: auto;
+      margin: 0;
+      background: #24272b;
+      color: var(--ink);
+      border: 1px solid #42464c;
+      box-shadow: 0 10px 30px #0005;
+      padding: 5px;
+      border-radius: 11px;
+      width: min(270px, calc(100vw - 24px));
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    #picker button {
+      width: 100%;
+      text-align: left;
+      justify-content: flex-start;
+      color: #e1e3e6;
+      font-size: 13px;
+      padding: 8px 10px;
+      gap: 10px;
+    }
+    #picker button:focus-visible {
+      outline-offset: -2px;
+    }
+    #picker button kbd {
+      margin-left: auto;
+    }
+    #picker .chosen svg:last-child {
+      margin-left: auto;
+      color: var(--accent);
+    }
+    #picker hr {
+      border: 0;
+      height: 1px;
+      background: #393d42;
+      margin: 5px;
+    }
+    #picker small {
+      display: block;
+      margin: 9px 10px 4px;
+    }
+    #picker .recentSpaces {
+      max-height: 148px;
+      overflow: auto;
+    }
+    #picker label {
+      display: flex;
+      align-items: center;
+      padding: 5px 10px;
+      gap: 10px;
+      color: var(--muted);
+    }
+    #picker input {
+      width: 100%;
+      font-size: 13px;
+      outline: none;
+      line-height: 25px;
+    }
+    #picker .recentSpaces small {
+      padding: 5px 0;
+    }
+    #picker.addMenu {
+      border-radius: 16px;
+      background: #222529;
+      padding: 7px;
+      box-shadow: 0 12px 32px #0004;
+    }
+    #picker.addMenu h3 {
+      color: var(--muted);
+      margin: 3px 10px 6px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    #picker.addMenu button {
+      border-radius: 9px;
+      min-height: 39px;
+      font-size: 14px;
+    }
+    #picker.addMenu button:is(:hover, :focus-visible) {
+      background: #ffffff0d;
+      outline: none;
+    }
+    #picker.addMenu button:focus-visible svg:first-child {
+      color: var(--accent);
+    }
+    #picker.addMenu .hint {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    #picker.addMenu kbd {
+      background: #ffffff0e;
+      padding: 1px 6px;
+      border-radius: 5px;
+      color: #bec2ca;
+    }
+    #picker.addMenu .tail {
+      margin-left: auto;
+      color: var(--muted);
+    }
+    #picker.addMenu .switch {
+      margin-left: auto;
+      width: 30px;
+      height: 17px;
+      border-radius: 16px;
+      background: #55595e;
+      flex: none;
+      padding: 3px;
+    }
+    .switch::before {
+      content: '';
+      display: block;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #f0f0f1;
+    }
+    #picker.addMenu [aria-pressed='true'] .switch {
+      background: var(--accent);
+    }
+    [aria-pressed='true'] .switch::before {
+      transform: translateX(13px);
+      background: #232920;
+    }
+    .composer [data-do='more'] {
+      border-radius: 50%;
+    }
+    .composer .planTag {
+      color: var(--accent);
+      background: #cbf88710;
+      padding: 4px 8px;
+      gap: 6px;
+      border-radius: 7px;
+    }
+    .planTag svg,
+    .reference svg {
+      width: 15px;
+      height: 15px;
+    }
+    .references {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      max-height: 90px;
+      overflow: auto;
+      margin: 0 0 8px 3px;
+    }
+    .references .reference {
+      max-width: 100%;
+      padding: 4px 7px;
+      border: 1px solid #42474c;
+      background: #ffffff06;
+      gap: 7px;
+      color: #d5d9dd;
+    }
+    .b .composer .references .chip {
+      max-width: 100%;
+      margin: 0;
+    }
+    .a .composer:has(.references) {
+      flex-wrap: wrap;
+    }
+    .a .references {
+      flex-basis: 100%;
+      margin-bottom: 0;
+    }
+    .turn .refs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #bcc3cb;
+      margin-bottom: 6px;
+    }
+    .refs svg {
+      width: 14px;
+      height: 14px;
+    }
+    .turn .planLabel {
+      color: var(--accent);
+    }
+    .reply ol {
+      margin: 8px 0;
+      padding-left: 21px;
+    }
+    .reply li {
+      margin: 5px 0;
+    }
+    @media (max-width: 520px) {
+      #picker.addMenu button {
+        font-size: 13px;
+        gap: 7px;
+      }
+      #picker.addMenu .hint {
+        font-size: 12px;
+      }
+    }
+    .b .where:has(.workspace[aria-expanded='true']) {
+      border-color: #51575c;
+    }
+    .b .footKeys {
+      display: none;
+    }
+    .b .composer .icon svg {
+      width: 19px;
+      height: 19px;
+    }
+    .b .feed {
+      padding-bottom: 16px;
+    }
+    .goalBar {
+      width: min(var(--wide), calc(100% - 52px));
+      margin: 4px auto 12px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 8px;
+      background: #202326;
+      border: 1px solid #34383c;
+      border-radius: 9px;
+      font-size: 13px;
+      flex: none;
+    }
+    .goalBar .goalText {
+      flex: 1;
+      min-width: 0;
+      text-align: left;
+      padding: 4px 7px;
+      justify-content: start;
+      color: var(--ink);
+    }
+    .goalText svg {
+      color: var(--accent);
+      width: 15px;
+    }
+    .goalText span {
+      min-width: 0;
+    }
+    .goalText small {
+      display: block;
+      line-height: 1.45;
+      color: #abb2b8;
+      margin-bottom: 2px;
+    }
+    .goalBar .icon svg {
+      width: 15px;
+    }
+    .goalBar .cite {
+      padding: 5px 8px;
+      font-size: 12px;
+    }
+    .goalBar .cite:not(:disabled) {
+      color: var(--accent);
+    }
+    dialog .pinChoice {
+      display: flex;
+      align-items: center;
+      font-size: 13px;
+      gap: 8px;
+      color: var(--sub);
+    }
+    .pinChoice input {
+      accent-color: var(--accent);
+      width: 15px;
+      height: 15px;
+      flex: none;
+      margin: 0;
+    }
+    @media (max-width: 740px) {
+      .goalBar {
+        width: calc(100% - 28px);
+        padding: 4px;
+        gap: 0;
+      }
+    }
+    .b aside {
+      width: clamp(238px, 20vw, 318px);
+      padding-inline: 10px;
+      gap: 1px;
+    }
+    .b aside .brand {
+      gap: 8px;
+      font-size: 18px;
+      padding-left: 9px;
+    }
+    .b aside .brand button {
+      color: #a5a9b0;
+    }
+    .b aside .new {
+      margin: 0;
+      background: transparent;
+      border: none;
+      color: #e1e2e4;
+    }
+    .b aside .new svg {
+      color: inherit;
+    }
+    .b aside > button:hover {
+      background: #ffffff0b;
+    }
+    .b aside .baseActions {
+      border: 0;
+    }
+    .b aside .recent .line {
+      overflow: hidden;
+      min-width: 0;
+    }
+    aside .recent .line small {
+      margin-left: auto;
+      flex: none;
+      font-size: 11px;
+    }
+    #items .scope {
+      max-width: 36%;
+      flex: none;
+    }
+    .b aside .recent .child {
+      padding-left: 40px;
+    }
+    .b aside .recent .group {
+      font-size: 14px;
+      padding-block: 7px;
+    }
+    .b aside .recent .group.current svg {
+      color: var(--accent);
+    }
+    .b .send:disabled {
+      background: #393d40;
+      color: #92989c;
+      opacity: 1;
+      cursor: default;
+    }
+    #editingHelp {
+      overflow-wrap: anywhere;
+    }
+    .b aside h3 {
+      padding-top: 20px;
+    }
+    .b main header {
+      border: 0;
+      height: 48px;
+    }
+    .b main {
+      border-radius: 13px 0 0 13px;
+      border: 1px solid #2d3034;
+      border-right: none;
+      background: #191b1e;
+    }
+    .b aside {
+      border: 0;
+    }
+    #app.b {
+      background: #111315;
+    }
+    @media (max-height: 530px) {
+      .b .chat .intro {
+        min-height: 65px;
+        gap: 6px;
+      }
+      .b .chat .intro .mark {
+        display: none;
+      }
+    }
+    #app.c {
+      background: #121416;
+    }
+    .c header {
+      background: #191b1e;
+      border-bottom: 1px solid var(--line);
+      padding: 0 20px;
+    }
+    .c .desk {
+      flex: 1;
+      display: grid;
+      min-height: 0;
+      grid-template-columns: minmax(0, 1fr) clamp(360px, 33vw, 565px);
+    }
+    .c .chat {
+      background: #1b1d21;
+      border-left: 1px solid var(--line);
+    }
+    .desk .barTitle {
+      height: 45px;
+      flex: none;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+      color: #c4c7cc;
+    }
+    .tab {
+      height: 45px;
+      border-bottom: 2px solid var(--accent);
+      padding: 0 5px;
+      color: var(--ink);
+    }
+    .tab svg {
+      width: 16px;
+    }
+    .tab .unsaved {
+      width: 6px;
+      height: 6px;
+      background: var(--accent);
+      border-radius: 50%;
+    }
+    .document {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      background: #16181b;
+    }
+    .paper {
+      margin: clamp(32px, 7vh, 95px) auto 0;
+      width: min(720px, 80%);
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .paper h1 {
+      font-size: 28px;
+      font-weight: 580;
+      margin: 0 0 20px;
+      letter-spacing: 0.025em;
+    }
+    #brief {
+      flex: 1;
+      font-size: 16px;
+      line-height: 2;
+    }
+    .docStatus {
+      border-top: 1px solid #2c2e31;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 10px 16px;
+      flex-wrap: wrap;
+    }
+    .docStatus button {
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+    .c .feed {
+      padding: 23px 12px 16px;
+    }
+    .c .turn {
+      font-size: 14px;
+    }
+    .c .entry {
+      width: calc(100% - 28px);
+      margin: 0 14px 15px;
+    }
+    .c .composer {
+      padding: 12px;
+      border-radius: 7px;
+      background: #24272c;
+    }
+    .c .composer .mode {
+      padding: 6px 4px;
+    }
+    .c #input {
+      font-size: 14px;
+      height: 60px;
+    }
+    .c .chat .mark {
+      width: 20px;
+      height: 20px;
+    }
+    .c .barTitle b {
+      font-size: 14px;
+      font-weight: 530;
+    }
+    .c .intro {
+      flex: 1;
+      align-content: center;
+      font-size: 13px;
+      color: var(--muted);
+      margin: 0 auto;
+      text-align: center;
+      line-height: 1.8;
+      padding: 24px;
+      max-width: 295px;
+    }
+    .c .intro svg {
+      display: block;
+      margin: 0 auto 17px;
+      width: 30px;
+      height: 30px;
+      stroke-width: 1.2;
+      color: #8c929b;
+    }
+    .c .barTitle .border {
+      font-size: 13px;
+      padding: 4px 11px;
+    }
+    .c .chat .footKeys {
+      display: none;
+    }
+    .c .by .mark {
+      height: 18px;
+      width: 18px;
+    }
+    footer {
+      border-top: 1px solid var(--line);
+      background: #111315;
+      justify-content: center;
+      gap: 4px;
+      font-size: 12px;
+      color: #969ca3;
+    }
+    footer button,
+    footer .icon {
+      font-size: 12px;
+      padding: 4px 11px;
+      gap: 7px;
+      border-radius: 5px;
+    }
+    footer button.active {
+      color: var(--accent);
+      background: #c5ef840f;
+    }
+    footer small {
+      position: absolute;
+      left: 18px;
+    }
+    footer .reset {
+      position: absolute;
+      right: 12px;
+    }
+    footer svg {
+      width: 14px;
+      height: 14px;
+    }
+    dialog {
+      background: #1d2024;
+      border: 1px solid #3a3e43;
+      border-radius: 11px;
+      width: min(94vw, 450px);
+      padding: 20px 22px;
+      color: inherit;
+      box-shadow: 0 22px 70px #0006;
+    }
+    dialog::backdrop {
+      background: #090a0caa;
+    }
+    dialog h2 {
+      font-size: 16px !important;
+    }
+    dialog p {
+      margin: 12px 0 18px;
+      font-size: 14px;
+      line-height: 1.7;
+      color: var(--sub);
+    }
+    dialog .actions {
+      justify-content: flex-end;
+      gap: 9px;
+      margin-top: 18px;
+      flex-wrap: wrap;
+    }
+    dialog .line {
+      border-top: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
+      padding: 12px 4px;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      white-space: normal;
+    }
+    .line .text {
+      min-width: 0;
+      flex: 1;
+    }
+    .line small {
+      display: block;
+    }
+    .line .cut {
+      display: block;
+    }
+    .line .active {
+      color: var(--accent);
+    }
+    dialog input,
+    dialog textarea {
+      padding: 10px;
+      background: var(--nav);
+      border: 1px solid var(--border);
+      width: 100%;
+      border-radius: 6px;
+    }
+    dialog textarea {
+      min-height: 180px;
+      line-height: 1.9;
+    }
+    dialog textarea:focus {
+      border-color: #859471;
+    }
+    dialog label {
+      margin: 14px 0;
+      display: grid;
+      gap: 7px;
+    }
+    #items {
+      max-height: 50vh;
+      overflow: auto;
+      margin-top: 8px;
+    }
+    .empty {
+      text-align: center;
+      padding: 28px 0 15px;
+    }
+    .empty > svg {
+      width: 32px;
+      height: 32px;
+      color: var(--sub);
+      stroke-width: 1.45;
+    }
+    .empty h3 {
+      font-size: 16px;
+      font-weight: 510;
+      margin: 14px auto 6px;
+    }
+    .empty p {
+      margin: 3px auto 12px;
+      font-size: 13px;
+      max-width: 305px;
+      color: var(--muted);
+    }
+    #note {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      top: 12px;
+      max-width: calc(100% - 26px);
+      width: max-content;
+      overflow-wrap: anywhere;
+      padding: 9px 16px;
+      background: #292c30;
+      color: #f1f2f2;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 13px;
+      z-index: 3;
+      pointer-events: none;
+      box-shadow: 0 5px 20px #0003;
+    }
+    #error {
+      color: #f5bc8f;
+    }
+    @media (min-width: 1600px) {
+      :root {
+        --wide: 790px;
+        font-size: 15px;
+      }
+    }
+    @media (max-width: 960px) {
+      :root {
+        --wide: 650px;
+      }
+      .c .desk {
+        grid-template-columns: minmax(0, 1fr) 350px;
+      }
+      footer small {
+        display: none;
+      }
+      header,
+      .c header {
+        padding: 0 11px;
+      }
+    }
+    @media (max-width: 740px) {
+      .b aside {
+        position: absolute;
+        inset: 0 auto 40px 0;
+        width: 250px;
+        z-index: 2;
+        box-shadow: 0 0 0 100vw #0008;
+      }
+      .c .desk {
+        display: flex;
+        flex-direction: column;
+        overflow: auto;
+      }
+      .c .document {
+        flex: 1;
+        min-height: 232px;
+      }
+      .c .chat {
+        flex: 1.15;
+        min-height: 310px;
+        border-top: 1px solid var(--line);
+      }
+      .c .paper {
+        margin: 14px auto 0;
+        width: 90%;
+      }
+      .paper h1 {
+        font-size: 19px;
+        margin-bottom: 9px;
+      }
+      #brief {
+        font-size: 14px;
+      }
+      .c .intro {
+        padding: 9px;
+        max-width: none;
+      }
+      .c .intro svg {
+        display: none;
+      }
+      .docStatus {
+        padding: 4px 12px;
+      }
+      .entry {
+        width: calc(100% - 28px);
+      }
+      .intro h1 {
+        font-size: 23px;
+      }
+      .a .composer {
+        display: block;
+        padding: 12px;
+      }
+      .a .composer > .row {
+        margin-top: 7px;
+        max-width: 100%;
+      }
+      .a #input {
+        height: 50px;
+      }
+      .a .composer .fill {
+        display: block;
+      }
+      .a .footKeys {
+        gap: 7px;
+      }
+      .a .footKeys button {
+        font-size: 12px;
+      }
+      .hideSmall,
+      footer .reset span {
+        display: none;
+      }
+      footer button,
+      footer .icon {
+        padding: 4px 6px;
+        font-size: 11px;
+      }
+      footer .reset {
+        position: static;
+      }
+      header,
+      .c header {
+        padding: 0 8px;
+        gap: 3px;
+        height: 48px;
+      }
+      header .sep {
+        margin: 0 2px;
+      }
+      header .brand {
+        font-size: 16px;
+        margin: 0;
+        gap: 5px;
+      }
+      .workspace {
+        font-size: 13px;
+        padding: 6px;
+        gap: 5px;
+        max-width: 45vw;
+      }
+      .footKeys kbd {
+        display: none;
+      }
+      .mark {
+        width: 24px;
+        height: 24px;
+      }
+      header .icon {
+        padding: 6px;
+      }
+      .feed {
+        padding: 16px 8px;
+      }
+    }
+    @media (max-width: 430px) {
+      .b header h2,
+      .b header .sep,
+      .a header .optional {
+        display: none;
+      }
+      footer button,
+      footer .icon {
+        padding: 4px;
+      }
+      footer {
+        gap: 1px;
+      }
+      .c header .brand {
+        padding: 0;
+      }
+      .workspace {
+        max-width: 40vw;
+      }
+      .c header .sep {
+        display: none;
+      }
+      .a .footKeys button {
+        font-size: 11px;
+        gap: 4px;
+      }
+      .c #input {
+        height: 42px;
+      }
+    }
+  </style>
+  <body>
+    <!--
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+***
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->
+    <svg style="position: absolute; width: 0; height: 0" aria-hidden="true">
+      <defs>
+        <symbol id="iPlus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></symbol>
+        <symbol id="iFolder" viewBox="0 0 24 24">
+          <path
+            d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+          ></path>
+        </symbol>
+        <symbol id="iChevronDown" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></symbol>
+        <symbol id="iSquarePen" viewBox="0 0 24 24">
+          <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+          <path
+            d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"
+          ></path>
+        </symbol>
+        <symbol id="iPuzzle" viewBox="0 0 24 24">
+          <path
+            d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"
+          ></path>
+        </symbol>
+        <symbol id="iSettings" viewBox="0 0 24 24">
+          <path
+            d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"
+          ></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        </symbol>
+        <symbol id="iSearch" viewBox="0 0 24 24">
+          <path d="m21 21-4.34-4.34"></path>
+          <circle cx="11" cy="11" r="8"></circle>
+        </symbol>
+        <symbol id="iHistory" viewBox="0 0 24 24">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+          <path d="M3 3v5h5"></path>
+          <path d="M12 7v5l4 2"></path>
+        </symbol>
+        <symbol id="iX" viewBox="0 0 24 24">
+          <path d="M18 6 6 18"></path>
+          <path d="m6 6 12 12"></path>
+        </symbol>
+        <symbol id="iMessageSquare" viewBox="0 0 24 24">
+          <path
+            d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"
+          ></path>
+        </symbol>
+        <symbol id="iPanelLeftClose" viewBox="0 0 24 24">
+          <rect width="18" height="18" x="3" y="3" rx="2"></rect>
+          <path d="M9 3v18"></path>
+          <path d="m16 15-3-3 3-3"></path>
+        </symbol>
+        <symbol id="iPanelLeft" viewBox="0 0 24 24">
+          <rect width="18" height="18" x="3" y="3" rx="2"></rect>
+          <path d="M9 3v18"></path>
+        </symbol>
+        <symbol id="iFileText" viewBox="0 0 24 24">
+          <path
+            d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+          ></path>
+          <path d="M14 2v5a1 1 0 0 0 1 1h5"></path>
+          <path d="M10 9H8"></path>
+          <path d="M16 13H8"></path>
+          <path d="M16 17H8"></path>
+        </symbol>
+        <symbol id="iSave" viewBox="0 0 24 24">
+          <path
+            d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"
+          ></path>
+          <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"></path>
+          <path d="M7 3v4a1 1 0 0 0 1 1h7"></path>
+        </symbol>
+        <symbol id="iCornerUpRight" viewBox="0 0 24 24">
+          <path d="m15 14 5-5-5-5"></path>
+          <path d="M4 20v-7a4 4 0 0 1 4-4h12"></path>
+        </symbol>
+        <symbol id="iMessagesSquare" viewBox="0 0 24 24">
+          <path
+            d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"
+          ></path>
+          <path
+            d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"
+          ></path>
+        </symbol>
+        <symbol id="iFilePenLine" viewBox="0 0 24 24">
+          <path
+            d="M14.364 13.634a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506l4.013-4.009a1 1 0 0 0-3.004-3.004z"
+          ></path>
+          <path d="M14.487 7.858A1 1 0 0 1 14 7V2"></path>
+          <path
+            d="M20 19.645V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l2.516 2.516"
+          ></path>
+          <path d="M8 18h1"></path>
+        </symbol>
+        <symbol id="iPaperclip" viewBox="0 0 24 24">
+          <path
+            d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"
+          ></path>
+        </symbol>
+        <symbol id="iArrowUp" viewBox="0 0 24 24">
+          <path d="m5 12 7-7 7 7"></path>
+          <path d="M12 19V5"></path>
+        </symbol>
+        <symbol id="iAim" viewBox="0 0 24 24">
+          <path d="M21 12a9 9 0 1 1-9-9M16.8 12a4.8 4.8 0 1 1-4.8-4.8M12 12l5-5m0 0V4l3-3v3h3l-3 3z" />
+        </symbol>
+        <symbol id="iBulb" viewBox="0 0 24 24">
+          <path d="M9 16c0-3-4-4-4-8a7 7 0 1 1 14 0c0 4-4 5-4 8M9 19h6m-5 3h4" />
+        </symbol>
+        <symbol id="iPin" viewBox="0 0 24 24">
+          <path d="M14 3l7 7m-1-1-6 5v4l-1.5 1.5-8-8L6 10h4l5-6M3 21l5-5" />
+        </symbol>
+        <symbol id="iUnpin" viewBox="0 0 24 24">
+          <path d="M3 3l18 18M3 21l5-5m4-8 3-4m-1-1 7 7m-1-1-4 3M9 10H6l-1.5 1.5 8 8L14 18v-4" />
+        </symbol>
+        <symbol id="iFolderPlus" viewBox="0 0 24 24">
+          <path d="M12 10v6"></path>
+          <path d="M9 13h6"></path>
+          <path
+            d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+          ></path>
+        </symbol>
+        <symbol id="iChevronLeft" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"></path></symbol>
+        <symbol id="iChevronRight" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></symbol>
+        <symbol id="iRotateCcw" viewBox="0 0 24 24">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+          <path d="M3 3v5h5"></path>
+        </symbol>
+        <symbol id="iCheck" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"></path></symbol>
+        <symbol id="iFolderOpen" viewBox="0 0 24 24">
+          <path
+            d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"
+          ></path>
+        </symbol>
+      </defs>
+    </svg>
+    <div id="app"></div>
+    <footer></footer>
+    <div id="picker" popover="manual" role="group"></div>
+    <input id="files" type="file" multiple hidden />
+    <input id="folder" type="file" webkitdirectory hidden />
+    <dialog aria-labelledby="dlgTitle"></dialog>
+    <div id="note" role="status" hidden></div>
+    <script>
+      const $ = (q) => document.querySelector(q)
+      const dialog = $('dialog')
+      const esc = (str) =>
+        String(str)
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;')
+      const logo =
+        '<svg viewBox="0 0 42 42" class="mark" aria-hidden="true"><path d="M1 37 17.5 5H27L12 37ZM17 37 29 13 41 37H27l-3-7-3.5 7Z"/></svg>'
+      const brand = '<div class="brand">' + logo + '太初</div>'
+      const layouts = ['极简创作', '对话工作台', '专业创作']
+      const code = (n) => 'abc'[n]
+      let layout = 'abc'.split('').indexOf(new URL(location.href).searchParams.get('variant')?.toLowerCase())
+      if (layout < 0) layout = 1
+      const mobile = matchMedia('(max-width:740px)')
+      let collapsed = mobile.matches
+      const newThread = () => ({ input: '', turns: [], attach: '', pinned: false, refs: [], plan: false })
+      const newSpace = (name) => ({ name, threads: [newThread()], index: 0, brief: '', saved: '', log: [] })
+      const initial = () => ({ spaces: [newSpace('')], index: 0, recent: [] })
+      let state = initial()
+      const space = () => state.spaces[state.index]
+      const thread = () => space().threads[space().index]
+      const title = (t) => t.turns[0]?.text || t.input || t.refs[0]?.name || (t.pinned ? '已固定目标' : '新对话')
+      const dirty = () => space().brief !== space().saved
+      const btn = (action, label, cls = '', tip = '', id = '') =>
+        '<button type="button" class="' +
+        cls +
+        '" data-do="' +
+        action +
+        '" data-id="' +
+        id +
+        '" ' +
+        (tip ? 'title="' + tip + '" aria-label="' + tip + '"' : '') +
+        '>' +
+        label +
+        '</button>'
+      const icon = (action, label, tip, cls = '') => btn(action, label, 'icon ' + cls, tip)
+      const flex = '<div class="fill"></div>',
+        sep = '<div class="sep"></div>'
+      const ws = () =>
+        btn(
+          'spaces',
+          '<svg aria-hidden="true"><use href="#iFolder"/></svg> <span class="cut">' +
+            esc(space().name || '选择工作区') +
+            '</span> <svg aria-hidden="true"><use href="#iChevronDown"/></svg>',
+          'workspace',
+        )
+      const newBtn = () => icon('new', '<svg aria-hidden="true"><use href="#iSquarePen"/></svg>', '新对话')
+      const packs = () => icon('packs', '<svg aria-hidden="true"><use href="#iPuzzle"/></svg>', '能力中心')
+      const settings = () => icon('settings', '<svg aria-hidden="true"><use href="#iSettings"/></svg>', '设置')
+      const find = () => icon('search', '<svg aria-hidden="true"><use href="#iSearch"/></svg>', '搜索对话')
+      const historyBtn = () =>
+        icon('records', '<svg aria-hidden="true"><use href="#iHistory"/></svg>', '工作区记录')
+      let timer
+      function toast(str) {
+        clearTimeout(timer)
+        $('#note').textContent = str
+        $('#note').hidden = false
+        timer = setTimeout(() => ($('#note').hidden = true), 2800)
+      }
+      function panel(name, html) {
+        $('#note').hidden = true
+        dialog.innerHTML =
+          '<div class="bar"><h2 id="dlgTitle">' +
+          name +
+          '</h2>' +
+          icon('close', '<svg aria-hidden="true"><use href="#iX"/></svg>', '关闭') +
+          '</div>' +
+          html
+        if (!dialog.open) dialog.showModal()
+        dialog.scrollTop = 0
+      }
+      const empty = (glyph, label, copy) =>
+        '<div class="empty">' + glyph + '<h3>' + label + '</h3><p>' + copy + '</p></div>'
+      const actions = (...buttons) => '<div class="row actions">' + buttons.join('') + '</div>'
+      const threadList = (query = '', index = state.index, searching = false) =>
+        state.spaces[index].threads
+          .map((t, i) => {
+            if (!t.turns.length && !t.input.trim() && !t.pinned && !t.attach && !t.refs.length && !t.plan)
+              return ''
+            if (
+              query &&
+              ![t.input, ...t.turns.map((row) => row.text)].join(' ').toLowerCase().includes(query.toLowerCase())
+            )
+              return ''
+            return btn(
+              'thread',
+              (index && !query ? '' : '<svg aria-hidden="true"><use href="#iMessageSquare"/></svg>') +
+                ' <span class="cut">' +
+                esc(title(t)) +
+                '</span>' +
+                (searching
+                  ? '<small class="cut scope">' + esc(state.spaces[index].name || '临时对话') + '</small>'
+                  : t.input.trim()
+                    ? '<small>未发送</small>'
+                    : ''),
+              'line ' +
+                (index && !query ? 'child ' : '') +
+                (index === state.index && i === space().index ? 'here' : ''),
+              '',
+              index + '-' + i,
+            )
+          })
+          .reverse()
+          .join('')
+      function sidebar() {
+        const temporary = threadList('', 0)
+        const projects = state.recent
+          .map(
+            (index) =>
+              btn(
+                'open',
+                '<svg aria-hidden="true"><use href="#iFolderOpen"/></svg><span class="cut">' +
+                  esc(state.spaces[index].name) +
+                  '</span>',
+                'line group' + (index === state.index ? ' current' : ''),
+                '',
+                index,
+              ) + threadList('', index),
+          )
+          .join('')
+        return (
+          '<aside><div class="brand">' +
+          logo +
+          '太初' +
+          flex +
+          find() +
+          icon('side', '<svg aria-hidden="true"><use href="#iPanelLeftClose"/></svg>', '收起侧栏') +
+          '</div>' +
+          btn('new', '<svg aria-hidden="true"><use href="#iSquarePen"/></svg> 新对话', 'new') +
+          btn('packs', '<svg aria-hidden="true"><use href="#iPuzzle"/></svg> 能力中心') +
+          '<div class="recent">' +
+          (projects ? '<h3>工作区</h3>' + projects : '') +
+          (temporary ? '<h3>临时对话</h3>' + temporary : '') +
+          '</div>' +
+          '<div class="baseActions">' +
+          btn('settings', '<svg aria-hidden="true"><use href="#iSettings"/></svg> 设置') +
+          '</div></aside>'
+        )
+      }
+      function headerBar() {
+        const label = esc(title(thread()))
+        if (layout === 0)
+          return '<header>' + ws() + flex + find() + newBtn() + sep + packs() + settings() + '</header>'
+        if (layout === 1)
+          return (
+            '<header>' +
+            (collapsed
+              ? icon('side', '<svg aria-hidden="true"><use href="#iPanelLeft"/></svg>', '展开侧栏')
+              : '') +
+            (collapsed && thread().turns.length ? '<h2 class="cut">' + label + '</h2>' : '') +
+            flex +
+            (collapsed ? find() + newBtn() : '') +
+            '</header>'
+          )
+        return '<header>' + brand + sep + ws() + flex + historyBtn() + packs() + settings() + '</header>'
+      }
+      function documentPane() {
+        return (
+          '<section class="document"><div class="bar barTitle"><div class="row tab"><svg aria-hidden="true"><use href="#iFileText"/></svg> 目标草稿<i class="unsaved" ' +
+          (dirty() ? '' : 'hidden') +
+          '></i></div>' +
+          btn('save', '<svg aria-hidden="true"><use href="#iSave"/></svg> 保存', 'border', '保存目标草稿（⌘ S）') +
+          '</div>' +
+          '<div class="paper"><h1>创作目标</h1><textarea id="brief" aria-label="创作目标" maxlength="4000" placeholder="写下想做的事、需要保留的细节…"></textarea></div>' +
+          '<div class="bar docStatus"><span id="count"></span>' +
+          btn('attach', '<svg aria-hidden="true"><use href="#iCornerUpRight"/></svg> 引用到对话') +
+          '</div></section>'
+        )
+      }
+      function intro() {
+        if (!layout) return '<div class="intro row"><div class="brand big">' + logo + '太初</div></div>'
+        if (layout === 1)
+          return (
+            '<div class="intro bar">' +
+            logo +
+            '<h1>' +
+            (thread().pinned ? '先打磨哪个细节？' : '我们要创作什么？') +
+            '</h1></div>'
+          )
+        return '<div class="intro"><svg aria-hidden="true"><use href="#iMessagesSquare"/></svg> 讨论想法，整理成创作目标。</div>'
+      }
+      function pinnedGoal() {
+        const w = space()
+        if (layout !== 1 || !thread().pinned || !w.saved) return ''
+        return (
+          '<div class="goalBar">' +
+          btn(
+            'draft',
+            '<svg aria-hidden="true"><use href="#iPin"/></svg><span class="cut"><small>创作目标</small>' +
+              esc(w.saved) +
+              '</span>',
+            'goalText',
+            '查看或编辑创作目标',
+          ) +
+          (thread().attach === w.saved ? '<small>已引用</small>' : btn('citeSaved', '引用到本轮', 'cite')) +
+          icon('unpin', '<svg aria-hidden="true"><use href="#iUnpin"/></svg>', '取消固定，保留工作区目标') +
+          '</div>'
+        )
+      }
+      function glyph(name) {
+        return '<svg aria-hidden="true"><use href="#i' + name + '"/></svg>'
+      }
+      function reference(ref) {
+        return glyph(ref.folder ? 'Folder' : 'Paperclip') + '<span class="cut">' + esc(ref.name) + '</span>'
+      }
+      function messages() {
+        return thread()
+          .turns.map(
+            (t, i) =>
+              '<div class="request"><div class="turn mine">' +
+              (t.plan ? '<div class="refs planLabel">' + glyph('Bulb') + '计划模式</div>' : '') +
+              t.refs.map((ref) => '<div class="refs">' + reference(ref) + '</div>').join('') +
+              (t.context
+                ? '<details><summary>已引用创作目标</summary><small>' + esc(t.context) + '</small></details>'
+                : '') +
+              esc(t.text) +
+              '</div>' +
+              btn('use', '<svg aria-hidden="true"><use href="#iFilePenLine"/></svg> 保存为创作目标', '', '', i) +
+              '</div>' +
+              '<div class="turn reply"><div class="by">' +
+              logo +
+              '太初</div>' +
+              t.reply +
+              (t.missing
+                ? '<div class="row">' +
+                  btn('packs', '<svg aria-hidden="true"><use href="#iPuzzle"/></svg> 查看能力') +
+                  '</div>'
+                : '') +
+              '</div>',
+          )
+          .join('')
+      }
+      function composer() {
+        const t = thread()
+        const linked = !!t.attach
+        const canCite = space().brief.trim() && !linked
+        const chip = linked
+          ? btn(
+              'detach',
+              '<svg aria-hidden="true"><use href="#iFileText"/></svg> <span class="cut">本轮引用 · ' +
+                esc(thread().attach) +
+                '</span> <svg aria-hidden="true"><use href="#iX"/></svg>',
+              'chip',
+              '移除引用',
+            )
+          : ''
+        const refs = t.refs
+          .map((ref, i) => btn('removeRef', reference(ref) + glyph('X'), 'reference', '移除 ' + esc(ref.name), i))
+          .join('')
+        return (
+          '<section class="entry">' +
+          (!thread().turns.length && layout === 0 ? intro() : '') +
+          (layout === 1 ? '<div class="where">' + ws() + '</div>' : '') +
+          '<div class="composer">' +
+          (refs || chip ? '<div class="references">' + refs + chip + '</div>' : '') +
+          '<textarea id="input" maxlength="2000" rows="1" placeholder="' +
+          (t.plan
+            ? '描述想达到的结果，先一起制定计划…'
+            : linked
+              ? '围绕这份目标继续讨论…'
+              : thread().turns.length
+                ? '继续对话…'
+                : layout === 2
+                  ? '输入想法…'
+                  : layout === 0
+                    ? '和太初讨论你的想法…'
+                    : '描述你的创作想法…') +
+          '" aria-label="对话输入"></textarea>' +
+          '<div class="row">' +
+          icon('more', glyph('Plus'), '添加') +
+          (t.plan ? btn('plan', glyph('Bulb') + '计划模式' + glyph('X'), 'planTag', '关闭计划模式') : '') +
+          flex +
+          btn('send', '<svg aria-hidden="true"><use href="#iArrowUp"/></svg>', 'primary send', '发送') +
+          '</div></div>' +
+          '<div class="footKeys bar">' +
+          (layout === 0
+            ? btn('draft', '<svg aria-hidden="true"><use href="#iFileText"/></svg> 创作目标') +
+              btn('records', '<svg aria-hidden="true"><use href="#iHistory"/></svg> 工作区记录') +
+              (canCite ? btn('context', '<svg aria-hidden="true"><use href="#iPaperclip"/></svg> 引用目标') : '')
+            : '') +
+          '</div></section>'
+        )
+      }
+      function render() {
+        closePicker()
+        const draft = space(),
+          t = thread()
+        const scene = layout === 2
+        const start = !t.turns.length
+        const chat =
+          '<section class="chat ' +
+          (!scene && start ? 'start' : '') +
+          '">' +
+          (scene
+            ? '<div class="bar barTitle"><div class="row">' +
+              logo +
+              '<b>AI 对话</b></div><div class="row">' +
+              find() +
+              newBtn() +
+              '</div></div>'
+            : '') +
+          pinnedGoal() +
+          (start ? (layout ? intro() : '') : '<div class="feed" role="log">' + messages() + '</div>') +
+          composer() +
+          '</section>'
+        $('#app').className = code(layout)
+        $('#app').innerHTML =
+          (layout === 1 && !collapsed ? sidebar() : '') +
+          '<main>' +
+          headerBar() +
+          (scene ? '<div class="desk">' + documentPane() + chat + '</div>' : chat) +
+          '</main>'
+        $('#input').value = t.input
+        for (const button of document.querySelectorAll('.where .workspace, [data-do=more]')) {
+          button.setAttribute('aria-controls', 'picker')
+          button.setAttribute('aria-expanded', 'false')
+        }
+        if (scene) {
+          $('#brief').value = draft.brief
+          docInfo()
+        }
+        if ($('.feed')) $('.feed').scrollTop = $('.feed').scrollHeight
+        fit()
+        $('footer').innerHTML =
+          '<small>设计对照　·　离线模拟</small>' +
+          icon('prev', '<svg aria-hidden="true"><use href="#iChevronLeft"/></svg>', '上一方案') +
+          layouts
+            .map((name, i) =>
+              btn('variant', code(i).toUpperCase() + '　' + name, i === layout ? 'active' : '', '', i),
+            )
+            .join('') +
+          icon('next', '<svg aria-hidden="true"><use href="#iChevronRight"/></svg>', '下一方案') +
+          btn(
+            'reset',
+            '<svg aria-hidden="true"><use href="#iRotateCcw"/></svg> <span>重置</span>',
+            'reset',
+            '重置原型',
+          )
+        $('footer .active').setAttribute('aria-pressed', 'true')
+      }
+      function fit() {
+        const field = $('#input')
+        $('.send').disabled = !field.value.trim()
+        if (layout === 0) {
+          field.style.height = '36px'
+          field.style.height = Math.max(36, field.scrollHeight) + 'px'
+        } else if (layout === 1) {
+          field.style.height = 'auto'
+          field.style.height = Math.min(Math.max(60, field.scrollHeight), innerHeight * 0.24) + 'px'
+        }
+      }
+      function docInfo() {
+        $('.docStatus button').hidden = !space().brief.trim() || thread().attach
+        $('#count').textContent =
+          space().brief.length + ' 字' + (dirty() ? '　未保存' : space().log.length ? '　已保存' : '')
+        $('.unsaved').hidden = !dirty()
+      }
+      function change(n) {
+        layout = (n + 3) % 3
+        const url = new URL(location.href)
+        url.searchParams.set('variant', code(layout))
+        history.replaceState(null, '', url)
+        render()
+      }
+      function switchWorkspace(index) {
+        state.index = index
+        if (index) state.recent = [index, ...state.recent.filter((i) => i !== index)]
+      }
+      function create(goal = null, local = false, pin = false) {
+        const saveAfter = goal !== null
+        panel(
+          local ? '打开本地工作区' : '新建工作区',
+          '<form><label>' +
+            (local ? '文件夹名称' : '名称') +
+            '<input id="name" autocomplete="off" maxlength="48" placeholder="工作区名称" required></label><div id="error" role="alert"></div>' +
+            '<p class="small">' +
+            (saveAfter ? '仅将当前对话移入新工作区并保存目标，其他临时对话保持原样。' : '') +
+            (local ? '输入名称模拟选择本地文件夹，不会读取本机文件。' : '工作区只保留至页面刷新，不会写入文件。') +
+            '</p>' +
+            actions(
+              btn('close', '取消'),
+              '<button type="submit" class="primary">' + (local ? '模拟打开' : '创建工作区') + '</button>',
+            ) +
+            '</form>',
+        )
+        $('#name').focus()
+        $('form').onsubmit = (e) => {
+          e.preventDefault()
+          const name = $('#name').value.trim()
+          const match = state.spaces.findIndex((w) => w.name === name)
+          if (local && match > 0) {
+            dialog.close()
+            return action('open', match)
+          }
+          if (!name || match > 0) {
+            $('#error').textContent = name ? '已有同名工作区' : '请填写名称'
+            return $('#name').focus()
+          }
+          const w = newSpace(name)
+          if (saveAfter) {
+            const temp = space()
+            w.threads = temp.threads.splice(temp.index, 1)
+            if (!temp.threads.length) temp.threads.push(newThread())
+            temp.index = Math.min(temp.index, temp.threads.length - 1)
+          }
+          switchWorkspace(state.spaces.push(w) - 1)
+          dialog.close()
+          if (saveAfter) saveDraft(goal, pin)
+          else render()
+        }
+      }
+      const picker = $('#picker')
+      function closePicker() {
+        if (picker.matches(':popover-open')) picker.hidePopover()
+      }
+      document.addEventListener('pointerdown', (e) => {
+        if (!e.target.closest('#picker,[aria-controls=picker]')) closePicker()
+      })
+      document.addEventListener('focusin', (e) => {
+        if (!e.target.closest('#picker,[aria-controls=picker]')) closePicker()
+      })
+      picker.addEventListener('beforetoggle', (e) => {
+        if (e.newState === 'closed')
+          $('[aria-controls=picker][aria-expanded=true]')?.setAttribute('aria-expanded', 'false')
+      })
+      window.addEventListener('resize', closePicker)
+      function addMenu(attachments) {
+        const hint = (text) => '<span class="hint cut">' + esc(text) + '</span>'
+        if (attachments)
+          return (
+            btn('backToAdd', glyph('ChevronLeft') + '文件和文件夹') +
+            '<hr>' +
+            btn('chooseFiles', glyph('Paperclip') + '选择文件' + hint('可多选') + '<kbd>⌘ U</kbd>') +
+            btn('chooseFolder', glyph('FolderOpen') + '选择文件夹') +
+            '<small>原型仅显示名称，不读取文件内容或上传。</small>'
+          )
+        return (
+          '<h3>添加</h3>' +
+          btn('attachments', glyph('Paperclip') + '文件和文件夹<kbd>⌘ U</kbd>' + glyph('ChevronRight')) +
+          btn(
+            'draft',
+            glyph('Aim') + '创作目标' + hint(space().brief.trim() ? '编辑或引用当前目标' : '设定本次创作的目标'),
+          ) +
+          btn('plan', glyph('Bulb') + '计划模式' + hint('先梳理步骤，暂不执行') + '<span class="switch"></span>') +
+          '<hr>' +
+          btn('packs', glyph('Puzzle') + '管理能力<span class="tail">' + glyph('ChevronRight') + '</span>')
+        )
+      }
+      function chooseReference(folder) {
+        closePicker()
+        const control = $(folder ? '#folder' : '#files')
+        const owner = thread()
+        control.value = ''
+        control.onchange = () => {
+          const selected = control.files
+          if (!selected.length) return
+          const names = folder
+            ? [selected[0].webkitRelativePath.split('/')[0]]
+            : Array.from(selected, (file) => file.name)
+          const seen = new Set(owner.refs.filter((r) => r.folder === folder).map((r) => r.name))
+          for (const name of names) {
+            if (name && !seen.has(name)) {
+              owner.refs.push({ folder, name })
+              seen.add(name)
+            }
+          }
+          control.value = ''
+          if (thread() === owner) {
+            render()
+            $('#input').focus()
+            toast('已添加名称引用，未读取文件内容')
+          }
+        }
+        control.click()
+      }
+      function openPicker(a) {
+        const adding = a !== 'spaces'
+        const anchor = adding ? $('.composer [data-do=more]') : $('.where .workspace')
+        const same = anchor.getAttribute('aria-expanded') === 'true'
+        closePicker()
+        if (same && (a === 'more' || a === 'spaces')) return
+        picker.dataset.page = a
+        picker.classList.toggle('addMenu', adding)
+        const mark = (i) => (state.index === i ? '<svg aria-hidden="true"><use href="#iCheck"/></svg>' : '')
+        const row = (i) =>
+          btn(
+            'open',
+            '<svg aria-hidden="true"><use href="#' +
+              (i ? 'iFolder' : 'iMessageSquare') +
+              '"/></svg><span class="cut">' +
+              esc(i ? state.spaces[i].name : '临时对话') +
+              '</span>' +
+              mark(i),
+            state.index === i ? 'chosen' : '',
+            '',
+            i,
+          )
+        if (a === 'spaces') {
+          picker.setAttribute('aria-label', '选择工作区')
+          picker.innerHTML =
+            (state.recent.length
+              ? '<label><svg aria-hidden="true"><use href="#iSearch"/></svg><input id="filter" placeholder="搜索工作区" aria-label="搜索工作区" autocomplete="off"></label><hr>'
+              : '') +
+            row(0) +
+            (state.recent.length ? '<small>最近工作区</small><div class="recentSpaces"></div>' : '') +
+            (state.index
+              ? '<hr>' + btn('records', '<svg aria-hidden="true"><use href="#iHistory"/></svg>当前工作区记录')
+              : '') +
+            '<hr>' +
+            btn('create', '<svg aria-hidden="true"><use href="#iFolderPlus"/></svg>新建工作区…') +
+            btn('local', '<svg aria-hidden="true"><use href="#iFolderOpen"/></svg>打开本地工作区…')
+          if ($('#filter')) {
+            const filter = $('#filter')
+            filter.oninput = () => {
+              const matches = state.recent.filter((i) =>
+                state.spaces[i].name.toLowerCase().includes(filter.value.trim().toLowerCase()),
+              )
+              $('.recentSpaces').innerHTML = matches.map(row).join('') || '<small>未找到匹配的工作区</small>'
+            }
+            filter.oninput()
+          }
+        } else {
+          picker.setAttribute('aria-label', a === 'attachments' ? '文件和文件夹' : '添加')
+          picker.innerHTML = addMenu(a === 'attachments')
+          picker.querySelector('[data-do=plan]')?.setAttribute('aria-pressed', String(thread().plan))
+        }
+        const r = anchor.getBoundingClientRect()
+        const area = anchor.closest(adding ? '.composer' : '.entry').getBoundingClientRect()
+        const gap = adding ? 6 : 8
+        const below = area.top < 180 && innerHeight - area.bottom > area.top
+        picker.style.width = adding ? area.width + 'px' : ''
+        picker.style.top = below ? area.bottom + gap + 'px' : 'auto'
+        picker.style.bottom = below ? 'auto' : innerHeight - area.top + gap + 'px'
+        picker.style.left = (adding ? area.left : Math.max(10, Math.min(r.left, innerWidth - 280))) + 'px'
+        picker.style.maxHeight = Math.max(0, (below ? innerHeight - area.bottom : area.top) - gap - 10) + 'px'
+        picker.scrollTop = 0
+        picker.showPopover()
+        anchor.setAttribute('aria-expanded', 'true')
+        ;($('#filter') || picker.querySelector('button:enabled')).focus({ preventScroll: true })
+      }
+      picker.addEventListener('keydown', (e) => {
+        if (e.isComposing) return
+        if (e.key === 'ArrowLeft' && picker.dataset.page === 'attachments') {
+          e.preventDefault()
+          return openPicker('backToAdd')
+        }
+        if (e.key === 'ArrowRight' && e.target.dataset.do === 'attachments') {
+          e.preventDefault()
+          return openPicker('attachments')
+        }
+        if (e.target.id === 'filter' && e.key === 'Enter') {
+          e.preventDefault()
+          $('.recentSpaces button')?.click()
+        }
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault()
+          const choices = [...picker.querySelectorAll('input,button:enabled')]
+          const i = choices.indexOf(document.activeElement)
+          choices[(i + (e.key === 'ArrowUp' ? -1 : 1) + choices.length) % choices.length].focus()
+        }
+      })
+      function spaces() {
+        const rows = state.spaces
+          .slice(1)
+          .map((w, i) =>
+            btn(
+              'open',
+              '<svg aria-hidden="true"><use href="#iFolder"/></svg> <span class="cut text">' +
+                esc(w.name) +
+                '</span>' +
+                (i + 1 === state.index
+                  ? '<span class="active"><svg aria-hidden="true"><use href="#iCheck"/></svg></span>'
+                  : ''),
+              'line',
+              '',
+              i + 1,
+            ),
+          )
+          .join('')
+        panel(
+          '工作区',
+          (rows
+            ? '<p>本次会话</p>' + rows
+            : empty(
+                '<svg aria-hidden="true"><use href="#iFolderOpen"/></svg>',
+                '暂无工作区',
+                '可以先开始对话，想保留目标时再创建工作区。',
+              )) +
+            actions(
+              btn('create', '<svg aria-hidden="true"><use href="#iFolderPlus"/></svg> 新建工作区', 'primary'),
+            ),
+        )
+      }
+      function records() {
+        const w = space()
+        panel(
+          w.name ? '工作区记录 · ' + esc(w.name) : '工作区记录',
+          (w.log.length
+            ? '<p>仅记录目标的保存时间，保留最新正文。</p>' +
+              w.log
+                .map(
+                  (r) => '<div class="line">保存创作目标 · R' + r.number + '<small>' + r.time + '</small></div>',
+                )
+                .join('')
+            : empty(
+                '<svg aria-hidden="true"><use href="#iHistory"/></svg>',
+                '暂无保存记录',
+                w.name ? '保存目标草稿后，记录会出现在这里。' : '先新建或打开工作区，再保存创作目标。',
+              )) +
+            actions(btn('draft', '<svg aria-hidden="true"><use href="#iFileText"/></svg> 创作目标', 'border')),
+        )
+      }
+      function search() {
+        panel(
+          '搜索对话',
+          '<label><input id="query" placeholder="搜索全部对话…" autocomplete="off"></label><div id="items"></div>',
+        )
+        const update = () =>
+          ($('#items').innerHTML =
+            [...state.recent, 0].map((index) => threadList($('#query').value.trim(), index, true)).join('') ||
+            '<p>没有匹配的对话。</p>')
+        $('#query').oninput = update
+        update()
+        $('#query').focus()
+      }
+      function draft(proposal = null) {
+        if (layout === 2) {
+          dialog.close()
+          if (proposal !== null) {
+            space().brief = proposal
+            render()
+          }
+          $('#brief').focus()
+          return
+        }
+        const w = space()
+        const help =
+          proposal === null
+            ? '编辑目标草稿。'
+            : w.brief.trim() && w.brief !== proposal
+              ? '已将新内容放在原目标之后，确认后才会保存。'
+              : '确认目标内容，保存不会发送消息。'
+        panel(
+          proposal === null ? '创作目标' : '保存为创作目标',
+          '<p id="editingHelp" class="small">' +
+            help +
+            (w.name ? ' 工作区 · ' + esc(w.name) : ' 保存时需要新建工作区。') +
+            '</p><textarea id="editing" aria-label="创作目标" maxlength="4000" placeholder="写下创作目标…"></textarea>' +
+            (layout === 1
+              ? '<label class="pinChoice"><input id="pinChoice" type="checkbox" ' +
+                (thread().pinned || !w.saved ? 'checked' : '') +
+                '>保存后固定在当前对话顶部</label>'
+              : '') +
+            actions(
+              btn('close', '取消'),
+              btn('attach', '仅引用本轮', 'border'),
+              btn('save', w.name ? '保存' : '下一步', 'primary'),
+            ),
+        )
+        $('#editing').value = proposal ?? w.brief
+        $('#editing').focus()
+      }
+      function saveDraft(text = space().brief, pin = thread().pinned) {
+        const w = space()
+        if (!text.trim()) return toast('请先写下创作目标')
+        if (!state.index) return create(text, false, pin)
+        const changed = thread().pinned !== pin
+        thread().pinned = pin
+        w.brief = text
+        if (w.saved === w.brief) {
+          render()
+          return toast(changed ? (pin ? '已固定创作目标' : '已取消固定') : '目标没有变化')
+        }
+        w.saved = w.brief
+        w.log.unshift({
+          number: w.log.length + 1,
+          time: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+        })
+        render()
+        toast('创作目标已保存 · ' + w.name)
+      }
+      function addToDraft(text) {
+        if (!text.trim()) return toast('请先输入文字')
+        const w = space()
+        const original = w.brief.trim(),
+          addition = text.trim()
+        const next =
+          original === addition || original.endsWith('\n' + addition)
+            ? original
+            : [original, addition].filter(Boolean).join('\n')
+        if (next.length > 4000) return toast('草稿最多 4000 字')
+        draft(next)
+      }
+      function submit() {
+        const t = thread()
+        const text = t.input.trim()
+        if (!text) {
+          $('#input').focus()
+          return toast('请先输入想法')
+        }
+        const context = t.attach
+        const missing =
+          !t.plan && /制作|生成|处理|导出|预览|画一|做一|剪|渲染|调亮|提亮|帮我做|打开|播放|设计一/.test(text)
+        const reply = t.plan
+          ? '计划草案 · 离线模拟<ol><li>确认目标：' +
+            esc(context || text) +
+            '</li><li>' +
+            (t.refs.length
+              ? '逐项确认 ' + t.refs.length + ' 份参考资料的用途和限制。'
+              : '列出可用素材和不能改动的部分。') +
+            '</li><li>约定如何比较修改前后的效果，再检查需要的能力。</li></ol>本轮只讨论计划，未执行操作。'
+          : /能做什么|能力|怎么用|支持什么/.test(text)
+            ? '目前可以讨论想法、写目标草稿、查看保存记录。还没有接入专业能力包。'
+            : missing
+              ? '当前没有支持这项操作的能力包，未生成或修改作品。可以先把这条要求记入目标草稿。'
+              : context
+                ? '已引用当前目标。哪些内容必须保留，哪些允许尝试新的做法？'
+                : t.turns.length
+                  ? '你会根据什么判断这次打磨达到了目标？'
+                  : '你希望最终的作品带给人什么感受？'
+        t.turns.push({ text, context, reply, missing, refs: t.refs, plan: t.plan })
+        t.input = ''
+        t.attach = ''
+        t.refs = []
+        render()
+        $('#input').focus()
+      }
+      function action(a, id) {
+        if ((layout === 1 && a === 'spaces') || ['more', 'attachments', 'backToAdd'].includes(a))
+          return openPicker(a)
+        closePicker()
+        const w = space(),
+          t = thread()
+        if (a === 'chooseFiles' || a === 'chooseFolder') return chooseReference(a === 'chooseFolder')
+        if (a === 'removeRef') t.refs.splice(id, 1)
+        if (a === 'plan') t.plan = !t.plan
+        if (a === 'prev' || a === 'next' || a === 'variant')
+          return change(a === 'variant' ? id : layout + (a === 'prev' ? -1 : 1))
+        if (a === 'spaces') return spaces()
+        if (a === 'create') return create()
+        if (a === 'local') return create(null, true)
+        if (a === 'records') return records()
+        if (a === 'search') return search()
+        if (a === 'draft') return draft()
+        if (a === 'context') return w.brief.trim() ? action('attach') : draft()
+        if (a === 'packs')
+          return panel(
+            '能力中心',
+            empty(
+              '<svg aria-hidden="true"><use href="#iPuzzle"/></svg>',
+              '尚未接入能力包',
+              '此工作台仅提供对话与目标草稿。接入能力包后，相关工具会按需出现。',
+            ),
+          )
+        if (a === 'settings')
+          return panel(
+            '设置',
+            '<div class="line">外观<small>深色</small></div><div class="line">数据<small>仅当前页面</small></div><p>离线设计原型。对话使用预设回复，刷新后清空工作区、草稿与对话。</p>' +
+              actions(btn('reset', '重置原型', 'border')),
+          )
+        if (a === 'reset')
+          return panel(
+            '重置原型？',
+            '<p>清空本页创建的工作区、对话和目标草稿。布局选择会保留。</p>' +
+              actions(btn('close', '取消'), btn('clear', '重置', 'primary')),
+          )
+        const editing = dialog.open && $('#editing')
+        if ((a === 'attach' || a === 'save') && editing && !editing.value.trim()) {
+          $('#editing').focus()
+          $('#editing').placeholder = '请先写下创作目标'
+          return
+        }
+        if (a === 'attach' && !editing && !w.brief.trim()) {
+          $('#brief')?.focus()
+          return toast('先写下创作目标，再引用到对话')
+        }
+
+        if (dialog.open) dialog.close()
+        if (a === 'close') return render()
+        if (a === 'save')
+          return saveDraft(
+            editing ? editing.value : w.brief,
+            editing && $('#pinChoice') ? $('#pinChoice').checked : t.pinned,
+          )
+        if (a === 'send') return submit()
+        if (a === 'goal' || a === 'use') return addToDraft(a === 'goal' ? t.input : t.turns[id].text)
+        if (a === 'side') collapsed = !collapsed
+        if (a === 'thread') {
+          const [index, threadId] = id.split('-').map(Number)
+          switchWorkspace(index)
+          space().index = threadId
+        }
+        if (a === 'attach') t.attach = (editing ? editing.value : w.brief).trim()
+        if (a === 'citeSaved') t.attach = w.saved
+        if (a === 'detach') t.attach = ''
+        if (a === 'unpin') t.pinned = false
+        if (a === 'open') switchWorkspace(id)
+        if (a === 'clear') {
+          state = initial()
+          $('#note').hidden = true
+          collapsed = mobile.matches
+        }
+        if (a === 'new') {
+          const existing = w.threads.findIndex(
+            (x) => !x.input && !x.turns.length && !x.attach && !x.pinned && !x.plan && !x.refs.length,
+          )
+          w.index = existing >= 0 ? existing : w.threads.push(newThread()) - 1
+        }
+        if (mobile.matches && a !== 'side') collapsed = true
+        render()
+        if (['new', 'thread', 'attach', 'citeSaved', 'detach', 'unpin', 'plan', 'removeRef'].includes(a))
+          $('#input').focus()
+      }
+      dialog.addEventListener('cancel', () => render())
+      document.addEventListener('click', (e) => {
+        const el = e.target.closest('[data-do]')
+        if (layout === 1 && mobile.matches && !collapsed && !dialog.open && !e.target.closest('aside,footer')) {
+          collapsed = true
+          render()
+          return
+        }
+        if (el) action(el.dataset.do, el.dataset.do === 'thread' ? el.dataset.id : Number(el.dataset.id))
+      })
+      document.addEventListener('input', (e) => {
+        if (e.target.id === 'input') {
+          thread().input = e.target.value
+          fit()
+        }
+        if (e.target.id === 'brief') {
+          space().brief = e.target.value
+          if ($('#brief')) docInfo()
+        }
+      })
+      document.addEventListener('keydown', (e) => {
+        if (e.isComposing) return
+        const cmd = e.metaKey || e.ctrlKey
+        if (cmd && e.key.toLowerCase() === 'u' && !dialog.open) {
+          e.preventDefault()
+          chooseReference(false)
+          return
+        }
+        if (cmd && e.key.toLowerCase() === 's' && (!dialog.open || $('#editing'))) {
+          e.preventDefault()
+          if (!dialog.open && layout !== 2 && thread().input.trim()) return action('goal')
+          action('save')
+          return
+        }
+        if (dialog.open) return
+        if (picker.matches(':popover-open') && e.key === 'Escape') {
+          const anchor = $('[aria-controls=picker][aria-expanded=true]')
+          closePicker()
+          anchor?.focus()
+          return
+        }
+        if (cmd && e.key.toLowerCase() === 'k') {
+          e.preventDefault()
+          search()
+          return
+        }
+        if (e.target.id === 'input' && e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault()
+          submit()
+          return
+        }
+        if (e.key === 'Escape' && mobile.matches && !collapsed) {
+          collapsed = true
+          render()
+        }
+        if (e.target.matches('textarea,input,select,[contenteditable]') || e.target.closest('#picker')) return
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault()
+          change(layout + (e.key === 'ArrowLeft' ? -1 : 1))
+        }
+      })
+      mobile.addEventListener('change', () => {
+        collapsed = mobile.matches
+        render()
+      })
+      change(layout)
+    </script>
+  </body>
+</html>

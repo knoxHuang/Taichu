@@ -1,0 +1,172 @@
+import type { Chat } from './useChat.ts'
+import { Answer, CopyButton } from './Markdown.tsx'
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { Paperclip, Lightbulb, ArrowUpRight, SquarePen, RotateCcw } from 'lucide-react'
+import { Mark } from '../ui/Icons.tsx'
+
+function MessageActions({
+  text,
+  propose,
+  revise,
+  retry,
+}: {
+  text: string
+  propose?: (text: string) => void
+  revise?: () => void
+  retry?: () => void
+}) {
+  return (
+    <div className="messageActions">
+      <CopyButton read={() => text} />
+      {revise && (
+        <button title="编辑并重新发送，原消息保留" aria-label="编辑消息" onClick={revise}>
+          <SquarePen />
+        </button>
+      )}
+      {retry && (
+        <button
+          className="retry"
+          title="重新生成，保留原回复"
+          aria-label="重新生成"
+          onClick={retry}
+        >
+          <RotateCcw />
+        </button>
+      )}
+      {propose && text.length <= 500 && (
+        <button aria-label="带入项目" title="带入项目生成提案" onClick={() => propose(text)}>
+          <ArrowUpRight />
+          <span>带入项目</span>
+        </button>
+      )}
+    </div>
+  )
+}
+function LiveAnswer({ stream }: Pick<NonNullable<Chat['pending']>, 'stream'>) {
+  const text = useSyncExternalStore(stream.subscribe, stream.read)
+  return text ? <Answer text={text} /> : <small role="status">正在思考…</small>
+}
+
+export function Messages({ chat, propose }: { chat: Chat; propose?: (t: string) => void }) {
+  const log = useRef<HTMLDivElement>(null)
+  const follow = useRef(true)
+  const viewport = useRef({ width: 0, height: 0, top: 0 })
+  const { turns, input, pending } = chat
+  const streaming =
+    pending && pending.thread === chat.thread && !turns.some((t) => t.id === pending.id)
+  const request = pending?.id
+  useLayoutEffect(() => {
+    // Sending is an explicit return to the conversation. A later upward
+    // scroll pauses following, even if only one line moved.
+    if (request) follow.current = true
+    const panel = log.current!
+    function syncScroll() {
+      if (follow.current) panel.scrollTop = panel.scrollHeight
+      viewport.current = {
+        width: panel.clientWidth,
+        height: panel.clientHeight,
+        top: panel.scrollTop,
+      }
+    }
+    syncScroll()
+    const observer = new ResizeObserver(syncScroll)
+    observer.observe(panel)
+    if (request && panel.lastElementChild) observer.observe(panel.lastElementChild)
+    return () => observer.disconnect()
+  }, [request, turns.length])
+  const rows = streaming
+    ? [
+        ...turns,
+        {
+          ...pending,
+          tags: pending.input.picks.map((p) => p.label),
+          plan: pending.input.plan,
+          files: pending.input.files.map((f) => f.name),
+        },
+      ]
+    : turns
+  return (
+    <div
+      className="messages"
+      role="log"
+      aria-label="对话记录"
+      ref={log}
+      onScroll={(e) => {
+        const el = e.currentTarget
+        // Reflow can dispatch scroll before ResizeObserver measures the new panel.
+        if (
+          el.clientWidth !== viewport.current.width ||
+          el.clientHeight !== viewport.current.height
+        )
+          return
+        // More text may arrive before our own scroll event. Only upward
+        // movement away from the last position should pause following.
+        if (el.scrollHeight - el.scrollTop - el.clientHeight < 2) follow.current = true
+        else if (el.scrollTop < viewport.current.top) follow.current = false
+        viewport.current.top = el.scrollTop
+      }}
+    >
+      {rows.map((row) => (
+        <article key={row.id} className={'stream' in row ? 'streaming' : undefined}>
+          <div className="promptRow">
+            <div className="question">
+              {!!row.tags?.length && (
+                <div className="sentTags">
+                  {row.tags.map((tag, i) => (
+                    <span key={i}>{tag}</span>
+                  ))}
+                </div>
+              )}
+              {row.plan && (
+                <small className="line">
+                  <Lightbulb />
+                  计划模式
+                </small>
+              )}
+              {row.files.map((name, i) => (
+                <small className="line" key={i}>
+                  <Paperclip />
+                  {name}
+                </small>
+              ))}
+              {row.text}
+            </div>
+            {row.id !== pending?.id && (
+              <MessageActions
+                text={row.text}
+                propose={propose}
+                revise={
+                  !pending &&
+                  !input.text &&
+                  !input.files.length &&
+                  !input.picks.length &&
+                  !row.tags?.length &&
+                  !row.files.length
+                    ? () => chat.revise(row.text)
+                    : undefined
+                }
+              />
+            )}
+          </div>
+          <div className="answer">
+            <Mark />
+            {'stream' in row ? <LiveAnswer stream={row.stream} /> : <Answer text={row.reply} />}
+          </div>
+          {'reply' in row && (
+            <MessageActions
+              text={row.reply}
+              retry={
+                chat.canRetry &&
+                turns.at(-1)?.id === row.id &&
+                !row.tags?.length &&
+                !row.files.length
+                  ? () => void chat.send(row.id)
+                  : undefined
+              }
+            />
+          )}
+        </article>
+      ))}
+    </div>
+  )
+}

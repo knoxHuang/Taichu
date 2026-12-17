@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>太初架构拼图 · 当前实现与历史基线</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#153a33;--green:#17644f;--soft:#526b64;--line:#d2dfd9;--blue:#345498}
+body{margin:0;color:var(--ink);font:16px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;background:#f3f6f2}
+main{max-width:1490px;padding:0 32px 60px;margin:auto}
+button,a{font:inherit;cursor:pointer;color:inherit}
+button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 14px}
+button:hover{border-color:var(--green)}
+button:focus-visible,a:focus-visible{outline:3px solid #417fb6;outline-offset:3px}
+header,.row,.key,.heading,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;padding:24px 0 18px}
+h1,h2,h3,p,figure{margin:0}
+h1{font-size:clamp(26px,2.4vw,36px);font-weight:700;letter-spacing:1px}
+h2{font-size:23px}
+h3{font-size:18px}
+.logo{width:40px;height:40px}
+.key{font-size:15px;gap:16px;font-weight:540;padding:16px 0}
+.key span{display:flex;align-items:center;gap:7px}
+.key i{height:14px;width:14px;display:inline-block;border-radius:4px;background:var(--mark);border:1.8px solid var(--mark)}
+.key .partial{background:linear-gradient(90deg,var(--mark) 50%,transparent 50%)}
+.key .missing{background:transparent;border-style:dashed}
+.key .later{background:#eef1f3}
+#overview{padding-bottom:16px}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+figure{min-width:0;border-radius:18px;background:#fff;border:1px solid var(--line);overflow:hidden}
+#current{border-color:#ced9ea}
+.heading{padding:15px 22px 14px;justify-content:space-between;background:#e3f0e9}
+.heading small{font-size:14px;font-weight:500}
+#current .heading{background:#e6edfc;color:#243f79}
+.graph{width:100%;display:block}
+.graph text{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;pointer-events:none}
+.piece{cursor:pointer;outline:none}
+.piece .edge{transition:stroke-width .12s}
+.piece:is(:focus-visible,.lit) .edge{stroke-width:3.3;stroke:#0d4c41;stroke-dasharray:none}
+#current .piece:is(:focus-visible,.lit) .edge{stroke:#224691}
+.piece:is(:focus-visible,.lit) .core{stroke:#d69a43}
+.muted{color:var(--soft);font-size:15px}
+.bottom{display:flex;gap:14px;align-items:center;background:#123e34;padding:14px 21px;border-radius:13px;color:#f8fffb}
+.bottom strong{font-size:16px;color:#c3f2ca;white-space:nowrap}
+.bottom p{font-size:16px}
+#route{margin-top:23px}
+#route>p{margin-top:5px}
+.steps{margin:20px 0 24px;display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.step{border:1px solid var(--line);border-radius:16px;padding:18px;background:white;display:flex;flex-direction:column;gap:10px}
+.step p{font-size:15px;color:#425951;flex-grow:1}
+.step span{font-size:13px;font-weight:700;color:var(--green);letter-spacing:1px}
+.step button{font-size:14px;padding:4px 9px}
+.step .row{gap:6px}
+details{border-top:1px solid var(--line);padding:14px 0}
+summary{cursor:pointer;font-weight:600}
+details p{margin-top:9px;max-width:96ch}
+code{font:14px ui-monospace,monospace;overflow-wrap:anywhere}
+dialog{border:0;border-radius:20px;color:var(--ink);padding:0;width:min(610px,94vw);max-height:92dvh;box-shadow:0 24px 110px #10241d30}
+dialog::backdrop{background:#0c292670}
+dialog header,dialog footer{padding:16px 24px;background:#eff5f1}
+dialog header{position:sticky;top:0;gap:6px;flex-wrap:nowrap}
+dialog footer{display:flex;justify-content:space-between;gap:8px}
+dialog h2{font-size:21px}
+dialog header button{padding:3px 10px;font-size:20px}
+#info{padding:2px 24px 22px}
+#info h3{margin:17px 0 4px;color:var(--green);font-size:15px}
+#info a{display:block;margin-top:6px;font:14px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+#info .test{background:#edf3fd;padding:12px 15px;border-radius:10px;margin-top:18px;color:#243f79}
+.test b{display:block;margin-bottom:5px}
+a{color:var(--blue);text-underline-offset:3px}
+footer.row{margin-top:20px;gap:20px;font-size:15px}
+.key small{margin-left:auto;color:var(--soft);font-size:14px}
+nav,.choices{display:flex;gap:5px}
+button[aria-pressed=true]{background:var(--ink);color:white}
+main[data-mode=current] :is(#baseline,.past),main[data-mode=baseline] :is(#current,.actual),
+main:not([data-mode=current]) aside{display:none}
+main[data-mode=baseline] .panels{max-width:790px;margin:auto;grid-template-columns:1fr}
+main[data-mode=baseline] #route{display:none}
+main:not([data-mode=baseline]) .history-note{display:none}
+main[data-mode=current] .panels{grid-template-columns:1.18fr 1fr}
+aside{min-width:0;background:white;border:1px solid var(--line);border-radius:18px;padding:22px 26px;display:flex;flex-direction:column}
+.choices{margin:12px 0 18px;flex-wrap:wrap}
+.choices button{font-size:15px;padding:7px 12px}
+#walk h3{font-size:21px;color:var(--blue);margin-left:-.5em}
+#walk ol{list-style:none;padding:0;margin:20px 0}
+#walk li{display:flex;gap:14px;position:relative}
+#walk li:not(:last-child){padding-bottom:16px}
+#walk li:not(:last-child)::before{content:'';position:absolute;background:#ced9ea;width:2px;left:18px;top:28px;bottom:0}
+#walk button{align-self:start;padding:2px;width:38px;flex:none;color:#274584;background:#edf3fd;border-color:#bdcdef;font-size:15px;font-weight:600;border-radius:8px}
+#walk button:hover{border-color:#274584}
+#walk li p,.scope p{font-size:15px;color:#425951;margin-top:4px}
+.scope{margin-top:8px;background:#eff5f1;padding:14px 18px;border-radius:12px}
+.graph-note{margin:0 18px 14px;color:var(--soft);font-size:14px}
+.scope p{margin-top:8px}
+@media(max-width:1200px){
+ main{padding:0 16px 40px}
+ .steps{grid-template-columns:1fr 1fr}
+ .bottom{flex-wrap:wrap}
+ aside{padding:18px}
+ #walk li:not(:last-child){padding-bottom:11px}
+ #walk ol{margin:12px 0}
+ .choices button{padding:6px 9px}
+}
+@media(max-width:1060px){
+ .panels,main[data-mode=current] .panels{grid-template-columns:1fr;gap:14px}
+ main{max-width:820px}
+ header{padding:18px 0 12px}
+}
+@media(max-width:600px){
+ main{padding:0 9px 32px}
+ .heading{padding:12px 11px;gap:2px}
+ h2,.heading h2{font-size:18px}
+ .heading small{font-size:12px}
+ .key{gap:10px;font-size:13px}
+ .steps{grid-template-columns:1fr}
+ .bottom{padding:15px;gap:6px}
+ .bottom p{font-size:14px}
+ nav{width:100%}
+ nav button{flex:1;font-size:14px;padding:7px 2px}
+ .key small{width:100%}
+ aside{padding:15px}
+ .choices{display:grid;grid-template-columns:1fr 1fr}
+ .graph{min-width:580px}
+ .heading::after{content:'左右滑动查看全图';font-size:12px;font-weight:400;color:var(--soft);width:100%}
+ .canvas{overflow:auto} .heading small{max-width:57%}
+ .logo{width:29px;height:29px}
+ .muted{font-size:14px}
+}
+@media print{
+ @page{size:A3 landscape;margin:10mm}
+ body{background:white;print-color-adjust:exact}
+ main[data-mode]{max-width:1280px;padding:0}
+ main[data-mode] .panels{max-width:none;grid-template-columns:1fr 1fr!important}
+ header,.key{padding:8px 0}
+ figure{display:block!important}
+ nav,aside,dialog,.key small,.history-note{display:none!important}
+ main[data-mode] #route,.bottom .actual{display:block!important}
+ .key span{display:flex!important}
+ .steps{grid-template-columns:repeat(4,1fr)}
+ #route{break-before:page}
+}
+</style>
+<main data-mode="current">
+<section id="overview">
+<header>
+<div class="row"><svg class="logo" aria-hidden="true" viewBox="0 0 54 50"><path d="M1 48L23 3H36L14 48ZM21 48L37 16L53 48H39L37 42L34 48Z" fill="#21694e"/></svg><h1>太初架构拼图</h1></div>
+<nav aria-label="选择架构图"><button data-mode="current" aria-pressed="true">当前实现</button><button data-mode="both" aria-pressed="false">与基线对照</button><button data-mode="baseline" aria-pressed="false">历史基线</button></nav>
+</header>
+<div class="bottom"><strong>通用基座</strong><p class="actual">工作台与 CLI 共用独立 Core。手动编辑可离线使用。仅直连本机模型可在选中 /tools 的当轮调用工具。自定义中继不开放工具。</p><p class="history-note">接入原生工具前，Pi 可提供画布提案。宿主负责执行，另起请求反馈读数。</p></div>
+<div class="key" aria-label="图例">
+<span class="actual"><i style="--mark:#345498"></i>当前实现</span>
+<span class="actual"><i style="--mark:#a36718"></i>计算包仅在隔离副本启用</span>
+<span class="past"><i style="--mark:#23805f"></i>基线已有</span>
+<span class="past"><i class="partial" style="--mark:#b3751d"></i>基线局部实现</span>
+<span class="past"><i class="missing" style="--mark:#b64138"></i>基线缺口</span>
+<span><i class="later" style="--mark:#81918c"></i>可选连接</span>
+<small>点击模块查看实现、边界与源码</small>
+</div>
+<div class="panels">
+<figure id="baseline"><figcaption class="heading"><h2>历史基线</h2><small>接入原生工具之前 · 红色虚线为缺口</small></figcaption><div class="canvas"></div></figure>
+<figure id="current"><figcaption class="heading"><h2>当前实现</h2><small>本机工作区 · Pi 1.10.0 RPC</small></figcaption><div class="canvas"></div>
+<p class="graph-note">左侧 04 → 08 为手动调参。右侧 10 → 11 → 06 仅用于原生工具回传。</p></figure>
+<aside>
+<h2>一条消息怎么执行？</h2>
+<div class="choices" role="group" aria-label="对话入口"></div>
+<div id="walk" aria-live="polite"></div>
+<div class="scope">
+<h3>默认工作区能用什么？</h3>
+<p>正式构建提供 <a href="VideoPack-M1.md">VideoPack 短剧制作</a>。临时对话不载入该包。</p>
+<p>CLI 的 <code>tools</code> 列出无界面工具。新工作区有 <code>workspace_status</code>。保存短剧后，还能只读查询剧集、镜头摘要和检查提示。</p>
+<p>测试在临时副本登记替身。正式构建只使用受信名单。</p>
+</div>
+</aside>
+</div>
+</section>
+<section id="route">
+<h2>四条复核路径</h2><p class="muted">可按以下路径复核。编号可打开对应模块。<a href="../experiments/README.md#pi-原生调用与能力复用">查看环境和复跑命令</a></p>
+<div class="steps"></div>
+<details open><summary>如何判断模型真的调用了工具？</summary>
+<p>先看模型请求里的工具清单，再按调用标识核对 Pi 事件、Core 派发和执行者回读。最后检查下一条模型请求是否收到同一标识和结果。回复文字、控件变化或独立反馈都不能单独证明原生调用。</p>
+<p>手动调参和本地指令都可复用视图状态。只有带调用标识的工具事件与核对过的结果才能证明原生调用。</p>
+</details>
+<details><summary>版本与证据范围</summary>
+<p>基线展示接入原生工具之前的职责。当前实现展示通用基座。正式构建通过 09 接入短剧长任务，生成与采纳分开。</p>
+<p>本机验证覆盖框架行为和测试输入。专业工程效果和作品采纳仍需单独验收。MCP 两个方向分别使用本机对端验证，未测试公网服务。</p>
+</details>
+<footer class="row"><a href="Taichu-capability-architecture.md">能力架构与 MCP 配置</a><a href="../README.md#使用-agent-工具">使用 Agent 工具</a><a href="M0-testing.md">M0 验收范围</a><a href="Taichu-capability-architecture.svg">目标设计图</a></footer>
+</section>
+</main>
+<dialog aria-labelledby="dialogTitle"><header><h2 id="dialogTitle"></h2><button aria-label="关闭" id="close">×</button></header><div id="info"></div><footer><button id="prev">← 上一块</button><button id="next">下一块 →</button></footer></dialog>
+<script>
+// 每项依次为编号、名称、基线状态、基线短句、当前短句、实现、复核要点和仓库相对路径。
+const pieces=[
+ ['01','能力创建 Skill','ready','已有开发指引','开发指引与审核',
+  '开发会话使用 taichu-create-capability 查已有动作，优先复用。新计算包要提供独立清单、实现和样例，经审核并在构建时登记。工作台读取 Skill 正文不会安装代码。',
+  '正式名单包含 VideoPack。创建草案不能自动启用、安装或热更新。',
+  '.agents/skills/taichu-create-capability/SKILL.md|scripts/reviewed-actions.json|tests/support.ts'],
+ ['02','动作契约','partial','按包类型校验','生成声明并校验参数',
+  '声明按单个动作校验。Core 用 Zod 生成工具输入声明并检查参数，计算包的 input 为 JSON 字符串。',
+  '拒绝不匹配的动作、无效参数或过期目标。检查执行结果与输入是否一致。',
+  'src/core/operations.ts|src/shared/capabilities.ts|src/shared/controls.ts|tests/contracts.test.ts'],
+ ['03','能力目录','partial','已有依赖与就绪检查','按目标与权限筛选',
+  'Core 根据工作区、就绪的提供者和当前视图构造工具清单。无视图时不提供编辑工具。',
+  '停用依赖后重新发现工具。调用前后复核工作区、会话代次、修订和目录版本。旧请求不能改写新目标。',
+  'src/core/toolCatalog.ts|src/core/operations.ts|src/core/providers.ts|tests/catalog.test.ts|tests/tools.test.ts'],
+ ['04','工作台 / CLI','ready','已有手动入口','桌面桥与共享客户端',
+  'Electron 工作台通过受限桌面桥访问 Core。控件在窗口内更新预览。CLI 通过共享客户端访问同一工作区。tools 列出无界面工具，call 调用其中一项。',
+  '默认执行 npm run cli -- call <工作区> workspace_status \'{}\' 可查修订号和产物数。CLI 无法借用桌面当前视图。',
+  'src/desktop/bridge.ts|src/shared/client.ts|src/cli.ts|src/renderer/extensions/CanvasView.tsx|tests/mcp.test.ts'],
+ ['05','对话与 Skill','partial','本地规则或 Pi 提案','按本轮选择分流',
+  '普通问答、明确的本地指令、画布提案与 /tools 分开处理。/tools 可搭配 $ 技能，不与计划、附件、@ 引用混用。该轮不带历史消息或工作区指令。',
+  '运行时 Skill 用 taichu-tools 限定工具。依赖缺失时在请求模型前停止。',
+  'src/core/chat.ts|src/core/chatContext.ts|src/core/editorCommand.ts|src/core/canvasProposal.ts|src/core/proposals.ts|tests/tools.test.ts'],
+ ['06','Pi 工具接入','gap','拒收原生工具事件','本机单轮 /tools',
+  '本机 Pi RPC 子进程只加载宿主指定的扩展，按当轮名单注册工具。普通文本路径继续使用 --no-tools。远程模型不能启用原生工具。',
+  '隔离探针只注册 read_level。关闭时派发 0 次。开启后分别返回 2、3。桌面实际画布使用 read_canvas，另查对应的 Core 和视图记录。',
+  'src/core/agent/pi/rpc.ts|src/core/agent/pi/tools.ts|src/core/agent/pi/response.ts|experiments/pi/native.mjs|tests/tools.test.ts|tests/rpc.test.ts'],
+ ['07','Core 授权与派发','ready','注册动作有授权票据','复核身份、参数、版本与目标。Agent 修改预览前由用户确认。',
+  '原生工具请求先核对调用标识、工具名和参数。预览变更前读取当前视图，桌面展示变更并默认选择取消。批准只对本次变更生效。既有发布流程单独授权，模型不持有票据。',
+  '切换视图、手调、撤权或取消后再确认，旧请求不能覆盖新状态。每轮最多 8 次原生调用，最多应用一次预览变更。',
+  'src/core/agent/turn.ts|src/core/toolCatalog.ts|src/core/commands.ts|src/core/editorOperations.ts|src/desktop/chatEditorBridge.ts|tests/tools.test.ts|tests/consent.test.ts'],
+ ['08','交互式编辑','partial','视图支持手动预览','手调、指令与工具共用编辑状态',
+  '视图声明参数范围和控件。宿主管理预览、授权、撤销和目标切换。',
+  '只应用有效的最新回执。断开挂载后旧授权失效。',
+  'src/renderer/extensions/CanvasView.tsx|src/renderer/chat/useChat.ts|tests/consent.test.ts'],
+ ['09','独立任务','ready','已有受信计算','受信计算与短剧任务',
+  '已启用的 record 包映射为 compute_<动作名>。短任务和短剧任务复用执行名额。studio 管理长任务、媒体和版本。CLI 的 run 另走文本发布流程。',
+  '计算不新增产物。发布任务另查产物、摘要和持久回执。',
+  'scripts/reviewed-actions.json|src/core/studio/host.ts|src/core/operations.ts|src/core/execution.ts|src/core/artifacts.ts|tests/actions.test.ts|tests/tools.test.ts'],
+ ['10','结果核验','partial','各入口分别核对','核对参数与计算结果',
+  '视图回读当前值。受信计算用 verify 检查输入与输出。',
+  '读数不符时不能报告成功。发布后重读文件并核验摘要。',
+  'src/renderer/extensions/CanvasView.tsx|src/core/records.ts|src/core/artifacts.ts|tests/tools.test.ts'],
+ ['11','Agent 工具回传','gap','画布读数走独立反馈','按调用标识回到同一轮 Pi',
+  'Core 将核对后的工具结果或错误交回 Pi。适配器比对执行结束事件与工具回执。下一条模型请求可使用前一步结果。画布提案的独立反馈不进入此流程。',
+  '按调用标识核对下一次模型请求中的结果。没有调用时明确标注，结果未明时不自动重试。',
+  'src/core/agent/turn.ts|src/core/agent/pi/tools.ts|src/core/toolCatalog.ts|src/core/proposals.ts|tests/tools.test.ts'],
+ ['12','MCP Client','later','尚未接入外部工具','太初 → 本机 HTTP 只读服务',
+  'Core 按工作区外的 TAICHU_MCP_CONFIG 导入名单内的本机回环工具，名称加 mcp_ 前缀。对端须声明只读，调用前重新检查清单。仅接收受限标量参数和单项文本结果。',
+  '验证 mcp_count 的发现和调用，再测越界、撤权和断线。只读声明不能保证服务行为，仍须审核对端。断线后不自动重放。',
+  'src/core/mcpClient.ts|src/core/toolCatalog.ts|tests/mcp.test.ts|docs/Taichu-capability-architecture.md'],
+ ['13','MCP Server','later','尚未向外部 Agent 开放','外部客户端 → 太初 stdio',
+  '外部客户端显式启动独立的标准输入输出进程，连接已运行的 Core。凭据和策略限定工作区与动作。仅可导出工作区概况和名单内的就绪计算。',
+  '换工作区、轮换凭据或撤销许可后应拒绝旧调用。没有网络监听，不开放视图、发布或导入工具的转发。与 Client 分别验证。',
+  'src/mcp.ts|src/core/mcpClient.ts|src/core/toolCatalog.ts|tests/mcp.test.ts|docs/Taichu-capability-architecture.md']
+]
+const byId=id=>pieces.find(item=>item[0]===id)
+const colors={
+ ready:['#e4f3ea','#afd7bf','#196244','可复用'],
+ partial:['#fff3da','#e4c182','#895305','原有局部路径'],
+ gap:['#fff2ed','#c15248','#aa382e','原有缺口'],
+ later:['#f1f4f5','#95a5a7','#4d6265','可选连接'],
+ current:['#eaf0ff','#bdcdef','#304f92','当前实现']
+}
+const positions=[
+ [18,49,200],[250,49,200],[482,49,200],
+ [18,212,200],[250,212,200],[482,212,200],
+ [18,345,664],
+ [18,464,316],[366,464,316],
+ [18,585,316],[366,585,316],
+ [18,725,316],[366,725,316]
+]
+function panel(side){
+ const live=side==='current'
+ const ink=live?'#274584':'#174f40'
+ const link=live?'#5275ba':'#39816b'
+ let html='<svg viewBox="0 0 700 828" class="graph" aria-label="'+(live?'当前实现':'历史基线')+'架构模块">'
+ function marker(id,color){
+  html+='<defs><marker id="'+side+id+'" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10L2 5Z" fill="'+color+'"/></marker></defs>'
+ }
+ marker('flow',link);marker('missing','#c15248')
+ function line(d,missing=false){
+  html+='<path fill="none" stroke="'+(missing?'#c15248':link)+'" stroke-width="2.2" '+(missing?'stroke-dasharray="4 5"':'')+' stroke-linejoin="round" marker-end="url(#'+side+(missing?'missing':'flow')+')" d="'+d+'"/>'
+ }
+ function label(x,y,s,size=16,color=ink,weight=550,align='start'){
+   html+='<text x="'+x+'" y="'+y+'" font-size="'+size+'" font-weight="'+weight+'" text-anchor="'+align+'" fill="'+color+'">'+s+'</text>'
+ }
+ label(20,32,'能力从哪里来',17)
+ label(680,32,live?'开发阶段 · 审核后登记':'项目指引与受信清单',15,'#536965',450,'end')
+ line('M219 92H246');line('M451 92H478')
+ label(20,185,'谁发起操作',17)
+ if(live){
+   line('M582 136V208')
+   label(566,179,'按当轮目标提供工具',15,ink,450,'end')
+ }else{
+   line('M580 136V167H350V208')
+   label(452,157,'提供已有动作描述',14,ink,450,'middle')
+ }
+ line('M118 298V341')
+ line('M18 255H7V507H17')
+ line('M451 255H478',!live)
+ line('M350 298V341')
+ line('M582 298V341',!live)
+ label(135,327,'工作区请求',15,ink,500)
+ label(367,327,'指令 / 提案',15,ink,500)
+ label(566,327,live?'原生请求':'未接通',15,live?ink:'#a03a31',500,'end')
+ line('M176 431V460');line('M524 431V460')
+ line('M176 550V581');line('M524 550V566H282V581')
+ line('M335 628H362',!live)
+ if(live)line('M682 628H694V255H683')
+ label(20,708,'跨系统连接',17)
+ label(680,708,live?'MCP 默认关闭 · 两个方向独立授权':'两个方向都尚未接入',15,'#536965',450,'end')
+ for(const [i,item] of pieces.entries()){
+  const [id,name,status,before,after]=item
+  const [x,y,w]=positions[i],h=86,core=id==='07', optional=status==='later'
+  const [bg,edge,accent]=colors[live && !optional?(id==='09'?'partial':'current'):status]
+  const detail=live?after:before
+  const dash=optional||(!live&&status==='gap')
+  const fill=core?ink:bg
+  html+='<g class="piece" data-id="'+id+'" tabindex="0" role="button" aria-label="'+(live?'当前实现':'历史基线')+' '+id+' '+name+'，'+detail+'。查看详情" transform="translate('+x+' '+y+')">'
+  html+='<rect class="edge'+(core?' core':'')+'" width="'+w+'" height="'+h+'" rx="12" stroke-width="'+(dash?'1.9':'1.4')+'" fill="'+fill+'" stroke="'+(core?ink:edge)+'" '+(dash?'stroke-dasharray="6 4"':'')+'/>'
+  const shade=core?'#ffffff':accent
+  html+='<rect x="12" y="13" width="34" height="27" rx="7" fill="'+(core?'#ffffff':accent)+'"/>'
+  label(29,32,id,16,core?ink:'#fff',650,'middle')
+  label(55,34,name,19,core?'#fff':(live&&!optional?'#18376f':'#183b33'),650)
+  label(14,67,detail,16,core?'#f4fffc':shade,470)
+  if(core)label(w-18,35,live?'模型不持有票据':'按入口区分',16,'#f3fffa',450,'end')
+  if(dash){
+    const c=shade
+    html+='<path transform="translate('+(w-35)+' 13) scale(.89)" fill="'+c+'" opacity=".88" d="M2 4H9A4 4 0 1 1 17 4H23V11A4 4 0 1 1 23 19V24H16A4 4 0 1 0 8 24H2V18A4 4 0 1 0 2 10Z"/>'
+  }
+  html+='</g>'
+ }
+ document.querySelector('#'+side+' .canvas').innerHTML=html+'</svg>'
+}
+panel('baseline');panel('current')
+const routes=[
+ ['本机 /tools','当前工作区发布了几个产物？','已选中 /tools，连接本机模型',[
+  ['03','筛选工具','列出工作区概况。'],
+  ['06','Pi 请求查询','模型可调用 workspace_status。'],
+  ['07','检查授权','Core 复核工作区与回合。'],
+  ['09','执行查询','读取修订号和产物数。'],
+  ['10','核对回执','检查工具和结果的关联。'],
+  ['11','交给下一条模型请求','模型按调用标识接收结果。']]],
+ ['本地指令','改为 2','需挂载支持该数值的视图',[
+  ['05','本地规则匹配','已配置对话时，Core 解析明确数值。此例不会向模型发送请求。'],
+  ['08','直接调整当前预览','桌面核对原视图，在同一编辑器应用参数。与手调共用撤销，不弹出 Agent 确认框。'],
+  ['10','核对实际读数','回读值与请求相符才报告调整。该路径没有原生工具回执。']]],
+ ['画布提案','将当前参数调高','需挂载支持此指令的视图，未选 /tools',[
+  ['05','请求参数建议','符合条件的画布请求由 Pi 生成待审参数。Core 核对目标、方向和范围。'],
+  ['07','等待用户批准','用户可调整提案。确认后由宿主执行，模型不持有执行票据。'],
+  ['08','更新预览','预览可撤销，单独授权后才能发布产物。'],
+  ['10','单独反馈读数','回读当前值后，另起 Pi 请求反馈。此处没有同轮工具回传。']]],
+ ['普通对话','如何改善画面构图？','普通问答，未选 /tools',[
+  ['04','工作台发送问题','在对话中输入问题。可以选择 Skill 获取方法说明。'],
+  ['05','组织上下文并请求文字回复','按会话准备历史和选中的资料。普通 Pi RPC 路径禁用原生工具。模型回复和引用文本不会触发编辑。']]]
+]
+const choices=document.querySelector('.choices')
+function choose(index){
+ const [,example,condition,steps]=routes[index]
+ choices.querySelectorAll('button').forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)))
+ document.querySelector('#walk').innerHTML='<h3>「'+example+'」</h3><p class="muted">'+condition+'</p><ol>'+
+ steps.map(([id,title,desc])=>'<li><button data-open="'+id+'" aria-label="查看 '+id+' '+byId(id)[1]+'">'+id+'</button><div><b>'+title+'</b><p>'+desc+'</p></div></li>').join('')+'</ol>'
+}
+routes.forEach(([title],i)=>{
+ const button=document.createElement('button')
+ button.textContent=title
+ button.onclick=()=>choose(i)
+ choices.append(button)
+})
+choose(0)
+
+const steps=[
+ ['工具回合','核对原生调用','按调用编号核对清单、实际派发、结果与下一条请求。',['02','03','06','07','10','11']],
+ ['桌面联调','验证视图授权','检查确认、拒绝、目标切换、撤权与超时。',['04','08','10']],
+ ['隔离测试','验证动作复用','仅在临时副本中串联两个动作，检查缺依赖时是否停止。',['01','02','05','09','11']],
+ ['独立协议对端','分别核对 MCP 两端','Client 调用本机 HTTP 服务，Server 接受独立客户端的标准输入输出请求。默认关闭。',['12','13']]
+]
+document.querySelector('.steps').innerHTML=steps.map(([seq,title,desc,ids])=>
+ '<article class="step"><span>'+seq+'</span><h3>'+title+'</h3><p>'+desc+'</p><div class="row">'+ids.map(id=>'<button data-open="'+id+'" aria-label="查看 '+id+' '+byId(id)[1]+'">'+id+'</button>').join('')+'</div></article>').join('')
+const modal=document.querySelector('dialog')
+let active=0
+function inspect(id){
+ const item=byId(id)
+ active=pieces.indexOf(item)
+ const [,title,,before,after,description,check,files]=item
+ document.getElementById('dialogTitle').textContent=id+'　'+title
+ const info=document.getElementById('info')
+ info.innerHTML='<h3>当前实现 · '+after+'</h3><p></p><div class="test"><b>复核要点</b></div><h3>历史基线</h3><p>'+before+'</p><h3>源码与验证入口</h3>'
+ info.querySelector('p').textContent=description
+ info.querySelector('.test').append(check)
+ for(const path of files.split('|')){
+  const link=document.createElement('a')
+  link.href='../'+path
+  link.textContent=path
+  info.append(link)
+ }
+ if(!modal.open)modal.showModal()
+ modal.scrollTop=0
+}
+const main=document.querySelector('main')
+for(const event of ['mouseover','focusin','mouseout','focusout']){
+ main.addEventListener(event,e=>{
+  const el=e.target.closest('[data-id],[data-open]')
+  if(!el)return
+  const id=el.dataset.id||el.dataset.open
+  const on=event==='mouseover'||event==='focusin'
+  document.querySelectorAll('[data-id="'+id+'"]').forEach(n=>n.classList.toggle('lit',on))
+ })
+}
+for(const el of document.querySelectorAll('[data-id]')){
+ const id=el.dataset.id
+ el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inspect(id)}}
+}
+main.addEventListener('click',e=>{
+ const button=e.target.closest('[data-id],[data-open]')
+ if(button)inspect(button.dataset.id||button.dataset.open)
+})
+document.getElementById('close').onclick=()=>modal.close()
+document.getElementById('prev').onclick=()=>inspect(pieces[(active+pieces.length-1)%pieces.length][0])
+document.getElementById('next').onclick=()=>inspect(pieces[(active+1)%pieces.length][0])
+modal.onclick=e=>{if(e.target===modal)modal.close()}
+const nav=document.querySelectorAll('nav button')
+nav.forEach(b=>b.onclick=()=>{
+ const offset=Array.from(canvases).find(el=>el.clientWidth).scrollLeft
+ main.dataset.mode=b.dataset.mode
+ nav.forEach(el=>el.setAttribute('aria-pressed',String(el===b)))
+ canvases.forEach(el=>{if(el.clientWidth)el.scrollLeft=offset})
+})
+const canvases=document.querySelectorAll('.canvas')
+canvases.forEach((c,i)=>c.onscroll=()=>{if(c.clientWidth && canvases[1-i].clientWidth && Math.abs(canvases[1-i].scrollLeft-c.scrollLeft)>1)canvases[1-i].scrollLeft=c.scrollLeft})
+</script>
+</html>

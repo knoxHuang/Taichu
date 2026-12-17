@@ -1,0 +1,11 @@
+<video muted preload="auto" src="cut.mp4"></video>
+<script>
+async function probe(){
+const v=document.querySelector('video')
+const gl=!!document.createElement('canvas').getContext('webgl2')
+if(v.error)return [v.error.message,gl]
+return Promise.race([new Promise(ok=>{
+v.onseeked=()=>ok({gl,require:typeof require,time:v.currentTime,w:v.videoWidth,d:v.duration,rate:v.playbackRate})
+v.playbackRate=1.25;v.currentTime=2.4
+}),new Promise(ok=>setTimeout(()=>ok(['timeout',gl,v.error?.message]),4000))])}
+</script>

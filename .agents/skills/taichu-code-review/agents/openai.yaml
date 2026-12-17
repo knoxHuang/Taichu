@@ -1,0 +1,3 @@
+interface:
+  display_name: "Taichu Code Review"
+  short_description: "只读审查太初代码，核对重构等价性、视觉基线与跨入口回归"

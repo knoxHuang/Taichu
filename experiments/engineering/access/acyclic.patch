@@ -1,0 +1,73 @@
+diff --git a/src/core/pack.ts b/src/core/pack.ts
+new file mode 100644
+index 0000000..c950eed
+--- /dev/null
++++ b/src/core/pack.ts
+@@ -0,0 +1,10 @@
++// Trusted, statically linked lab functions. They are not a sandbox for third-party code.
++export type Pack = {
++  id: string
++  title: string
++  version: number
++  example: string
++  valid: (value: unknown) => boolean
++  run: (value: unknown) => Promise<string>
++  verify: (value: unknown, result: string) => boolean
++}
+diff --git a/src/core/packs/count.ts b/src/core/packs/count.ts
+index 5fb52f6..be2257e 100644
+--- a/src/core/packs/count.ts
++++ b/src/core/packs/count.ts
+@@ -1,4 +1,4 @@
+-import type { Pack } from '../panels.ts'
++import type { Pack } from '../pack.ts'
+ function count(raw: unknown) {
+   const [label, ...lines] = String(raw).trimEnd().split('\n')
+   const cols = label.split(',').slice(1).map(()=>0)
+diff --git a/src/core/packs/loom.ts b/src/core/packs/loom.ts
+index 3903bca..d0e01b2 100644
+--- a/src/core/packs/loom.ts
++++ b/src/core/packs/loom.ts
+@@ -1,4 +1,4 @@
+-import type { Pack } from '../panels.ts'
++import type { Pack } from '../pack.ts'
+ import { drawdown, type Draft } from './drawdown.ts'
+ const loom: Pack = {
+   id: 'loom', title: '织纹排版', version: 1,
+diff --git a/src/core/packs/press.ts b/src/core/packs/press.ts
+index 61f341b..ef79ab7 100644
+--- a/src/core/packs/press.ts
++++ b/src/core/packs/press.ts
+@@ -1,5 +1,5 @@
+ import { setImmediate } from 'node:timers/promises'
+-import type { Pack } from '../panels.ts'
++import type { Pack } from '../pack.ts'
+ 
+ type Job = {
+   paper: { w: number; h: number; margin: number }
+diff --git a/src/core/panels.ts b/src/core/panels.ts
+index 9558f05..e8017c0 100644
+--- a/src/core/panels.ts
++++ b/src/core/panels.ts
+@@ -2,18 +2,10 @@ import { randomUUID, createHash } from 'node:crypto'
+ import { fail, validId, type PanelRequest, type Snapshot, type Result } from '../shared/protocol.ts'
+ import type { workspace } from './store.ts'
+ import sealed from './sealed.ts'
+-import { askPi } from './pi.ts'
++import type { askPi } from './pi.ts'
++
++import type { Pack } from './pack.ts'
+ 
+-// Trusted, statically linked lab functions. They are not a sandbox for third-party code.
+-export type Pack = {
+-  id: string
+-  title: string
+-  version: number
+-  example: string
+-  valid: (value: unknown) => boolean
+-  run: (value: unknown) => Promise<string>
+-  verify: (value: unknown, result: string) => boolean
+-}
+ export function panels(store: ReturnType<typeof workspace>, snapshot: () => Snapshot, changed: () => void, ask: typeof askPi) {
+   const packs: Pack[] = sealed
+   const list = packs.map(({ id, title, example, version }) => {

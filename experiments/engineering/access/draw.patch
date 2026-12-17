@@ -1,0 +1,31 @@
+diff --git a/src/core/extensions.ts b/src/core/extensions.ts
+index 962d6be..045ac4b 100644
+--- a/src/core/extensions.ts
++++ b/src/core/extensions.ts
+@@ -18,9 +18,11 @@ export function extensions(
+     string,
+     { intent: Intent; expires: number; proposal?: boolean; saved?: Snapshot['tool'] }
+   >()
++  const draws = new Map<string, Set<string>>()
+   const retired = new Set<string>()
+   const jobs = new Map<string, { intent: Intent; controller: AbortController }>()
+   const host = providerHost(snapshot, changed, (generation) => {
++    draws.delete(generation)
+     for (const [key, t] of tickets) if (t.intent.generation === generation) tickets.delete(key)
+     for (const job of jobs.values())
+       if (job.intent.generation === generation) job.controller.abort()
+@@ -154,8 +156,13 @@ export function extensions(
+     if (s.history.some((r) => r.id === i.command)) fail('ID_MISMATCH')
+     if (t.saved && s.tool !== t.saved) fail('DENIED')
+     if (t.proposal) agent.dispatch(i)
+-    if (p.kind === 'canvas' && i.action === p.action)
++    if (p.kind === 'canvas' && i.action === p.action) {
++      const sent = draws.get(i.generation) ?? new Set<string>()
++      if (sent.has(i.command)) fail('ID_MISMATCH')
++      sent.add(i.command)
++      draws.set(i.generation, sent)
+       return { snapshot: s, draw: { command: i.command, value: i.value, generation: i.generation } }
++    }
+     const meta = {
+       provider: p.id,
+       generation: p.generation,

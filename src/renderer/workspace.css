@@ -1,0 +1,238 @@
+.home {
+  width: 100%;
+  padding: var(--page-pad);
+  overflow: auto;
+  scroll-padding-block: 10px;
+}
+.assetHeading {
+  gap: var(--gap);
+  border-top: 1px solid var(--line);
+  padding-block: 12px 8px;
+}
+.assetHeading button {
+  padding: 5px;
+  width: 30px;
+  color: var(--sub);
+}
+.assetHeading button[aria-pressed='true'] {
+  background: var(--hover);
+  color: var(--text);
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(154px, 12.4vw, 194px), 1fr));
+  gap: 9px;
+  margin-inline: -4px;
+}
+/* Let a small collection use the space for a larger preview. */
+@media (min-width: 1100px) {
+  .cards:not(.compact):not(:has(:nth-child(4))) {
+    grid-template-columns: repeat(auto-fill, minmax(clamp(208px, 18vw, 278px), 1fr));
+  }
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  text-align: left;
+  border-radius: var(--r);
+  padding: 4px 4px 7px;
+  font-size: var(--caption);
+  color: var(--text);
+}
+.cover,
+.empty {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  flex-direction: column;
+  color: var(--sub);
+}
+.cover {
+  background: var(--canvas);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.card .cover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.6;
+  object-fit: contain;
+  margin-bottom: 3px;
+}
+.card :is(b, small) {
+  padding-inline: 3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.card .cover svg {
+  width: 30px;
+  height: 30px;
+}
+.compact {
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+.compact .card {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+}
+.compact .card small {
+  margin-left: auto;
+}
+.compact .cover {
+  width: 64px;
+  margin: 0;
+  flex: none;
+}
+
+.host {
+  flex: 1;
+  overflow: hidden;
+}
+.host,
+.extensions,
+.desk,
+.panel,
+.assistant {
+  min-height: 0;
+  min-width: 0;
+}
+.workarea {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.editing .workarea {
+  overflow: clip;
+  flex-direction: row;
+  --chat-min: 266px;
+  --editor-min: 300px;
+  --rail: clamp(var(--chat-min), var(--split), 100% - var(--editor-min));
+}
+.editing .workarea > .empty {
+  flex: 1;
+}
+.editing .assistant {
+  flex: none;
+  width: var(--rail);
+  position: relative;
+  isolation: isolate;
+  background: var(--canvas);
+}
+.editing .assistant > .bar {
+  min-height: 43px;
+  border-bottom: 1px solid var(--line);
+}
+.paneDivider {
+  flex: none;
+  width: 10px;
+  position: relative;
+  touch-action: none;
+  cursor: col-resize;
+  background: linear-gradient(90deg, transparent 4px, var(--line) 4px 5px, transparent 5px);
+}
+.paneDivider:before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 20px);
+  left: 3px;
+  width: 3px;
+  height: 40px;
+  background: var(--rim);
+  border-radius: 4px;
+}
+.paneDivider:is(:hover, :focus-visible, [data-dragging='true']):before {
+  background: var(--tint);
+}
+.workarea:has([data-dragging='true']) {
+  cursor: col-resize;
+  user-select: none;
+}
+.liveControl output {
+  font:
+    11px/21px Menlo,
+    ui-monospace,
+    monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  min-width: 46px;
+  background: var(--field);
+  box-shadow: inset 0 1px 3px #0003;
+}
+.focused :is(.paneDivider, .workarea > .assistant, .studio .inspector) {
+  visibility: hidden;
+  pointer-events: none;
+  interactivity: inert;
+}
+.focused .workarea > .assistant {
+  margin-right: calc(-1 * var(--rail) - 10px);
+}
+.focused :is(.studio .inspector) {
+  max-height: 0;
+  padding-block: 0;
+  border: 0;
+}
+.editing .assistant:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--panel);
+}
+.editing .viewer > output[tabindex] {
+  cursor: crosshair;
+}
+.pointNote {
+  position: fixed;
+  inset: auto;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  overflow: visible;
+  color: var(--text);
+}
+.pointNote:before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  background: var(--accent);
+  border: 2px solid var(--field);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px white,
+    0 2px 8px #000a;
+}
+.pointNote form {
+  position: absolute;
+  width: 272px;
+  padding: 9px 10px;
+  background: var(--raised);
+  border: 1px solid var(--rim);
+  border-radius: var(--radius);
+  box-shadow: var(--floating);
+  font-size: var(--caption);
+  display: grid;
+  gap: 7px;
+}
+.pointNote form input {
+  background: var(--field);
+  border-radius: var(--r);
+  padding: 8px;
+}
+.pointNote .line:first-child > svg {
+  color: var(--accent);
+}

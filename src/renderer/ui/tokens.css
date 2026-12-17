@@ -1,0 +1,51 @@
+:root {
+  font:
+    13px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    sans-serif;
+  color-scheme: dark;
+  color: #eceef2;
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+
+  --bg: #151619;
+  --side: #1c1d21;
+  --canvas: #101114;
+  --raised: #26282d;
+  --field: #141519;
+  --line: #ffffff13;
+  --rim: #ffffff24;
+  --ink: #f6f7f9;
+  --text: #d5d7df;
+  --sub: #a2a7b2;
+  --panel: linear-gradient(142deg, #212329, #191a1e 78%);
+  --upper: #191a1e;
+  --edge: inset 0 1px #ffffff0e;
+  --shadow: 0 6px 18px #0004, 0 1px 3px #0005;
+  --title: 21px;
+  --page-pad: clamp(16px, 2.25vw, 36px);
+  --reading: round(nearest, clamp(680px, 59vw, 820px), 2px);
+  --floating: 0 16px 48px #0006, 0 2px 6px #0004, inset 0 1px #ffffff0f;
+  --heading: 600;
+  --body: 14px;
+  --icon: 16px;
+  --stroke: 1.75;
+  --accent: #d0f890;
+  --tint: #bddd84;
+  --r: 8px;
+  --radius: 13px;
+  --cap: 50%;
+  --knob: 12px;
+  --pad: 12px;
+  --gap: 6px;
+  --button: 27px;
+  --band: 35px;
+  --speed: 145ms;
+  --chosen: color-mix(in srgb, var(--accent) 10%, transparent);
+  --hover: #ffffff0e;
+  --caption: 12px;
+  --danger: #ffaba0;
+  --warning: #efc28c;
+  --sidebar: round(nearest, clamp(184px, 16.5vw, 238px), 1px);
+}

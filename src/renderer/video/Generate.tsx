@@ -1,0 +1,345 @@
+import { Ballot, votes } from './Preparation.tsx'
+import { useState } from 'react'
+import { Film, Shuffle, Check } from 'lucide-react'
+import { activeJob } from '../../shared/studio.ts'
+import {
+  direction,
+  sourceChanged,
+  motionNote,
+  bindMedia,
+  referenceImage,
+  seconds,
+  wanFrames,
+  dimensions,
+  wanSizes,
+  type Reference,
+} from '../../shared/video.ts'
+import { Field, FileChoice, Text, Dial } from './Fields.tsx'
+import { Thumb } from './Monitor.tsx'
+import type { Studio } from './useStudio.ts'
+
+const nextSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]
+export function Generate({
+  studio,
+  compare,
+  show,
+}: {
+  studio: Studio
+  compare?: string
+  show: (source?: string) => void
+}) {
+  const { p, e, state, selected: s, perform, shotEdit, edit, busy, conflict } = studio
+  const [reference, choose] = useState<Reference>(s?.reference ? 'shot' : 'none')
+  const [steps, step] = useState(20)
+  const [size, resize] = useState(448)
+  const [seed, change] = useState(nextSeed)
+  const [others, include] = useState<string[]>([])
+  const [count, frames] = useState(0)
+  const [quality, setQuality] = useState('draft')
+  if (!state || !s || !e || !p) return null
+  const all = state.jobs.filter((j) => j.target === s.id)
+  const tasks = all.filter((j) => ['generate', 'recover', 'joinTake'].includes(j.method))
+  const available = tasks.filter((j) => j.media && j.phase === 'ready')
+  const pending = state.jobs.filter((j) => activeJob(j) && j.method === 'generate')
+  const ratings = votes(studio)
+  const group = e.shots.filter((x) => x.id === s.id || others.includes(x.id))
+  const image = referenceImage(p, s, reference)
+  const fail = group.find(
+    (x) =>
+      x.locked ||
+      (!x.action.trim() && !x.prompt.trim()) ||
+      (reference !== 'none' && !referenceImage(p, x, reference)),
+  )
+  const over = group.length + pending.length > p.budget.batch
+  const service = state.services?.generation
+  const current = state.assets.find((a) => a.id === s.media)
+  const busyPreview = all.find((j) => j.method === 'context' && activeJob(j))
+  const previews = all.filter(
+    (j) => j.method === 'context' && j.media && j.base === state.revision && !studio.draft,
+  )
+  function enqueue() {
+    if (!e || fail || over) return
+    const requests = group.map((x, i) => ({
+      episode: e.id,
+      shot: x.id,
+      reference,
+      width: size,
+      steps,
+      seed: (seed + i) >>> 0,
+      length: count || undefined,
+    }))
+    void perform('generate', requests).then((result) => {
+      if (result?.job) {
+        include([])
+        change(nextSeed())
+      }
+    })
+  }
+  function context(candidate?: string) {
+    const prior = previews.find(
+      (j) =>
+        (j.recipe?.request?.quality ?? 'draft') === quality &&
+        j.recipe?.request?.candidate === candidate,
+    )
+    return prior ? (
+      <video
+        className="vp-context"
+        aria-label="与前后镜头连看"
+        key={prior.id}
+        controls
+        preload="metadata"
+        src={studio.url(prior.media!)}
+      />
+    ) : (
+      <button
+        disabled={!!busyPreview}
+        onClick={() => void perform('context', { episode: e!.id, shot: s!.id, candidate, quality })}
+      >
+        连看前后镜
+      </button>
+    )
+  }
+  return (
+    <>
+      <div className="vp-toolbar">
+        <h4>
+          <Film />
+          镜头候选
+        </h4>
+        <div className="grow" />
+        <small>{service || '未配置'}</small>
+      </div>
+      <small>仅使用本机，单镜和整集服务费均为 ¥0。候选不会自动替换当前版。</small>
+      <FileChoice
+        title="镜头首帧"
+        files={state.assets}
+        kind={['image']}
+        value={s.reference}
+        change={(reference) => {
+          shotEdit({ reference })
+          choose(reference ? 'shot' : 'none')
+        }}
+      />
+      <Field title="生成方式">
+        <select value={reference} onChange={(ev) => choose(ev.target.value as Reference)}>
+          <option value="none">文生视频</option>
+          <option value="shot">首帧 · 镜头参考图</option>
+          <option value="cast">首帧 · 首位有参考图的出镜人</option>
+          <option value="location">首帧 · 场景参考图</option>
+        </select>
+      </Field>
+      <small>
+        仅发送一张首帧 · {image ? state.assets.find((a) => a.id === image)?.name : '当前只发送文字'}
+        。同镜其他参考只用文字描述。
+      </small>
+      {image && (
+        <button className="vp-refrow" onClick={() => show(compare === image ? undefined : image)}>
+          <span className="vp-thumbnail">
+            <Thumb studio={studio} file={state.assets.find((a) => a.id === image)} />
+          </span>
+          {compare === image ? '返回当前版' : '查看参考帧'}
+        </button>
+      )}
+      <Text
+        title="补充提示词"
+        placeholder="细微表情、光线、动作速度…"
+        value={s.prompt}
+        rows={2}
+        onChange={(prompt) => shotEdit({ prompt })}
+      />
+      <details>
+        <summary>将发送的画面描述</summary>
+        <p>{direction(p, s)}</p>
+      </details>
+      <div className="vp-pair">
+        <Field title="生成尺寸">
+          <select value={size} onChange={(ev) => resize(+ev.target.value)}>
+            {wanSizes.map((w) => (
+              <option key={w} value={w}>
+                {dimensions(p.aspect, w, 32).width} × {dimensions(p.aspect, w, 32).height}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field title="帧数 · 24 fps">
+          <select value={count} onChange={(ev) => frames(+ev.target.value)}>
+            <option value={0}>跟随 · {wanFrames(s)}</option>
+            {[25, 49, 73, 97, 121].map((n) => (
+              <option key={n} value={n}>
+                {n} 帧
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      {size < 448 && (
+        <small className="vp-review-note">低分辨率试算可能出现跳镜，请仔细复核。</small>
+      )}
+      <small>
+        源片约 {((count || wanFrames(s)) / 24).toFixed(2)} 秒，目标 {seconds(s.frames)} 秒。
+        {(count || wanFrames(s)) / 24 < seconds(s.frames)
+          ? '不足时默认保持末帧，可在镜头中调整。'
+          : '采用后按目标时长裁切。'}
+      </small>
+      <details>
+        <summary>采样参数和批量范围</summary>
+        <div className="vp-stack">
+          <Dial title="步数" value={steps} set={step} min={8} max={50} unit="" />
+          <div className="vp-toolbar">
+            <Field title="随机种子">
+              <input
+                type="number"
+                min="0"
+                max="4294967295"
+                value={seed}
+                onChange={(ev) =>
+                  change(Math.max(0, Math.min(4294967295, Math.floor(+ev.target.value))))
+                }
+              />
+            </Field>
+            <button title="换种子" onClick={() => change(nextSeed())}>
+              <Shuffle />
+            </button>
+          </div>
+          <Dial
+            title="批次上限"
+            value={p.budget.batch}
+            min={1}
+            max={8}
+            unit=" 镜"
+            set={(n) =>
+              edit((d) => {
+                d.budget.batch = n
+              })
+            }
+          />
+          <small>勾选要一同生成的镜头。沿用各自的描述和参考图。参数共用，种子按顺序递增。</small>
+          {e.shots
+            .filter((x) => x.id !== s.id)
+            .map((x) => (
+              <label key={x.id}>
+                <input
+                  type="checkbox"
+                  checked={others.includes(x.id)}
+                  disabled={x.locked}
+                  onChange={(ev) =>
+                    include(
+                      ev.target.checked ? [...others, x.id] : others.filter((y) => y !== x.id),
+                    )
+                  }
+                />{' '}
+                {x.title}
+              </label>
+            ))}
+        </div>
+      </details>
+      {fail && (
+        <small className="vp-review-note">{fail.title} · 请检查锁定状态、画面描述和首帧。</small>
+      )}
+      {group.length > 1 && <small>本批次 · {group.map((s) => s.title).join('、')}</small>}
+      {over && <small>超出批次上限，当前队列 {pending.length} 镜。</small>}
+      {!service && <small>请按开发入口启动本机视频服务。仍可导入现有视频。</small>}
+      <button
+        className="primary"
+        disabled={!service || over || !!fail || busy || conflict}
+        onClick={enqueue}
+      >
+        生成 {group.length} 镜 · ¥0
+      </button>
+      {tasks.filter(activeJob).map((j) => (
+        <div className="vp-take" key={j.id}>
+          <progress max={100} value={j.progress} />
+          {j.detail || '排队中'}
+          <button onClick={() => void perform('cancel', { id: j.id })}>取消任务</button>
+        </div>
+      ))}
+      {tasks[0]?.phase === 'failed' && <p className="vp-error">{tasks[0].detail}</p>}
+      <Field title="连看质量">
+        <select value={quality} onChange={(ev) => setQuality(ev.target.value)}>
+          <option value="draft">草片尺寸</option>
+          <option value="final">成片尺寸 · 短边 {p.resolution ?? 1080} px</option>
+        </select>
+      </Field>
+      {busyPreview && <small>正在合成相邻镜头…</small>}
+      {current && (
+        <div className="vp-take">
+          <b>当前版 · {s.title}</b>
+          <button onClick={() => show()}>查看当前版</button>
+          {context()}
+        </div>
+      )}
+      {available.map((j, i) => {
+        const a = state.assets.find((f) => f.id === j.media)
+        if (!a) return null
+        const stale = sourceChanged(p, s, j)
+        return (
+          <div key={j.id} className="vp-take">
+            <div className="vp-toolbar">
+              <span className="vp-thumbnail">
+                <Thumb file={a} studio={studio} />
+              </span>
+              <div>
+                <b>
+                  候选 {available.length - i} · {a.duration?.toFixed(2)} s
+                </b>
+                <p>
+                  {a.width} × {a.height}
+                </p>
+              </div>
+            </div>
+            <small>
+              {new Date(j.created).toLocaleTimeString()} ·{' '}
+              {j.method === 'joinTake' ? '尾帧续接' : '种子 ' + String(j.recipe?.request?.seed)}
+              {stale ? ' · 生成依据已变更' : ''}
+            </small>
+            {motionNote(j) && <small className="vp-review-note">{motionNote(j)}</small>}
+            <div className="vp-wrap">
+              <button
+                aria-pressed={compare === a.id}
+                onClick={() => show(compare === a.id ? undefined : a.id)}
+              >
+                {compare === a.id ? '返回当前' : '对比'}
+              </button>
+              {j.method !== 'joinTake' &&
+                current?.kind === 'video' &&
+                current.id !== a.id &&
+                s.reference &&
+                j.recipe?.request?.image === s.reference && (
+                  <button
+                    disabled={busy || s.locked || stale || conflict}
+                    onClick={() =>
+                      void perform('joinTake', { episode: e.id, shot: s.id, candidate: j.id })
+                    }
+                  >
+                    核对尾帧并续接
+                  </button>
+                )}
+              {j.method === 'joinTake' && (
+                <small>采用时将续接片段变速铺满当前镜长，保留独立音轨。</small>
+              )}
+              <button
+                className="outline"
+                disabled={
+                  stale || s.take === j.id || conflict || ratings.get(j.id)?.choice === '退回'
+                }
+                onClick={() => {
+                  shotEdit({
+                    ...bindMedia(a, s, j),
+                    ...(j.method === 'joinTake' ? { fit: 'stretch' as const } : {}),
+                  })
+                  show()
+                  void perform()
+                }}
+              >
+                <Check />
+                {s.take === j.id ? '已采用' : '采用'}
+              </button>
+            </div>
+            <Ballot st={studio} job={j} />
+            {context(j.id)}
+          </div>
+        )
+      })}
+    </>
+  )
+}

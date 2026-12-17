@@ -1,0 +1,4 @@
+{
+  "project": { "title": "双弹板", "West": 480, "East": 360 },
+  "queries": { "gamepack_pad": { "side": "East" } }
+}

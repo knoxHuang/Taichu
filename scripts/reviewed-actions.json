@@ -1,0 +1,17 @@
+[
+  {
+    "id": "videopack",
+    "action": "video",
+    "feature": "video",
+    "sharedRuntime": true,
+    "imports": [
+      "node:crypto", "node:path", "node:fs", "node:child_process",
+      "node:timers/promises", "node:util", "zod", "@napi-rs/canvas"
+    ],
+    "tools": [
+      { "name": "video_summary", "version": 1, "effect": "read" },
+      { "name": "video_check", "version": 1, "effect": "read" },
+      { "name": "video_episodes", "version": 1, "effect": "read" }
+    ]
+  }
+]

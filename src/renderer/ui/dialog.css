@@ -1,0 +1,109 @@
+dialog {
+  width: min(460px, 92vw);
+  padding: 0;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--rim);
+  border-radius: var(--radius);
+  box-shadow: var(--floating);
+  overflow: hidden;
+}
+dialog::backdrop {
+  background: #06070b9e;
+  backdrop-filter: blur(5px);
+}
+.dialogBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 16px;
+  max-height: 90vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.dialogActions,
+.modelActions {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: var(--gap);
+  padding-top: 6px;
+}
+
+dialog.threadDialog {
+  width: 304px;
+}
+dialog.threadDialog .dialogBody,
+dialog.searchDialog .dialogBody {
+  gap: 3px;
+}
+dialog.searchDialog {
+  width: min(520px, 90vw);
+}
+dialog.searchDialog .dialogBody {
+  overflow: hidden;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.searchResults {
+  min-height: 0;
+  max-height: min(56vh, 410px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.searchResults p {
+  text-align: center;
+  color: var(--sub);
+  padding: 18px 0;
+}
+.searchResults .result {
+  width: 100%;
+}
+dialog.threadDialog .cut {
+  color: var(--sub);
+  font-size: var(--caption);
+  padding-bottom: 9px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.result {
+  min-height: 31px;
+  gap: 10px;
+  --icon: 15px;
+  justify-content: start;
+  padding-inline: 8px;
+}
+.result .lucide {
+  color: var(--sub);
+}
+.result .cut + .lucide {
+  margin-left: auto;
+  opacity: 0.6;
+}
+dialog.searchDialog input {
+  margin: 6px 0;
+}
+dialog.recordsDialog {
+  width: min(560px, 92vw);
+}
+.dialogBody ol {
+  list-style: none;
+  padding: 0;
+}
+.dialogBody li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 40px;
+  border-top: 1px solid var(--line);
+}
+.dialogBody li svg {
+  color: var(--accent);
+}
+.dialogBody li time {
+  white-space: nowrap;
+  margin-left: auto;
+}
+.dialogBody li button {
+  flex-shrink: 1;
+  overflow-wrap: anywhere;
+}
