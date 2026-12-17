@@ -23,6 +23,7 @@ import type { useOverlay } from '../ui/motion.ts'
 import type { Chat } from './useChat.ts'
 import {
   choicesFor,
+  compactPick,
   filterChoices,
   sections,
   shortcutAt,
@@ -31,7 +32,7 @@ import {
   type Trigger,
 } from './shortcuts.ts'
 
-export type Menu = 'choices' | 'models' | 'files' | 'context' | 'help'
+export type Menu = 'choices' | 'models' | 'files' | 'context' | 'rules' | 'help'
 const icons = {
   model: Cpu,
   plan: Lightbulb,
@@ -101,11 +102,7 @@ export function useShortcuts(
     const next = token ? text.slice(0, at) + text.slice(token.end) : text
     popup.show(null)
     if (row.pick || row.action === 'compact') {
-      const pick = row.pick ?? {
-        item: '/compact',
-        label: '/compact',
-        description: '发送后总结最近上下文，原消息保留',
-      }
+      const pick = row.pick ?? compactPick
       chat.setPicks(next, [...picks, pick])
       restore(at)
     } else if (row.action === 'plan') {

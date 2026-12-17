@@ -1,16 +1,6 @@
-import {
-  fail,
-  type Provider,
-  type Tool,
-  type NumericProvider,
-  type ChatRequest,
-  type Snapshot,
-} from '../shared/protocol.ts'
+import { matchesText } from '../shared/editorCommand.ts'
+import { fail, type Provider, type Tool, type NumericProvider } from '../shared/protocol.ts'
 import { compatible } from '../shared/controls.ts'
-
-function matchesText(text: string) {
-  return (terms: string[] = []) => terms.some((term) => text.includes(term.toLowerCase()))
-}
 
 // The model chooses the control and value. Never accept an unrelated or contradictory action.
 export function parseTool(raw: string, p: Provider, goal: string, current: number): Tool {
@@ -89,37 +79,6 @@ function decode(raw: string) {
     fail('BAD_OUTPUT')
   }
 }
-export function route(x: ChatRequest, s: Snapshot) {
-  // Only the current explicit instruction can initiate a proposal. Never interpret history,
-  // attachments or an assistant reply as an action.
-  const text = x.text.normalize('NFKC').trim().toLowerCase()
-  if (
-    x.plan ||
-    x.files.length ||
-    text.length > 500 ||
-    /[?？]|如何|怎么|为什么|解释|介绍|写一|翻译|分析|举例|不要|禁止|取消|别|不用|do not|don't|^how /i.test(
-      text,
-    )
-  )
-    return
-
-  const canvases = s.extensions?.filter((p): p is NumericProvider => p.kind === 'canvas') ?? []
-  const has = matchesText(text)
-  const matches = canvases.filter((p) => has(p.control.terms))
-  if (!matches.length) return
-  const directional = matches.some((p) => has(p.control.increase) || has(p.control.decrease))
-  if (
-    !directional &&
-    !/调到|调至|设为|设置为|调高|调低|降低|提高|调整|增大|减小|\bset\b/i.test(text) &&
-    !matches.some(
-      (p) =>
-        text.startsWith(p.control.label) && /^\s*\d+$/.test(text.slice(p.control.label.length)),
-    )
-  )
-    return
-  return { s, canvases, matches }
-}
-
 export function choicePrompt(text: string, available: NumericProvider[]) {
   return [
     '根据用户的编辑指令选择一个匹配的画布动作。只返回 {"action":"动作编号"}。缺少对应能力、指令不明确或要求多个动作时返回 {"action":null}。不要猜测。',

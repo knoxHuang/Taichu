@@ -58,6 +58,19 @@ const commands: Partial<Record<Action, [string, string]>> = {
   help: ['快捷输入帮助', '查看用法和键盘操作'],
 }
 
+export const compactPick: DraftPick = {
+  item: '/compact',
+  label: '/compact',
+  description: '发送后总结最近上下文，原消息保留',
+}
+
+export function compactReason(chat: Chat) {
+  const { picks, files, plan } = chat.input
+  if (!chat.turns.length) return '先开始对话'
+  if (!chat.history.recent.length) return '上轮过长，没有可压缩的历史'
+  if (!supportsCompact(picks.length, files.length, plan)) return '请先移除附件、标签和计划模式'
+}
+
 export function choicesFor(
   section: Section,
   chat: Chat,
@@ -129,11 +142,7 @@ export function choicesFor(
         chat.inFlight && action === 'model'
           ? '请等待当前回复结束'
           : action === 'compact'
-            ? !chat.turns.length
-              ? '先开始对话'
-              : !supportsCompact(picks.length, files.length, plan)
-                ? '请先移除附件、标签和计划模式'
-                : undefined
+            ? compactReason(chat)
             : action === 'plan' && native
               ? '先移除 Agent 工具'
               : action === 'plan' && compact

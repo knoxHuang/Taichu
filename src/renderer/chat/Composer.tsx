@@ -1,9 +1,13 @@
+import { ContextInfo, turnInfo } from './TurnInfo.tsx'
+import { compactPick, compactReason } from './shortcuts.ts'
 import { useShortcuts, type Menu } from './ShortcutMenu.tsx'
 import { useOverlay } from '../ui/motion.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DesktopState } from '../../desktop/bridge.ts'
 import type { Provider } from '../../shared/protocol.ts'
 import {
+  Layers,
+  ShieldCheck,
   ArrowUp,
   Bot,
   Search,
@@ -68,6 +72,8 @@ export function Composer({
   const location = inferenceLabel(current, s?.agent?.remote)
   const { text, files: attachments, picks } = chat.input
   const canChat = !!s?.chatEnabled && state.online && !chat.isArchived
+  const info = turnInfo(chat, s, canChat)
+  const compactDisabled = compactReason(chat)
   const native = picks.some((p) => p.item === '/tools')
   const compact = picks.some((p) => p.item === '/compact')
   const popup = useOverlay<Menu>()
@@ -198,13 +204,17 @@ export function Composer({
           ))}
         </div>
       )}
-      {chat.turns.length > 0 && !native && !chat.pending && s?.agent && location !== '本机推理' && (
-        <small className="historyNotice">
-          {current ? modelSource(current) : s.agent.model} ·{' '}
-          {location === '上游未知' ? '本机接口可能转发至云端' : location} ·
-          发送时可能带入本对话的近期内容
-        </small>
-      )}
+      {chat.turns.length > 0 &&
+        info.history &&
+        !chat.pending &&
+        s?.agent &&
+        location !== '本机推理' && (
+          <small className="historyNotice">
+            {current ? modelSource(current) : s.agent.model} ·{' '}
+            {location === '上游未知' ? '本机接口可能转发至云端' : location} ·{' '}
+            {chat.history.recent.length ? '发送时可能带入本对话的近期内容' : '上轮过长，请补充要点'}
+          </small>
+        )}
       <ChatError chat={chat} online={canChat} models={models} agents={agents} />
       <div className="composeBlock">
         <div className="composer">
@@ -358,6 +368,18 @@ export function Composer({
                 <Lightbulb />
               </button>
             )}
+            <button
+              className="turnButton contextButton"
+              data-warn={info.warn && info.history}
+              aria-label="查看上下文"
+              aria-description={info.label}
+              aria-expanded={menu === 'context'}
+              title={'查看上下文 · ' + info.label}
+              onClick={() => setMenu(menu === 'context' ? null : 'context')}
+            >
+              <Layers />
+              <span>{info.label}</span>
+            </button>
             {s ? (
               <div className="model">
                 <button
@@ -381,7 +403,7 @@ export function Composer({
                     data-state={
                       !state.online || state.models?.health === 'offline'
                         ? 'offline'
-                        : s.agent && location !== '本机推理'
+                        : s.agent && !info.local && location !== '本机推理'
                           ? 'remote'
                           : s.agent
                             ? 'local'
@@ -389,8 +411,8 @@ export function Composer({
                     }
                   />
                   {s.agent && (
-                    <small className={location === '本机推理' ? '' : 'remoteLabel'}>
-                      {location}
+                    <small className={info.local || location === '本机推理' ? '' : 'remoteLabel'}>
+                      {info.local ? '本机处理' : location}
                     </small>
                   )}
                   <span className="cut">
@@ -413,6 +435,18 @@ export function Composer({
               </button>
             )}
             <div className="grow" />
+            <button
+              className="turnButton ruleButton"
+              data-warn={info.warn && info.local}
+              aria-label="执行规则"
+              aria-description={info.rule}
+              aria-expanded={menu === 'rules'}
+              title={'执行规则 · ' + info.rule}
+              onClick={() => setMenu(menu === 'rules' ? null : 'rules')}
+            >
+              <ShieldCheck />
+              <span>{info.rule}</span>
+            </button>
             {chat.pending && (
               <button
                 className="icon send"
@@ -452,12 +486,19 @@ export function Composer({
           onChange={(e) => add(e.currentTarget)}
         />
         {shortcuts.menu}
-        {(popup.value === 'help' || popup.value === 'context') && (
+        {(popup.value === 'help' || popup.value === 'context' || popup.value === 'rules') && (
           <div
             {...popup.props}
             className="popup shortcutInfo"
+            data-panel={popup.value}
             role="group"
-            aria-label={popup.value === 'help' ? '快捷输入帮助' : '本轮上下文'}
+            aria-label={
+              popup.value === 'help'
+                ? '快捷输入帮助'
+                : popup.value === 'rules'
+                  ? '本轮执行规则'
+                  : '本轮上下文'
+            }
           >
             {popup.value === 'help' ? (
               <>
@@ -471,34 +512,39 @@ export function Composer({
                   保留原文。光标在开头时，退格可移除标签。
                 </small>
               </>
-            ) : (
+            ) : popup.value === 'rules' ? (
               <>
-                <b>
-                  {s?.agent?.name} · {s?.agent?.model}
-                </b>
-                {native ? (
-                  <p>工具模式只使用本轮消息、所选技能与获准工具。不会带入历史对话。</p>
-                ) : (
-                  <p>{chat.turns.length} 轮对话 · 最多带入最近 6 轮，合计 8,000 字符。</p>
-                )}
-                <small>
-                  {!native && !compact && s?.useGoalInChat ? '包括工作区指令。' : ''}
-                  {picks.map((p) => p.label).join(' · ') || '未选择技能或引用'} · 附件{' '}
-                  {attachments.length} 个
-                </small>
-                <small>
-                  {location === '本机推理'
-                    ? '太初使用本机 MLX 权重推理。'
-                    : location === '上游未知'
-                      ? '连接本机接口，无法确认推理位置，内容可能转发至云端。'
-                      : location === '网关转发'
-                        ? 'Magpie 在本机运行，内容可能转发至云端。'
-                        : '当前模型是远程服务。'}
-                  本轮所选内容将在发送时提供给模型。
-                </small>
+                <b>执行规则 · {info.rule}</b>
+                <p>{info.details}</p>
+                {native && s?.nativeTools && <small>只在本轮启用。应用预览不会另存或发布。</small>}
               </>
+            ) : (
+              <ContextInfo chat={chat} s={s} info={info} location={location} />
             )}
-            <button onClick={() => run(() => field.current?.focus())}>返回输入</button>
+            <div className="line turnActions">
+              <button onClick={() => run(() => field.current?.focus())}>返回输入</button>
+              {popup.value === 'context' && (
+                <>
+                  {info.history && s?.shortcuts?.commands.includes('compact') && !compact && (
+                    <button
+                      title={compactDisabled ?? compactPick.description}
+                      disabled={busy || !!chat.pending || !!compactDisabled}
+                      onClick={() =>
+                        run(() => {
+                          chat.setPicks(text, [compactPick])
+                          field.current?.focus()
+                        })
+                      }
+                    >
+                      压缩对话
+                    </button>
+                  )}
+                  <button disabled={busy} onClick={() => run(newChat)}>
+                    新建对话
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         )}
         {popup.value === 'models' && (

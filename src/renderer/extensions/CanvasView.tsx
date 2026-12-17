@@ -29,7 +29,7 @@ export type CanvasProps = {
   p: NumericProvider
   report: (text: string) => void
   incoming?: { provider: string; text: string; offer?: Offer }
-  views: Map<string, CanvasState>
+  views: Map<string, CanvasState> & { changed: () => void }
   activeView?: boolean
 }
 export function editorKey(s: Snapshot, p: NumericProvider) {
@@ -432,10 +432,13 @@ export const CanvasView = memo(function CanvasView({
         value: level,
         edit: model.revision,
       })
+    // The composer also previews the active binding when the canvas is locked or switched.
+    views.changed()
     return () => {
       if (views.get(view)?.target === instance) views.delete(view)
+      views.changed()
     }
-  }, [views, locked, p.generation, instance, s.revision, level])
+  }, [views, locked, p.generation, instance, s.revision, level, activeView, editor])
   return (
     <>
       <div ref={viewer} className={'viewer panel ' + (large ? 'large' : '')}>

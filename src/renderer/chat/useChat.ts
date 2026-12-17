@@ -1,6 +1,6 @@
 import type { ChatResult } from '../../desktop/bridge.ts'
 import type { ActiveEditor } from '../ui/activeEditor.ts'
-import { supportsTools, canvasId } from '../../shared/chatContext.ts'
+import { supportsTools, canvasId, recentHistory } from '../../shared/chatContext.ts'
 import { useMemo, useState, useRef, useReducer, useLayoutEffect } from 'react'
 import { threadSummaries } from '../../shared/threads.ts'
 import type { Snapshot, Offer, CanvasState, ChatPick, ChatRequest } from '../../shared/protocol.ts'
@@ -118,6 +118,7 @@ export function useChat(
     }
     select(next)
   }, [key, codex, !!s?.agent])
+  const history = useMemo(() => recentHistory(turns), [turns])
   const completed = useMemo(() => new Set(turns.map((t) => t.id)), [turns])
   const [pending, ...queued] = batch?.jobs.filter((job) => !completed.has(job.id)) ?? []
   const responding = (id: string) => batches.current.has(JSON.stringify([key, id]))
@@ -297,6 +298,25 @@ export function useChat(
       redraw()
     }
   }
+  function canvasContext(payload: Input) {
+    const native = payload.picks.some((p) => p.item === '/tools')
+    const available = [...views.values()]
+    const selected = activeEditor.current?.state.target
+    const homeProvider = homeTarget && s?.extensions?.find((p) => p.id === homeTarget)
+    const foreground = available.filter((c) => !c.background)
+    const canvases =
+      !native && payload.picks.length
+        ? available.filter((c) => payload.picks.some((p) => p.item === canvasId(c)))
+        : foreground.filter((c) =>
+            selected
+              ? c.target === selected
+              : homeTarget !== undefined &&
+                (homeProvider
+                  ? c.generation === homeProvider.generation
+                  : !homeTarget && foreground.length === 1),
+          )
+    return { canvases, editor: activeEditor.current?.state }
+  }
   function send(retryOf?: string, wait = false) {
     const source = retryOf ? turns.at(-1) : undefined
     const draft: Input = source
@@ -324,21 +344,7 @@ export function useChat(
         payload.files,
         'Agent 工具仅限本机模型，可搭配技能。请移除附件、引用和计划模式。',
       )
-    const available = [...views.values()]
-    const selected = activeEditor.current?.state.target
-    const homeProvider = homeTarget && s.extensions?.find((p) => p.id === homeTarget)
-    const foreground = available.filter((c) => !c.background)
-    const canvases =
-      !native && payload.picks.length
-        ? available.filter((c) => payload.picks.some((p) => p.item === canvasId(c)))
-        : foreground.filter((c) =>
-            selected
-              ? c.target === selected
-              : homeTarget !== undefined &&
-                (homeProvider
-                  ? c.generation === homeProvider.generation
-                  : !homeTarget && foreground.length === 1),
-          )
+    const { canvases } = canvasContext(payload)
     const id = crypto.randomUUID()
     const editor = activeEditor.current
     const job: Pending = {
@@ -433,6 +439,8 @@ export function useChat(
     setPicks: (text: string, picks: DraftPick[]) =>
       edit(text, input.files, undefined, false, input.plan, picks),
     views,
+    canvasContext,
+    history,
     turns,
     input,
     pending,

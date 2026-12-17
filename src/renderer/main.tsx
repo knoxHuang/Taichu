@@ -12,7 +12,7 @@ import { EditorBinding, type ActiveEditor } from './ui/activeEditor.ts'
 import { Discuss } from './ui/DiscussionSurface.tsx'
 import { PaneDivider } from './ui/PaneDivider.tsx'
 import { WorkspacePicker, type PickerPosition } from './WorkspacePicker.tsx'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Bot,
@@ -108,7 +108,10 @@ function App() {
   const [lastPreview, setLastPreview] = useState<{ thread: string; view: CanvasState }>()
   const [waitingOffer, setWaitingOffer] = useState<{ text: string; offer: Offer }>()
   const publications = usePublications(state.publications)
-  const views = useRef(new Map<string, CanvasState>())
+  const [, refreshViews] = useReducer((version: number) => version + 1, 0)
+  const [views] = useState(() =>
+    Object.assign(new Map<string, CanvasState>(), { changed: refreshViews }),
+  )
   const [working, setBusy] = useState(false)
   const [tab, go] = useState<Page>('home')
   const [search, find] = useState('')
@@ -169,7 +172,7 @@ function App() {
   const chat = useChat(
     s,
     !!state.temporary,
-    views.current,
+    views,
     activeEditor,
     tab === 'home' ? target : undefined,
     (offer, text) => {
@@ -316,7 +319,7 @@ function App() {
   function home() {
     if (tab === 'project') {
       const provider = providers.find((p) => p.id === target)
-      const view = provider && !focus && views.current.get(provider.generation)
+      const view = provider && !focus && views.get(provider.generation)
       setLastPreview(view && view.edit ? { thread: chat.thread, view } : undefined)
     }
     go('home')
@@ -954,7 +957,7 @@ function App() {
                       inspect={inspect}
                       choose={chooseProvider}
                       home={home}
-                      views={views.current}
+                      views={views}
                       memory={memory.current}
                       providers={providers}
                       publications={publications}

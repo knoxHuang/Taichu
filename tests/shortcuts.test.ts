@@ -200,6 +200,13 @@ test(
       goal: { text: '只在指定轮次引用的内容' },
       base: 0,
     })
+    store.appendTurn({
+      id: 'long',
+      thread: 'long',
+      text: '超长对话',
+      reply: '长'.repeat(8100),
+      files: [],
+    })
     await f.core(f.dir, '', controlHost(f).entry).ready
     const app = await _electron.launch({
       args: ['dist/desktop/main.js', f.dir, '--user-data-dir=' + join(f.home, 'profile')],
@@ -230,6 +237,12 @@ test(
             bounds.height <
             32,
       )
+      await b('超长对话').click()
+      await b('查看上下文').click()
+      const context = page.getByRole('group', { name: '本轮上下文' })
+      assert.match(await context.innerText(), /预计带入 0 \/ 1 轮[\s\S]*第 1 轮过长/)
+      assert(await b('压缩对话').isDisabled())
+      await b('新建对话').click()
       await input.fill('/')
       await popup.getByText('/model').waitFor()
       await input.press('ArrowDown')
@@ -243,6 +256,10 @@ test(
       await choose('@工作区指令')
       await b('移除 @工作区指令').waitFor()
       await input.fill('故事第一句')
+      await b('查看上下文').click()
+      assert.match(await context.innerText(), /分镜设计.*工作区指令/)
+      assert(await b('压缩对话').isDisabled())
+      await b('返回输入').click()
       await b('新对话').click()
       assert.equal(await page.locator('.pickChip').count(), 0)
       await page.locator('.threadRow').getByText('故事第一句').click()
@@ -255,8 +272,12 @@ test(
         assert.match(body, /用分镜表/)
         assert.match(body, /只在指定轮次引用的内容/)
       }
-      assert.deepEqual(f.manifest().turns[0].tags, ['$分镜设计', '@工作区指令'])
+      assert.deepEqual(f.manifest().turns.at(-1).tags, ['$分镜设计', '@工作区指令'])
       assert(!JSON.stringify(f.manifest().turns).includes('用分镜表'))
+      await b('查看上下文').click()
+      assert.match(await context.innerText(), /预计带入 1 \/ 1 轮/)
+      await b('压缩对话').click()
+      await b('移除 /compact').click()
       await choose('/compact')
       await b('移除 /compact').waitFor()
       assert.equal(requests.length, 2)
@@ -265,6 +286,9 @@ test(
       assert.match(requests[2], /交接摘要/)
       assert.match(requests[2], /故事第一句/)
       assert.doesNotMatch(requests[2], /用分镜表|只在指定轮次/)
+      await choose('/context')
+      assert.match(await context.innerText(), /预计带入 1 \/ 2 轮[\s\S]*从摘要开始/)
+      await page.keyboard.press('Escape')
       await input.fill('接着讲')
       await input.press('Enter')
       await page.getByText('回复-4', { exact: true }).waitFor()
@@ -287,7 +311,7 @@ test(
       await input.press('Enter')
       await page.getByText(/引用已变化/).waitFor()
       assert.equal(requests.length, 5)
-      assert.equal(workspace(f.dir, false).snapshot().turns?.length, 4)
+      assert.equal(workspace(f.dir, false).snapshot().turns?.length, 5)
     } finally {
       await app.close()
     }

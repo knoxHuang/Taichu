@@ -308,3 +308,31 @@
   font-size: 11.5px;
   line-height: 1.5;
 }
+
+.shortcutInfo[data-panel='rules'] {
+  position-area: top span-left;
+  justify-self: end;
+  transform-origin: bottom right;
+}
+.turnRange {
+  display: flex;
+  gap: 4px;
+  font-size: var(--caption);
+}
+.turnRange span {
+  flex: 1;
+  padding: 3px 0;
+  border-radius: 5px;
+  background: var(--hover);
+  color: var(--sub);
+  text-align: center;
+}
+.turnRange [data-included='true'] {
+  background: var(--chosen);
+  color: var(--accent);
+}
+.turnActions button {
+  flex: 1;
+  font-size: var(--caption);
+  padding-inline: 4px;
+}

@@ -1,5 +1,6 @@
 import { readArtifact } from './artifacts.ts'
 import {
+  allowsProposal,
   supportsTools,
   supportsCompact,
   artifactName,
@@ -113,7 +114,6 @@ export function resolveContext(s: Snapshot, x: ChatRequest, library?: Library) {
     canvases: selected,
     native,
     required,
-    allowProposal:
-      !picks.length || (canvases.length === 1 && !canvases[0]?.background && picks.length === 1),
+    allowProposal: allowsProposal(picks, canvases),
   }
 }

@@ -313,6 +313,15 @@ test(
         await input.fill('/tools')
         await p.getByRole('option', { name: /^\/tools/ }).click()
         await input.fill(text)
+        const rule = p.getByRole('button', { name: '执行规则' })
+        assert.equal(
+          await rule.getAttribute('aria-description'),
+          readOnly ? '只读工具' : '预览前确认',
+        )
+        assert.equal(
+          await p.getByRole('button', { name: '查看上下文' }).getAttribute('aria-description'),
+          '仅本轮',
+        )
         await input.press('Enter')
         return p.locator('.messages article:not(.streaming) .answer').nth(n)
       }

@@ -20,6 +20,7 @@ const browserShared = new Set([
   'capabilities.ts',
   'studio.ts',
   'chatContext.ts',
+  'editorCommand.ts',
   'protocol.ts',
 ])
 export type Binding = {

@@ -6,7 +6,7 @@ import {
   type EditorBridge,
   type Snapshot,
 } from '../../shared/protocol.ts'
-import { editorCommand } from '../editorCommand.ts'
+import { editorCommand, readOnlyTools } from '../../shared/editorCommand.ts'
 import type { OperationHost } from '../operations.ts'
 import { operationTrace, toolCatalog } from '../toolCatalog.ts'
 import { askPi } from './pi/rpc.ts'
@@ -41,9 +41,7 @@ export async function agentTurn(
     return answer
   }
   const tools = await toolCatalog(host, s, combined, { request: x, bridge })
-  const readOnly =
-    !!(explicit && !explicit.adjustment) ||
-    /[?？]|如何|怎么|为什么|不要|禁止|取消|别改|不用|do not|don't|^how /i.test(x.text)
+  const readOnly = readOnlyTools(x.text, explicit)
   const specs = tools.specs.filter(
     (t) => (!readOnly || t.effect !== 'preview') && (!required.size || required.has(t.name)),
   )

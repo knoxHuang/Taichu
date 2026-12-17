@@ -236,6 +236,7 @@ article:not(:hover, :focus-within) .retry {
   flex: none;
 }
 .composer {
+  container-type: inline-size;
   border: 1px solid var(--rim);
   background: linear-gradient(150deg, #ffffff05, transparent), var(--raised);
   border-radius: var(--radius);
@@ -581,5 +582,58 @@ article:not(:hover, :focus-within) .retry {
 @media (prefers-reduced-motion: no-preference) {
   .followUps .line {
     animation: page-in var(--speed) var(--ease-out);
+  }
+}
+
+.entry:has(.shortcutInfo:not([inert])) .historyNotice {
+  visibility: hidden;
+}
+.controls .turnButton {
+  padding-inline: 6px;
+  gap: 5px;
+  color: var(--sub);
+  font-size: var(--caption);
+}
+.controls .turnButton[aria-expanded='true'] {
+  color: var(--ink);
+  background: var(--hover);
+}
+.controls .turnButton[data-warn='true'] {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 9%, transparent);
+}
+.engine small {
+  flex: none;
+}
+@container (width < 430px) {
+  .controls .contextButton span {
+    display: none;
+  }
+  .controls .turnButton {
+    padding-inline: 5px;
+  }
+}
+@container (width < 335px) {
+  .controls .ruleButton:not([data-warn='true']) span {
+    display: none;
+  }
+  .controls {
+    gap: 2px;
+  }
+  .controls .engine {
+    gap: 4px;
+    padding-inline: 2px;
+  }
+  .engine .lucide-chevron-down {
+    display: none;
+  }
+  .controls:has(.planning, .send + .send, .ruleButton[data-warn='true']) .engine .cut {
+    display: none;
+  }
+}
+
+@container (width < 265px) {
+  .controls:has(.send + .send) .ruleButton span {
+    display: none;
   }
 }

@@ -1,8 +1,8 @@
-import { plainMessage as plain } from '../shared/chatContext.ts'
+import { plainMessage as plain, echoedQuestion, questionKey } from '../shared/chatContext.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { agentTurn } from './agent/turn.ts'
 import type { OperationHost } from './operations.ts'
-import { editorCommand } from './editorCommand.ts'
+import { editorCommand } from '../shared/editorCommand.ts'
 import { resolveContext } from './chatContext.ts'
 import { fail, validId } from '../shared/protocol.ts'
 import type {
@@ -12,7 +12,7 @@ import type {
   Snapshot,
   EditorBridge,
 } from '../shared/protocol.ts'
-import { chatSystem, chatPrompt, echoedQuestion, questionKey } from './chatPrompt.ts'
+import { chatSystem, chatPrompt } from './chatPrompt.ts'
 import type { skillLibrary } from './skills.ts'
 import type { SteeringPort } from './agent/pi/rpc.ts'
 import { askModel } from './agent/text.ts'

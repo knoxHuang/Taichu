@@ -210,7 +210,7 @@ const pieces=[
  ['05','对话与 Skill','partial','本地规则或 Pi 提案','按本轮选择分流',
   '普通问答、明确的本地指令、画布提案与 /tools 分开处理。/tools 可搭配 $ 技能，不与计划、附件、@ 引用混用。该轮不带历史消息或工作区指令。',
   '运行时 Skill 用 taichu-tools 限定工具。依赖缺失时在请求模型前停止。',
-  'src/core/chat.ts|src/core/chatContext.ts|src/core/editorCommand.ts|src/core/canvasProposal.ts|src/core/proposals.ts|tests/tools.test.ts'],
+  'src/core/chat.ts|src/core/chatContext.ts|src/shared/editorCommand.ts|src/core/canvasProposal.ts|src/core/proposals.ts|tests/tools.test.ts'],
  ['06','Pi 工具接入','gap','拒收原生工具事件','本机单轮 /tools',
   '本机 Pi RPC 子进程只加载宿主指定的扩展，按当轮名单注册工具。普通文本路径继续使用 --no-tools。远程模型不能启用原生工具。',
   '隔离探针只注册 read_level。关闭时派发 0 次。开启后分别返回 2、3。桌面实际画布使用 read_canvas，另查对应的 Core 和视图记录。',

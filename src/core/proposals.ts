@@ -10,7 +10,8 @@ import type {
   Offer,
   Result,
 } from '../shared/protocol.ts'
-import { parseTool, prompt, route, choicePrompt, parseChoice } from './canvasProposal.ts'
+import { route } from '../shared/editorCommand.ts'
+import { parseTool, prompt, choicePrompt, parseChoice } from './canvasProposal.ts'
 import { askPi } from './agent/pi/rpc.ts'
 import type { viewRevocations } from './viewRevocations.ts'
 

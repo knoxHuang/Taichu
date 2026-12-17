@@ -1,19 +1,6 @@
+import { recentHistory } from '../shared/chatContext.ts'
 import { fail } from '../shared/protocol.ts'
 import type { ChatRequest, ChatTurn, Snapshot } from '../shared/protocol.ts'
-
-// A repeated question can teach the model to keep echoing on later turns.
-// Compare the whole question so a quote followed by a real answer still passes.
-export function questionKey(text: string) {
-  return text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/\s+/gu, '')
-    .replace(/^[你我]/u, '你')
-}
-
-export function echoedQuestion(text: string, reply: string) {
-  return /[?？]\s*$/u.test(text) && questionKey(text) === questionKey(reply)
-}
 
 export function chatPrompt(
   history: ChatTurn[],
@@ -24,19 +11,7 @@ export function chatPrompt(
   observed: { view: string; label: string; value: number }[] = [],
   selected?: { guidance: string[]; references: unknown[]; compact: boolean; editor?: boolean },
 ) {
-  // Bound the context by whole pairs. Never silently replay file contents.
-  const recent: { user: string; assistant?: string }[] = []
-  let remaining = 8000 - 2 // Reserve the JSON array brackets.
-  for (const turn of history.slice(-6).reverse()) {
-    const pair = {
-      user: turn.text,
-      assistant: echoedQuestion(turn.text, turn.reply) ? undefined : turn.reply,
-    }
-    remaining -= JSON.stringify(pair).length + (recent.length ? 1 : 0) // Comma between pairs.
-    if (remaining < 0) break
-    recent.unshift(pair)
-    if (turn.tags?.includes('/compact')) break
-  }
+  const { recent } = recentHistory(history)
   if (selected?.compact && !recent.length) fail('CHAT_COMPACT')
   const context = [
     ...(selected?.guidance ?? []),

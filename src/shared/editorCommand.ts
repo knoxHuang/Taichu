@@ -3,13 +3,17 @@ import {
   validId,
   type Adjustment,
   type ChatRequest,
+  type NumericProvider,
   type Snapshot,
-} from '../shared/protocol.ts'
+} from './protocol.ts'
 type Command = { reply: string; adjustment?: Adjustment; expected?: Adjustment }
 const absolute =
   /^(?:调整到|调整为|调整成|调到|调至|调成|调为|设为|设成|设置为|设置成|改为|改成|改到|变成|到|为|=|:)?(-?\d+(?:\.\d+)?)(%?)$/
 // Parse the entire current message, never substrings from prose, history or model output.
-export function editorCommand(x: ChatRequest, s: Snapshot): Command | undefined {
+export function editorCommand(
+  x: Pick<ChatRequest, 'text' | 'editor' | 'canvases'>,
+  s: Snapshot,
+): Command | undefined {
   const editor = x.editor
   if (!editor || x.text.length > 500) return
   const text = x.text
@@ -57,4 +61,46 @@ export function editorCommand(x: ChatRequest, s: Snapshot): Command | undefined 
     adjustment: { kind: 'canvas', value },
     reply: '已更新当前画布预览，' + label + ' ' + c.value + ' → ' + value + '。可撤销应用。',
   }
+}
+
+export function matchesText(text: string) {
+  return (terms: string[] = []) => terms.some((term) => text.includes(term.toLowerCase()))
+}
+
+export function route(x: { text: string; plan?: boolean; files: { length: number } }, s: Snapshot) {
+  // Only the current explicit instruction can initiate a proposal. Never interpret history,
+  // attachments or an assistant reply as an action.
+  const text = x.text.normalize('NFKC').trim().toLowerCase()
+  if (
+    x.plan ||
+    x.files.length ||
+    text.length > 500 ||
+    /[?？]|如何|怎么|为什么|解释|介绍|写一|翻译|分析|举例|不要|禁止|取消|别|不用|do not|don't|^how /i.test(
+      text,
+    )
+  )
+    return
+
+  const canvases = s.extensions?.filter((p): p is NumericProvider => p.kind === 'canvas') ?? []
+  const has = matchesText(text)
+  const matches = canvases.filter((p) => has(p.control.terms))
+  if (!matches.length) return
+  const directional = matches.some((p) => has(p.control.increase) || has(p.control.decrease))
+  if (
+    !directional &&
+    !/调到|调至|设为|设置为|调高|调低|降低|提高|调整|增大|减小|\bset\b/i.test(text) &&
+    !matches.some(
+      (p) =>
+        text.startsWith(p.control.label) && /^\s*\d+$/.test(text.slice(p.control.label.length)),
+    )
+  )
+    return
+  return { s, canvases, matches }
+}
+
+export function readOnlyTools(text: string, explicit?: Command) {
+  return (
+    !!(explicit && !explicit.adjustment) ||
+    /[?？]|如何|怎么|为什么|不要|禁止|取消|别改|不用|do not|don't|^how /i.test(text)
+  )
 }
