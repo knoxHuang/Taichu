@@ -54,6 +54,7 @@ type Batch = {
   extra?: { job: Pending; result: Promise<ChatResult> }
 }
 const empty: Input = { text: '', files: [], picks: [] }
+const summaryPrompt = '整理当前对话摘要'
 const hasDraft = (d: Input) => !!(d.text || d.files.length || d.picks.length || d.plan)
 
 export function useChat(
@@ -323,7 +324,7 @@ export function useChat(
       ? { ...empty, text: source.text, plan: source.plan }
       : (drafts.current[inputKey] ?? empty)
     const compact = draft.picks.some((p) => p.item === '/compact')
-    const payload = compact && !draft.text.trim() ? { ...draft, text: '整理当前对话摘要' } : draft
+    const payload = compact && !draft.text.trim() ? { ...draft, text: summaryPrompt } : draft
     if (!s?.chatEnabled || isArchived || !payload.text.trim()) return
     if (!s.modelGeneration)
       return edit(payload.text, payload.files, '当前 Core 不支持模型绑定，请重启工作区。')
@@ -441,6 +442,18 @@ export function useChat(
     views,
     canvasContext,
     history,
+    previousInputs() {
+      const entries = turns
+        .filter((turn) => turn.text !== summaryPrompt || !turn.tags?.includes('/compact'))
+        .map((turn) => turn.text)
+        .reverse()
+      if (
+        pending &&
+        (pending.text !== summaryPrompt || !pending.request.picks?.includes('/compact'))
+      )
+        entries.unshift(pending.text)
+      return entries
+    },
     turns,
     input,
     pending,

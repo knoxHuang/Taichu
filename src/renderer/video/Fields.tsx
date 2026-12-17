@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { KeyboardEventHandler, ReactNode } from 'react'
 import { seconds, fps } from '../../shared/video.ts'
 import type { StudioAsset } from '../../shared/studio.ts'
 import type { Studio } from './useStudio.ts'
@@ -18,6 +18,7 @@ export function Text({
   placeholder,
   rows,
   max = 2000,
+  onKeyDown,
 }: {
   title: string
   value: string
@@ -25,6 +26,7 @@ export function Text({
   placeholder?: string
   rows?: number
   max?: number
+  onKeyDown?: KeyboardEventHandler<HTMLTextAreaElement>
 }) {
   const props = {
     'aria-label': title,
@@ -34,7 +36,9 @@ export function Text({
     onChange: (e: { target: { value: string } }) => onChange(e.target.value),
   }
   return (
-    <Field title={title}>{rows ? <textarea {...props} rows={rows} /> : <input {...props} />}</Field>
+    <Field title={title}>
+      {rows ? <textarea {...props} rows={rows} onKeyDown={onKeyDown} /> : <input {...props} />}
+    </Field>
   )
 }
 export function Frames({

@@ -294,6 +294,25 @@ test(
       await page.getByText('回复-4', { exact: true }).waitFor()
       assert.match(requests[3], /回复-3/)
       assert.doesNotMatch(requests[3], /故事第一句/)
+      const recall = async (key: string, expected: string) => {
+        await input.press(key)
+        assert.equal(await input.inputValue(), expected)
+      }
+      await recall('Shift+ArrowUp', '')
+      await input.dispatchEvent('keydown', { key: 'ArrowUp', isComposing: true })
+      assert.equal(await input.inputValue(), '')
+      await recall('ArrowUp', '接着讲')
+      // Skip the generated summary prompt and do not restore the old skill or reference.
+      await recall('ArrowUp', '故事第一句')
+      await recall('ArrowUp', '故事第一句')
+      assert.equal(await page.locator('.pickChip').count(), 0)
+      await recall('ArrowDown', '接着讲')
+      await recall('ArrowDown', '')
+      assert.equal(requests.length, 4)
+      await input.fill('草稿第一行\n第二行')
+      await recall('ArrowUp', '草稿第一行\n第二行')
+      assert(await input.evaluate((el: HTMLTextAreaElement) => el.selectionStart <= 5))
+      await input.fill('')
       await b('项目').click()
       const slider = page.locator('.liveControl input:enabled')
       await slider.press('End')
@@ -304,14 +323,24 @@ test(
       await input.press('Enter')
       await page.getByText('回复-5', { exact: true }).waitFor()
       assert.match(requests[4], /参数面板/)
+      await recall('ArrowUp', '解释当前读数')
+      assert.equal(await page.locator('.pickChip').count(), 0)
+      await page.keyboard.insertText('及单位')
+      await recall('ArrowDown', '解释当前读数及单位')
+      await input.press('Enter')
+      await page.getByText('回复-6', { exact: true }).waitFor()
+      assert.deepEqual(
+        f.manifest().turns.slice(-2).map((t: { text: string }) => t.text),
+        ['解释当前读数', '解释当前读数及单位'],
+      )
       await choose('@画布')
       await slider.press('Home')
       await page.getByText('数值 1', { exact: true }).waitFor()
       await input.fill('不应发送')
       await input.press('Enter')
       await page.getByText(/引用已变化/).waitFor()
-      assert.equal(requests.length, 5)
-      assert.equal(workspace(f.dir, false).snapshot().turns?.length, 5)
+      assert.equal(requests.length, 6)
+      assert.equal(workspace(f.dir, false).snapshot().turns?.length, 6)
     } finally {
       await app.close()
     }

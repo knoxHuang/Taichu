@@ -126,6 +126,12 @@ test(
       await page.locator('.refs').getByText('reference.txt').waitFor()
       await hit('发送消息')
       await page.locator('.answer').getByText('未完成的回复').waitFor()
+      await input.press('ArrowUp')
+      assert.equal(await input.inputValue(), '第一轮问题')
+      assert.equal(await page.locator('.refs').count(), 0)
+      await input.press('ArrowDown')
+      assert.equal(await input.inputValue(), '')
+      assert.equal(bodies.length, 1)
       const log = page.locator('.messages')
       const scrollFromBottom = (gap: number) =>
         log.evaluate((el, gap) => {
@@ -200,6 +206,8 @@ test(
         })
       await hit('新对话')
       assert.equal(await page.locator('.answer').count(), 0)
+      await input.press('ArrowUp')
+      assert.equal(await input.inputValue(), '')
       await input.fill('另一段对话')
       await input.press('Enter')
       await page.getByText('1 轮', { exact: true }).waitFor()

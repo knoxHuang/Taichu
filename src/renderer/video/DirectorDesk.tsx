@@ -1,4 +1,5 @@
 import { SourceText, PlotEvidence } from './Preparation.tsx'
+import { useInputHistory } from '../ui/useInputHistory.ts'
 import { ReviewPrompt } from './Review.tsx'
 import { Workflow, Impact } from './Workflow.tsx'
 import { ServiceProfiles } from './ServiceProfiles.tsx'
@@ -786,6 +787,11 @@ export function DirectorDesk({ studio: st, open, view, children }: DeskProps) {
   const [issuesOnly, filterIssues] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
   const jobs = state.jobs.filter((j) => j.target === e.id && j.method === 'produce')
+  const browse = useInputHistory(compose.text, compose.write, () =>
+    jobs
+      .filter((j) => !j.retryOf && !j.parent && !j.recipe?.request?.work)
+      .map((j) => j.recipe?.brief ?? ''),
+  )
   const live = state.jobs.find((j) => j.method === 'produce' && activeJob(j))
   const latest = jobs.find(
     (j) =>
@@ -1626,6 +1632,7 @@ export function DirectorDesk({ studio: st, open, view, children }: DeskProps) {
               disabled={st.busy}
               rows={3}
               aria-label="导演消息"
+              aria-description="空输入框按 ↑ ↓ 浏览本集导演消息"
               placeholder={
                 !state.services?.model
                   ? '请先连接本机直连模型'
@@ -1639,6 +1646,7 @@ export function DirectorDesk({ studio: st, open, view, children }: DeskProps) {
               value={compose.text}
               onChange={(ev) => compose.write(ev.target.value)}
               onKeyDown={(ev) => {
+                browse(ev)
                 if (
                   ev.key === 'Enter' &&
                   !ev.shiftKey &&

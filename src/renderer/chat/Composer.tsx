@@ -2,6 +2,7 @@ import { ContextInfo, turnInfo } from './TurnInfo.tsx'
 import { compactPick, compactReason } from './shortcuts.ts'
 import { useShortcuts, type Menu } from './ShortcutMenu.tsx'
 import { useOverlay } from '../ui/motion.ts'
+import { useInputHistory } from '../ui/useInputHistory.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DesktopState } from '../../desktop/bridge.ts'
 import type { Provider } from '../../shared/protocol.ts'
@@ -71,6 +72,7 @@ export function Composer({
   const current = state.models?.entries.find((m) => m.id === state.models?.active)
   const location = inferenceLabel(current, s?.agent?.remote)
   const { text, files: attachments, picks } = chat.input
+  const browse = useInputHistory(text, chat.edit, chat.previousInputs)
   const canChat = !!s?.chatEnabled && state.online && !chat.isArchived
   const info = turnInfo(chat, s, canChat)
   const compactDisabled = compactReason(chat)
@@ -282,7 +284,7 @@ export function Composer({
             aria-activedescendant={
               shortcuts.active && shortcuts.typed ? shortcuts.selected : undefined
             }
-            aria-description="/ 命令，$ 技能，@ 引用，+ 添加"
+            aria-description="空输入框按 ↑ ↓ 浏览输入历史。/ 命令，$ 技能，@ 引用，+ 添加"
             value={text}
             ref={field}
             maxLength={4000}
@@ -322,6 +324,7 @@ export function Composer({
                 root.current?.querySelector<HTMLButtonElement>('.popup button:enabled')?.focus()
                 return
               }
+              if (e.key === 'ArrowUp' || e.key === 'ArrowDown') return browse(e)
               if (
                 !busy &&
                 !e.repeat &&
@@ -503,6 +506,7 @@ export function Composer({
             {popup.value === 'help' ? (
               <>
                 <b>快捷输入</b>
+                <p>输入框为空时，按 ↑ 找回上一条输入，按 ↓ 返回。只带回文字，编辑后退出浏览。</p>
                 {s?.nativeTools && (
                   <p>/tools 仅本轮使用本机 Agent 工具。可搭配技能，修改预览前会请你确认。</p>
                 )}

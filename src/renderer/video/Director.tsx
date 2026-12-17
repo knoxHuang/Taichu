@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useInputHistory } from '../ui/useInputHistory.ts'
 import { Sparkles, Check } from 'lucide-react'
 import { activeJob } from '../../shared/studio.ts'
 import {
@@ -20,6 +21,8 @@ export function Director({ studio }: { studio: Studio }) {
   const [subject, focus] = useState('')
   const [field, permit] = useState<'read' | keyof typeof editable>('read')
   const [instruction, type] = useState('')
+  const history = state?.jobs.filter((j) => j.method === 'direct' && j.target === e?.id) ?? []
+  const browse = useInputHistory(instruction, type, () => history.map((j) => j.recipe?.brief ?? ''))
   const selected = e && timeline(e).find((x) => x.shot.id === s?.id)
   const [start, begin] = useState(selected?.start ?? 0)
   const [end, finish] = useState(selected?.end ?? 0)
@@ -33,7 +36,6 @@ export function Director({ studio }: { studio: Studio }) {
     end: scope === 'range' ? end : undefined,
   }
   const range = directorRange(p, selection)
-  const history = state.jobs.filter((j) => j.method === 'direct' && j.target === e.id)
   const working = history.find(activeJob)
   const editableRows = range.filter((r) => !r.shot.locked && !r.partial)
   const ready =
@@ -139,6 +141,7 @@ export function Director({ studio }: { studio: Studio }) {
         }
         value={instruction}
         onChange={type}
+        onKeyDown={browse}
       />
       <div className="vp-toolbar">
         <small>{field === 'read' ? '仅分析文字，不改稿。' : '先看差异，再决定是否应用。'}</small>

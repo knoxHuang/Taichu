@@ -111,6 +111,7 @@ async function main() {
     'desktop/studioPolicy',
     'renderer/ui/StudioSlot',
     'renderer/ui/motion',
+    'renderer/ui/useInputHistory',
     ...['studio', 'protocol', 'models', 'controls', 'capabilities'].map((p) => 'shared/' + p),
   ]) {
     fs.cpSync(join(kit, 'src', path + '.d.ts'), join(src, path + '.d.ts'))
