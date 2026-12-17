@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { _electron } from 'playwright-core'
+import { relay } from '../src/desktop/modelService.ts'
 import { fixture } from './support.ts'
 import { workspace } from '../src/core/store.ts'
 import { compatible, serviceURL } from '../src/shared/models.ts'
@@ -280,6 +281,59 @@ test(
           assert.equal(JSON.parse(payloads.at(-1)!).model, 'codex/two')
           assert.match(payloads.at(-1)!, /网关恢复后重试/)
           assert.equal(await page.locator('.chatError').count(), 0)
+
+          // The Codex CLI sometimes precedes its first message with tool metadata.
+          // Only the original instructions and the final user message may cross the relay.
+          const connection = await relay(
+            { id: 'test', name: 'Sol', modelId: 'codex/two', baseUrl: url, provider: 'Magpie' },
+            'magpie-taichu',
+            'codex',
+          )
+          try {
+            const message = (role: string, text: string) => ({
+              type: 'message',
+              role,
+              content: [{ type: 'input_text', text }],
+            })
+            const instructions = message('developer', 'only these instructions')
+            const user = message('user', 'only this question')
+            const metadata = { type: 'additional_tools', role: 'developer', tools: ['private-tool'] }
+            const forward = async (input: unknown[]) => {
+              const { port, relayToken } = connection.endpoint
+              const response = await fetch('http://127.0.0.1:' + port + '/v1/responses', {
+                method: 'POST',
+                headers: { Authorization: 'Bearer ' + relayToken },
+                body: JSON.stringify({ model: 'codex/two', stream: true, input }),
+              })
+              await response.text()
+              return response.status
+            }
+            const start = payloads.length
+            for (const prefix of [[], [metadata]]) {
+              assert.equal(
+                await forward([
+                  ...prefix,
+                  instructions,
+                  message('developer', 'private context'),
+                  message('user', 'private environment'),
+                  user,
+                ]),
+                200,
+              )
+              assert.deepEqual(JSON.parse(payloads.at(-1)!), {
+                model: 'codex/two',
+                stream: true,
+                store: false,
+                instructions: 'only these instructions',
+                input: [{ role: 'user', content: user.content }],
+              })
+            }
+            assert.equal(await forward([metadata, user]), 400)
+            assert.equal(await forward([user, instructions, user]), 400)
+            assert.equal(payloads.length, start + 2)
+          } finally {
+            connection.stop()
+          }
           continue
         }
         await hit('管理模型')

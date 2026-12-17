@@ -42,14 +42,20 @@ export async function magpieAvailable(base: string) {
 // Codex includes built-in tools, local context and metadata by default. Send
 // only the original instructions and the user's current text to the gateway.
 function responsesBody(data: { model: string; input?: unknown; stream?: boolean }) {
-  if (!data.stream || !Array.isArray(data.input)) return
-  const first = data.input[0],
+  if (data.stream !== true || !Array.isArray(data.input)) return
+  // Some models prepend tool declarations. Skip only this metadata, never
+  // search past a message for replacement instructions.
+  const first = data.input.find((item) => item?.type !== 'additional_tools'),
     last = data.input.at(-1)
   if (
-    first?.role !== 'developer' ||
-    last?.role !== 'user' ||
+    first?.type !== 'message' ||
+    first.role !== 'developer' ||
+    last?.type !== 'message' ||
+    last.role !== 'user' ||
     first.content?.length !== 1 ||
-    last.content?.length !== 1
+    last.content?.length !== 1 ||
+    first.content[0]?.type !== 'input_text' ||
+    last.content[0]?.type !== 'input_text'
   )
     return
   const instructions = first.content[0].text,
