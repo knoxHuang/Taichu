@@ -28,6 +28,19 @@
 4. `npm run verify` 串行运行类型检查、构建、全部测试和视觉对照。需要 macOS 图形会话。Pi 相关测试需要下文的本机 Pi 与运行中的模型，短消息测试还要求 TAICHU_PI_MODEL_NAME 为 Qwen3-4B-Instruct-2507-4bit。模型切换用例需要本机两个权重目录。查看 skipped 数量，跳过不能算验收。不要用真实付费服务跑回归。
 5. CLI 与桌面不一致时先核对目录、workspaceId、epoch、sequence、清单修订和原命令回执。禁止删除运行中的锁或盲重发写入。发布结果不明时先核对原命令。
 
+### 本地版本预览
+
+在保留完整历史和应用标签的本地 `main` 上运行。公开仓库只有脱敏快照，不能用它推算版本。
+
+1. 首次使用或发布工具锁文件变化时，运行 `npm ci --prefix tools/release --ignore-scripts`。发布工具使用兼容 Node 24 的 semantic-release 25.0.9，独立安装，不进入桌面应用和 Studio SDK。
+2. 运行 `npm run release:preview`。它读取当前提交可达的最高 `vX.Y.Z` 标签，仅分析此后的提交。基座、契约和预发布标签不参与计算。未提交的改动不计入预览。
+3. 运行 `npm run release:changelog` 重新计算并覆盖本地 Markdown 草稿。命令打印文件位置，通常为 `.git/taichu-release/CHANGELOG.md`。草稿不会进入 Git。仅有文档等维护改动时会显示“无需发版”。
+4. 人工核对版本建议、兼容性、变更摘要和 `npm run verify` 的结果及跳过项。审核后将需要的条目整理到 [更新日志](CHANGELOG.md) 的「未发布」区。提交发生变化后重新预览。版本号、标签和发布仍由维护者明确确认。
+
+两个命令只在临时本地仓库运行分析与日志插件。运行时禁用 Git 网络协议，不继承远程地址和发布凭据。提交标题和 `BREAKING CHANGE` 说明可能含私人信息，公开前仍需审阅。不要从原始仓库推送到公开仓库。公开更新沿用独立脱敏快照。
+
+原始仓库可安装 [pre-push 钩子](tools/release/pre-push) 拦截误推。当前为本地安装，克隆不会继承。没有自定义 `core.hooksPath` 或已有钩子时，在原始仓库根目录运行 `cp -n tools/release/pre-push "$(git rev-parse --git-path hooks/pre-push)"`。它仅放行本机绝对路径和 `file:///` 地址。钩子可被绕过，预览本身的离线限制独立生效。
+
 ### 状态与界面
 
 - [Agent 回合](src/core/agent/turn.ts)按本轮请求和 Skill 筛选工具，调用 [Pi 适配器](src/core/agent/pi/rpc.ts)并汇总回执。Pi 的文本和工具事件在同目录分别解析。CLI、MCP 与 Agent 共用 [Core 工具目录](src/core/toolCatalog.ts)。[画布提案](src/core/canvasProposal.ts)单独校验模型输出。

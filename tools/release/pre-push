@@ -1,0 +1,7 @@
+#!/bin/sh
+# Install only in the original, private checkout. Allow local filesystem backups.
+case "$2" in
+  /*|file:///*) exit 0 ;;
+esac
+echo '已阻止直接推送太初原始历史。公开更新请使用独立的脱敏快照。' >&2
+exit 1
