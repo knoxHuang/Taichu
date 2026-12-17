@@ -80,6 +80,7 @@ def scope(paths):
         require(not p.is_absolute() and name == str(p) and '..' not in p.parts
                 and not re.search(r'[\x00-\x1f\\]', name), '无效文件路径。')
         require(not any(part.startswith('.') and part not in ('.agents', '.gitignore')
+                        or part.lower().endswith(('.app', '.pkg', '.dmg', '.dmg.sha256'))
                         or part in ('node_modules', 'dist', 'credentials', 'secrets') for part in p.parts)
                 and not re.search(r'(?i)(\.(key|pem|p12|pfx|log|sqlite|db|env|zip|tgz|gguf|safetensors)|id_rsa|credentials\.json)$', name),
                 '存在不适合公开的文件。')
@@ -313,8 +314,12 @@ def verify(tree, tmp):
     git('read-tree', tree, env=index)
     git('checkout-index', '--all', '--prefix=' + str(work) + '/', env=index)
     (work / 'node_modules').symlink_to(ROOT / 'node_modules')
-    log = HOME / 'verify.log'
-    print('验证候选内容', tree, log, flush=True)
+    print('验证候选内容', tree, flush=True)
+    verify_checkout(work, HOME / 'verify.log')
+
+
+def verify_checkout(work, log):
+    print('完整回归日志', log, flush=True)
     with log.open('wb') as output:
         sp.run(['bash', 'tools/verify-delivery.sh'], cwd=work, env=ENV,
                stdout=output, stderr=sp.STDOUT, check=True)

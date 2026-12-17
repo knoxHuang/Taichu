@@ -21,6 +21,8 @@
     "video:rollback": "python3 integration/videopack.py rollback",
     "release:preview": "node tools/release/preview.mjs",
     "release:changelog": "node tools/release/preview.mjs --changelog",
+    "release:confirm": "python3 -B tools/release/macos.py confirm",
+    "release:dmg": "python3 -B tools/release/macos.py rebuild",
     "start": "npm run build && node src/desktop/start.ts",
     "video": "npm run build && node scripts/video.ts",
     "test": "npm run build && node --test --test-timeout=30000 --test-concurrency=1 --test-reporter=./scripts/test-budget.mjs tests/*.test.ts",

@@ -69,6 +69,12 @@ def exercise():
     reject(*review, 'unrelated.txt')
     reject(*review, 'staged.txt')
     reject(*review, '.env')
+    for artifact in ('app.dmg', 'app.DMG.sha256', 'copy.app/Contents/Info.plist', 'Setup.pkg'):
+        try:
+            delivery.scope([artifact])
+        except ValueError:
+            continue
+        raise AssertionError('unexpected artifact in public scope: ' + artifact)
     Path('bad.txt').write_text('sk-' + 'a' * 28)
     reject(*review, 'bad.txt')
     Path('doc.md').write_text('base\n' + '/Users' + '/example/private\n')

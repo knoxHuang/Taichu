@@ -41,6 +41,19 @@
 
 原始仓库可安装 [pre-push 钩子](tools/release/pre-push) 拦截误推。当前为本地安装，克隆不会继承。没有自定义 `core.hooksPath` 或已有钩子时，在原始仓库根目录运行 `cp -n tools/release/pre-push "$(git rev-parse --git-path hooks/pre-push)"`。它仅放行本机绝对路径和 `file:///` 地址。钩子可被绕过，预览本身的离线限制独立生效。
 
+### macOS 本地发版与打包
+
+当前支持 Apple Silicon。使用 macOS 图形会话、Xcode 命令行工具、Python 3.10+ 和带 pip 的环境，以及官方 arm64 Node 24.15+ 发行版。安装包内置 Node。媒体处理仍需本机 FFmpeg 和 ffprobe。模型、Pi、凭据和用户工程不随包分发。
+
+1. 首次运行需要已有依赖缓存或可访问安装源。脚本按锁文件在临时目录安装依赖，按[固定版本和摘要](tools/release/requirements.txt)安装 dmgbuild 及其依赖，结束后清理。完整回归还需[本机 Pi 与 MLX](#自动化回归)。
+2. 确认新版本后，在干净的 `main` 上核对版本提交。检查 `package.json`、`package-lock.json` 和 `CHANGELOG.md` 的最新版本一致。运行 `npm run release:confirm -- vX.Y.Z <完整提交编号>`。用确认过的版本和 `git rev-parse HEAD` 对应的 40 位提交编号替换参数。
+3. 命令从该提交取源码，执行 `npm run verify`。失败或跳过时停止。随后生成本地临时签名的应用和拖拽安装镜像，校验签名及镜像，挂载复制后卸载，再启动副本核对短剧工程保存、重载和 MP4、SRT 导出。全部通过后才创建本地附注标签。日志保存在 Git 私有目录下的 `taichu-delivery/release-verify.log`。
+4. 仅重建已有标签时，例如 `npm run release:dmg -- v0.2.0`，使用本地标签的应用源码和当前打包工具。执行类型检查、构建、快速测试和镜像试装，保留原标签。公开脱敏副本不含原始标签。
+
+默认输出到 `~/Downloads/`，文件名为 `Taichu-X.Y.Z-mac-arm64.dmg` 和同名的 `.dmg.sha256`。两个命令都可追加 `--out <仓库外目录>`，遇同名文件停止。在输出目录运行 `shasum -a 256 -c Taichu-X.Y.Z-mac-arm64.dmg.sha256` 核对镜像。
+
+安装包供本机试用，未使用 Developer ID 签名或提交 Apple 公证。脚本不会上传安装包或创建 GitHub Release。上传前需单独确认。
+
 ### 状态与界面
 
 - [Agent 回合](src/core/agent/turn.ts)按本轮请求和 Skill 筛选工具，调用 [Pi 适配器](src/core/agent/pi/rpc.ts)并汇总回执。Pi 的文本和工具事件在同目录分别解析。CLI、MCP 与 Agent 共用 [Core 工具目录](src/core/toolCatalog.ts)。[画布提案](src/core/canvasProposal.ts)单独校验模型输出。

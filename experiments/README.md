@@ -20,6 +20,10 @@ node experiments/engineering/check-trace.mjs "$trace"
 
 使用 Node 24.15+ 和 Git，先按[开发入口](../README.md#本地版本预览)安装独立依赖。运行 `node experiments/engineering/release-preview.mjs`。临时仓库覆盖无基线、维护提交、三级版本建议、草稿重复生成、拒绝发布参数与误推拦截。接收端也是临时本地仓库。
 
+## macOS 发版演练
+
+按[打包环境](../README.md#macos-本地发版与打包)准备 Apple Silicon Mac。运行 `python3 experiments/engineering/mac-release.py`。该命令只在无远端的临时副本中演练已提交的 `main`，检查错误版本、提交不符、未提交文件、上传参数与同名安装包的拒绝路径。随后执行完整回归、构建、试装，核对临时标签和 SHA-256，再清理副本。不要与其他桌面回归并行。
+
 ## GamePack
 
 [工作台三案对照](gamepack/workbench.html)用同一组弹板记录比较场景居中、左侧对话和对话为主。底栏或左右键切换，网址可加 `?variant=b`。调研依据与测量结果在“调研与取舍”中。回放、提问和保留只在本页演示。运行 `node experiments/gamepack/workbench-check.mjs` 复核五档桌面尺寸和窄屏交互，依赖项目的 playwright-core 和本机 Chrome。可以用 CHROME 指定浏览器路径，输出写入独立临时目录。

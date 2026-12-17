@@ -8,6 +8,10 @@ dist/
 *.safetensors
 *.gguf
 *.log
+*.dmg
+*.dmg.sha256
+*.pkg
+*.app/
 .taichu/
 .taichu-artifacts/
 .taichu-studios/
