@@ -52,7 +52,7 @@ const link = workspaceConnection({
         workspaceId: start.workspaceId,
         epoch: start.epoch,
         endpoint,
-        rebind: !!endpoint.relayToken,
+        rebind: true,
         apply: true,
       })
     }
@@ -253,33 +253,29 @@ app
       }
       changingModel = true
       try {
-        const changeAgent =
-          action?.op === 'use' &&
-          models.settings.active &&
-          (action.agent ?? 'pi') !== models.settings.runner
-        if (changeAgent && !models.settings.entries.find((m) => m.id === action.id)?.remote) {
-          const choice = await dialog.showMessageBox(win, {
-            message: '切换 Agent 并开始新对话？',
-            detail: '草稿会保留。旧对话仍可在会话列表查看。切换前将测试所选模型。',
-            buttons: ['取消', '继续'],
-            defaultId: 0,
-            cancelId: 0,
-          })
-          if (choice.response !== 1) return { error: '已取消切换。' }
-        }
         const result = await models.action(
           action,
           async (endpoint, apply) => {
-            const s = link.snapshot
-            if (!s || !link.online) fail('OFFLINE')
-            await request(s.directory, {
-              op: 'model',
-              workspaceId: s.workspaceId,
-              epoch: s.epoch,
-              endpoint,
-              apply,
-            })
-            if (apply) await refresh()
+            // A first-time setup can probe before there is a workspace to attach to.
+            const probe =
+              action.op === 'probe' && !apply && !link.snapshot
+                ? await createScratch(app.getPath('temp'))
+                : undefined
+            try {
+              const s = probe ? await open(probe.directory) : link.snapshot
+              if (!s || (!probe && !link.online)) fail('OFFLINE')
+              await request(s.directory, {
+                op: 'model',
+                workspaceId: s.workspaceId,
+                epoch: s.epoch,
+                endpoint,
+                apply,
+                rebind: apply && action.op !== 'check',
+              })
+              if (apply) await refresh()
+            } finally {
+              probe?.release()
+            }
           },
           async (base, op) => {
             const { response } = await dialog.showMessageBox(win, {
@@ -288,12 +284,8 @@ app
               detail:
                 op === 'list'
                   ? '将使用填写的凭据获取模型列表，不发送对话。'
-                  : (changeAgent ? '切换 Agent 将保留草稿并开始新对话。' : '') +
-                    '连接测试将发送固定消息，服务商可能收费。网关可能将内容转发至云端。' +
-                    (op === 'use'
-                      ? '切换后，发送消息会将对话上下文、启用的工作区指令、所选文件及工具请求交给该服务。'
-                      : '不发送工作区内容。'),
-              buttons: ['取消', op === 'use' ? '测试并切换' : '允许连接'],
+                  : '将发送一条固定测试消息，不含工作区、附件或历史。测试可能消耗额度或产生费用。',
+              buttons: ['取消', op === 'list' ? '获取列表' : '测试连接'],
               defaultId: 0,
               cancelId: 0,
             })
@@ -399,6 +391,7 @@ app
         () => connection === link.generation && !win.isDestroyed() && trusted(event),
         trusted,
       )
+      const relayFailure = models.watchFailure()
       const sameModel = () =>
         live() &&
         x.op === 'chat' &&
@@ -423,10 +416,14 @@ app
       } catch (e) {
         const code = codeOf(e)
         if (code === 'CHAT_WAIT') return { deferred: true }
-        if (sameModel() && code === 'PI_FAILED') {
+        if (sameModel() && (code === 'PI_FAILED' || code === 'TIMEOUT')) {
           models.connection(false)
+          const reason = relayFailure?.()
+          if (reason) return { error: reason }
+          if (code === 'TIMEOUT') return { error: '模型响应超时，请重试或切换模型。' }
           if (s.agent?.name === 'Codex')
             return { error: 'Codex 未返回有效结果，请检查 Magpie 和 Codex CLI。' }
+          if (relayFailure) return { error: '模型未返回有效回复，请检查服务或切换模型。' }
         }
         return { error: code === 'CANCELLED' ? '已停止回复' : errors[code] }
       } finally {

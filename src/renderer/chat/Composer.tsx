@@ -23,7 +23,7 @@ import {
   Settings,
   X,
 } from 'lucide-react'
-import { compatible, agentNames, type Runner } from '../../shared/models.ts'
+import { compatible, agentNames, type ModelAction } from '../../shared/models.ts'
 import { ModelIcon } from '../ui/Icons.tsx'
 import type { Chat } from './useChat.ts'
 
@@ -36,7 +36,7 @@ type Props = {
   onProvider: (p: Provider) => void
   models: () => void
   agents: () => void
-  switchModel: (id: string, agent: Runner) => void
+  selectModel: (action: Extract<ModelAction, { op: 'use' }> | { op: 'check'; id: string }) => void
   newChat: () => void
   settings: () => void
   discard: () => void
@@ -50,7 +50,7 @@ export function Composer({
   onProvider,
   models,
   agents,
-  switchModel,
+  selectModel,
   discard,
   newChat,
   settings,
@@ -369,16 +369,14 @@ export function Composer({
                   />
                   {s.agent?.remote && <small className="remoteLabel">远程</small>}
                   <span className="cut">
-                    {state.models?.health === 'offline'
-                      ? '连接中断'
-                      : !state.online
-                        ? '重新连接中'
-                        : s.agent
-                          ? (s.agent.name === 'Codex' ? 'Codex' : 'Pi') +
-                            ' · ' +
-                            (current?.provider === 'Magpie' ? 'Magpie · ' : '') +
-                            s.agent.model
-                          : '选择模型'}
+                    {!state.online
+                      ? '重新连接中'
+                      : s.agent
+                        ? (s.agent.name === 'Codex' ? 'Codex' : 'Pi') +
+                          ' · ' +
+                          (current?.provider === 'Magpie' ? 'Magpie · ' : '') +
+                          s.agent.model
+                        : '选择模型'}
                   </span>
                   <ChevronDown />
                 </button>
@@ -490,7 +488,7 @@ export function Composer({
                         aria-pressed={selected}
                         onClick={() =>
                           run(() => {
-                            if (!selected) switchModel(item.id, agent)
+                            if (!selected) selectModel({ op: 'use', id: item.id, agent })
                           })
                         }
                       >
@@ -511,7 +509,9 @@ export function Composer({
             })}
             <hr />
             {state.models?.health === 'offline' && state.models.active && (
-              <button onClick={() => run(() => switchModel(state.models!.active!, runner))}>
+              <button
+                onClick={() => run(() => selectModel({ op: 'check', id: state.models!.active! }))}
+              >
                 <RotateCcw />
                 重新连接
               </button>

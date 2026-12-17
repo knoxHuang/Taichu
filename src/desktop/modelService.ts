@@ -71,6 +71,7 @@ export async function relay(profile: Profile, key: string, runner: Runner = 'pi'
   const magpie = profile.provider === 'Magpie'
   const token = randomBytes(32).toString('hex')
   let failure = ''
+  let sequence = 0
   const server = createServer(async (req, res) => {
     if (
       req.method !== 'POST' ||
@@ -80,7 +81,11 @@ export async function relay(profile: Profile, key: string, runner: Runner = 'pi'
       res.writeHead(403).end()
       return
     }
+    const request = ++sequence
     failure = ''
+    function report(reason: string) {
+      if (request === sequence) failure = reason
+    }
     const controller = new AbortController()
     res.on('close', () => controller.abort())
     try {
@@ -109,7 +114,7 @@ export async function relay(profile: Profile, key: string, runner: Runner = 'pi'
           if (m.role === 'system' && typeof m.content === 'string')
             m.content = m.content.replace(/<cwd>[\s\S]*?<\/cwd>/gu, '')
       if (magpie && !(await magpieAvailable(profile.baseUrl))) {
-        failure = '未连接到 Magpie，请启动网关并核对端口。'
+        report('未连接到 Magpie，请启动网关并核对端口。')
         res.writeHead(503).end()
         return
       }
@@ -121,7 +126,11 @@ export async function relay(profile: Profile, key: string, runner: Runner = 'pi'
         signal: controller.signal,
       })
       if (!response.ok || !response.body) {
-        failure = serviceFailure(response.status)
+        report(
+          magpie && (response.status === 401 || response.status === 403)
+            ? 'Magpie 或上游服务拒绝访问，请检查账号授权和模型权限。'
+            : serviceFailure(response.status),
+        )
         res.writeHead(response.status).end()
         return
       }
@@ -131,7 +140,7 @@ export async function relay(profile: Profile, key: string, runner: Runner = 'pi'
       }
       res.end()
     } catch {
-      if (!controller.signal.aborted) failure = '无法访问模型服务，请检查地址和服务状态。'
+      if (!controller.signal.aborted) report('无法访问模型服务，请检查地址和服务状态。')
       if (!res.headersSent) res.writeHead(502).end()
       else res.destroy()
     }
@@ -154,5 +163,10 @@ export async function relay(profile: Profile, key: string, runner: Runner = 'pi'
       server.closeAllConnections()
     },
     failure: () => failure,
+    // Never reuse a previous failure or attribute overlapping requests to this turn.
+    watchFailure() {
+      const before = sequence
+      return () => (sequence === before + 1 ? failure : '')
+    },
   }
 }

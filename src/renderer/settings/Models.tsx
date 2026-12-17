@@ -55,6 +55,7 @@ export function Models({ state, busy, lock, agents }: Props) {
   const draft = form && 'draft' in form ? form.draft : null
   const [ids, list] = useState<string[]>([])
   const [query, search] = useState('')
+  const [testChoice, setTestChoice] = useState('')
   const [found, discover] = useState(false)
   const runner = state.models?.runner ?? 'pi'
   useEffect(() => {
@@ -78,6 +79,7 @@ export function Models({ state, busy, lock, agents }: Props) {
   const original = entries.find((e) => e.id === draft?.id)
   const changing = !!original && original.serviceId === current?.serviceId
   const choices = draft?.selected ?? []
+  const testId = choices.includes(testChoice) ? testChoice : (draft?.modelId ?? '')
   const magpie = draft?.provider === 'Magpie'
   const custom = new Map<string, ModelEntry[]>()
   for (const entry of entries)
@@ -106,6 +108,7 @@ export function Models({ state, busy, lock, agents }: Props) {
   }, [opened, dialog])
   function reset() {
     setForm(null)
+    setTestChoice('')
     list([])
     search('')
     notify({ text: '', error: false })
@@ -114,6 +117,7 @@ export function Models({ state, busy, lock, agents }: Props) {
     if (!draft) return
     const changed = ['baseUrl', 'key', 'provider', 'clearKey'].some((k) => k in patch)
     if (changed) {
+      setTestChoice('')
       list([])
       search('')
       if ('baseUrl' in patch) patch.key = ''
@@ -199,6 +203,7 @@ export function Models({ state, busy, lock, agents }: Props) {
       modelId !== draft.modelId && (draft.modelId || original)
         ? (saved.find((m) => m.modelId === modelId)?.name ?? '')
         : draft.name
+    if (!selected.includes(testChoice)) setTestChoice('')
     update({ modelId, selected, name })
   }
   function section(rows: ModelEntry[], service?: ModelEntry) {
@@ -298,7 +303,7 @@ export function Models({ state, busy, lock, agents }: Props) {
                   onClick={() =>
                     act(
                       { op: 'use', id: m.id, agent: target },
-                      '正在检查并切换到 ' + m.name,
+                      '正在切换到 ' + m.name,
                       '已切换到 ' + m.name,
                     )
                   }
@@ -387,7 +392,7 @@ export function Models({ state, busy, lock, agents }: Props) {
       </div>
       {!opened && feedback}
       {state.models?.error && <p role="alert">{state.models.error}</p>}
-      {!connected && <p>可先保存模型配置，打开工作区后再测试或切换。</p>}
+      {!connected && <p>可先测试和保存模型，打开工作区后再切换。</p>}
       <h3 className="modelHeading">
         模型服务 <small>{groups.length}</small>
       </h3>
@@ -528,7 +533,47 @@ export function Models({ state, busy, lock, agents }: Props) {
                     <Download />
                     {ids.length ? '刷新列表' : '获取列表'}
                   </button>
+                  <button
+                    className="outline"
+                    disabled={!validBase || !testId || (!!state.snapshot && !connected)}
+                    onClick={() =>
+                      act(
+                        { op: 'probe', draft: { ...draft, modelId: testId, name: '' } },
+                        '正在测试 ' + testId + '…',
+                        testId + ' 连接正常，已收到模型回复。',
+                      )
+                    }
+                  >
+                    <Power />
+                    测试连接
+                  </button>
                 </div>
+                {state.snapshot && !connected ? (
+                  <small>工作区连接中断，请在重连后测试模型。</small>
+                ) : !testId ? (
+                  <small>
+                    {ids.length ? '勾选模型后可测试对话。' : '先获取列表，再勾选模型测试连接。'}
+                    测试可跳过。
+                  </small>
+                ) : choices.length > 1 ? (
+                  <div className="line">
+                    <span>测试模型</span>
+                    <select
+                      className="grow"
+                      aria-label="测试模型"
+                      value={testId}
+                      onChange={(e) => {
+                        setTestChoice(e.target.value)
+                        notify({ text: '', error: false })
+                      }}
+                    >
+                      {choices.map((id) => (
+                        <option key={id}>{id}</option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
+                {opened && feedback}
                 {options.length > 0 && (
                   <>
                     <input
@@ -573,22 +618,9 @@ export function Models({ state, busy, lock, agents }: Props) {
                     : validBase && validBase.remote
                       ? '远程服务可能收费。切换后，消息和引用内容会发送到该地址。'
                       : '支持 OpenAI Chat Completions 流式接口。'}
-                  {choices.length > 1 && ' 检查连接只测试 ' + draft.modelId + '。'}
-                  {changing ? ' 更改当前连接会重新测试。' : ''}
                 </small>
               </fieldset>
-              {opened && feedback}
               <div className="modelActions">
-                <button
-                  disabled={busy || !valid || !connected}
-                  onClick={() =>
-                    act({ op: 'probe', draft }, '正在检查连接…', '连接正常，已收到模型回复。')
-                  }
-                >
-                  <Power />
-                  检查连接
-                </button>
-                <div className="grow" />
                 <button onClick={reset} disabled={busy}>
                   取消
                 </button>

@@ -35,6 +35,7 @@ type Connection = {
   endpoint: ModelEndpoint
   stop: () => void
   failure?: () => string
+  watchFailure?: () => () => string
   alive?: () => boolean
 }
 type Vault = Pick<
@@ -234,13 +235,13 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
     running = connection
     active = id
     runner = connection.endpoint.agent ?? 'pi'
-    health = 'online'
+    health = 'unknown'
     if (!invalid) warning = undefined
   }
   async function action(
     x: ModelAction,
-    test: (endpoint: ModelEndpoint, apply: boolean) => Promise<void>,
-    approve: (base: string, op: ModelAction['op']) => Promise<boolean>,
+    connect: (endpoint: ModelEndpoint, apply: boolean) => Promise<void>,
+    approve: (base: string, op: 'list' | 'probe' | 'check') => Promise<boolean>,
     pickFolder: () => Promise<string | undefined>,
   ): Promise<ModelResult> {
     if (!x || typeof x !== 'object') fail('INVALID_INPUT')
@@ -384,10 +385,8 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
             if (!next || !compatible(runner, next))
               return { error: '请先切换到其他模型，再移除或更换当前模型。' }
             if (!same || current.name !== next.name) {
-              if ((url.remote || magpie) && !(await approve(url.base, 'use')))
-                return { error: '已取消切换。' }
               candidate = await relay(next, key, runner)
-              await test(candidate.endpoint, true)
+              await connect(candidate.endpoint, true)
               activate(next.id, candidate)
             }
           }
@@ -404,7 +403,7 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
           return { error: '已取消请求。' }
         const probeRunner = runner === 'codex' && compatible(runner, profile) ? runner : 'pi'
         candidate = await relay(profile, key, probeRunner)
-        await test(candidate.endpoint, false)
+        await connect(candidate.endpoint, false)
         return {}
       }
       if (x.op !== 'check' && x.op !== 'use') fail('INVALID_INPUT')
@@ -413,7 +412,7 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
       const agent = x.op === 'use' ? (x.agent ?? 'pi') : runner
       if ((agent !== 'pi' && agent !== 'codex') || !available(agent) || !compatible(agent, entry))
         return { error: '当前 Agent 不可用或不支持该模型。请重新扫描。' }
-      if (entry.remote && !(await approve(entry.baseUrl ?? entry.name, x.op)))
+      if (x.op === 'check' && entry.remote && !(await approve(entry.baseUrl ?? entry.name, x.op)))
         return { error: '已取消请求。' }
       candidate =
         active === x.id && runner === agent && running && running.alive?.() !== false
@@ -421,9 +420,8 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
           : await start(x.id, agent)
       // Rebind a replacement service before reporting success on the active model.
       const repair = active === x.id && candidate !== running && x.id !== 'env'
-      await test(candidate.endpoint, x.op === 'use' || repair)
+      await connect(candidate.endpoint, x.op === 'use' || repair)
       if (candidate.alive?.() === false) fail('MODEL_FAILED')
-      if (x.op === 'check' && active === x.id && !repair) health = 'online'
       if (x.op === 'use' || repair) {
         activate(x.id, candidate)
         if (!override)
@@ -433,6 +431,7 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
             warning = '本次已切换，但无法保存启动选择。'
           }
       }
+      if (x.op === 'check' && active === x.id) health = 'online'
       return {}
     } catch (e) {
       if (
@@ -451,6 +450,7 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
     get settings(): ModelSettings {
       return { entries: entries(), active, error: warning, health, agents, runner }
     },
+    watchFailure: () => running?.watchFailure?.(),
     connection(ok: boolean) {
       health = ok ? 'online' : 'offline'
       changed()

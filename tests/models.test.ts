@@ -69,11 +69,12 @@ test(
     const initial = fs.readFileSync(f.file, 'utf8')
     const payloads: string[] = []
     let failing = true
+    let gatewayUp = true
     const seen: string[] = []
     const token = 'mock-key-' + crypto.randomUUID()
     const server = createServer(async (req, res) => {
       if (req.headers.authorization === 'Bearer ' + token) seen.push(req.url!)
-      if (req.url === '/api/hello') return res.end('{"name":"magpie"}')
+      if (req.url === '/api/hello') return res.end(gatewayUp ? '{"name":"magpie"}' : '{}')
       if (req.url === '/v1/models') {
         res.writeHead(200, { 'Content-Type': 'application/json' })
         const ids =
@@ -139,10 +140,11 @@ test(
         const row = (name: string) => page.locator('.modelRow').filter({ hasText: name })
         await page.locator('.engine').click()
         if (reopen) {
+          const prior = payloads.length
           await shot('quick')
           await page.locator('.modelPicker').getByText('写作助手').click()
           await page.locator('.engine').getByText('写作助手').waitFor()
-          assert.equal(JSON.parse(payloads.at(-1)!).model, 'custom-model')
+          assert.equal(payloads.length, prior)
           const activeState = await f.cli('open', f.dir)
           assert.equal(activeState.agent.remote, false)
           assert.equal(activeState.nativeTools, undefined)
@@ -151,6 +153,7 @@ test(
           await chat.fill('测试自定义服务的消息')
           await chat.press('Enter')
           await page.getByText('1 轮', { exact: true }).waitFor()
+          assert.equal(JSON.parse(payloads.at(-1)!).model, 'custom-model')
           assert.match(payloads.at(-1)!, /测试自定义服务的消息/)
           assert.doesNotMatch(payloads.at(-1)!, /taichu-agent-|private-test/)
           assert.equal(fs.readFileSync(f.file, 'utf8').includes(token), false)
@@ -178,6 +181,7 @@ test(
           await page.getByRole('checkbox', { name: 'custom-model' }).check()
           await hit('保存并应用')
           await page.getByRole('dialog').waitFor({ state: 'hidden' })
+          assert.equal(payloads.length, prior + 1)
           await hit('移除 绘本助手')
           await hit('确认移除')
           await row('绘本助手').waitFor({ state: 'detached' })
@@ -204,6 +208,17 @@ test(
           await hit('刷新列表')
           await page.getByText(/已获取 2 个模型/).waitFor()
           assert.equal(await page.locator('.choices input:checked').count(), 2)
+          const beforeProbe = payloads.length
+          await page.getByLabel('测试模型').selectOption('codex/two')
+          await app.evaluate(({ dialog }) => {
+            dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+          })
+          await hit('测试连接')
+          await page.getByText('codex/two 连接正常，已收到模型回复。').waitFor()
+          assert.equal(payloads.length, beforeProbe + 1)
+          assert.equal(JSON.parse(payloads.at(-1)!).model, 'codex/two')
+          assert.doesNotMatch(payloads.at(-1)!, /测试自定义服务的消息|private-test/)
+          await shot('test-model')
           await page.getByLabel('搜索模型').fill('two')
           assert.equal(await page.locator('.choices label').count(), 1)
           await hit('保存')
@@ -220,22 +235,45 @@ test(
           )
           assert.match(denied.error ?? '', /列表/)
           const before = payloads.length
+          assert.equal(before, beforeProbe + 1)
           await app.evaluate(({ dialog }) => {
-            dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
+            dialog.showMessageBox = async () => {
+              throw Error('unexpected switch prompt')
+            }
           })
+          gatewayUp = false
           await hit('切换到 codex/one')
-          await page.getByText('已取消请求。').waitFor()
-          assert.equal(payloads.length, before)
-          await app.evaluate(({ dialog }) => {
-            dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
-          })
-          await hit('切换到 codex/two')
-          await page.getByText(/已切换到 codex\/two/).waitFor()
+          await page.getByText(/已切换到 codex\/one/).waitFor()
           const switched = await f.cli('open', f.dir)
           assert.equal(switched.agent.remote, true)
+          assert.equal(switched.agent.modelId, 'codex/one')
           assert.equal(switched.nativeTools, undefined)
-          assert.equal(JSON.parse(payloads.at(-1)!).model, 'codex/two')
           await shot('gateway-settings')
+          await hit('返回工作台')
+          await page.locator('.engine').click()
+          await page.locator('.modelPicker').getByText('codex/two', { exact: true }).first().click()
+          await page
+            .locator('.engine')
+            .getByText(/codex\/two/)
+            .waitFor()
+          assert.equal(payloads.length, before)
+          const question = '网关恢复后重试'
+          await chat.fill(question)
+          await chat.press('Enter')
+          await page
+            .locator('.chatError')
+            .getByText(/未连接到 Magpie/)
+            .waitFor()
+          assert.equal(await chat.inputValue(), question)
+          assert.equal(payloads.length, before)
+          await shot('chat-failure')
+          gatewayUp = true
+          await hit('重试')
+          await page.getByText('2 轮', { exact: true }).waitFor()
+          assert.equal(payloads.length, before + 1)
+          assert.equal(JSON.parse(payloads.at(-1)!).model, 'codex/two')
+          assert.match(payloads.at(-1)!, /网关恢复后重试/)
+          assert.equal(await page.locator('.chatError').count(), 0)
           continue
         }
         await hit('管理模型')
@@ -245,6 +283,7 @@ test(
         await app.evaluate(({ dialog }) => {
           dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
         })
+        assert(await page.getByRole('button', { name: '测试连接' }).isDisabled())
         await page.getByLabel('服务提供商').selectOption('OpenAI')
         assert.equal(await page.getByLabel('Base URL').inputValue(), 'https://api.openai.com/v1')
         await page.getByLabel('Base URL').fill('https://example.invalid/v1')
@@ -257,14 +296,14 @@ test(
         await hit('获取列表')
         assert.equal(await page.getByPlaceholder('输入模型 ID').count(), 0)
         await page.getByRole('checkbox', { name: 'custom-model' }).check()
-        await page.locator('.modelDialog').getByText('检查连接').click()
+        await hit('测试连接')
         await page.getByText(/拒绝访问|连接失败|请求失败/).waitFor()
         await page.getByText(/当前使用 Qwen3-4B/).waitFor()
         assert.ok(payloads.length)
         assert.equal(JSON.parse(payloads[0]).model, 'custom-model')
         assert.doesNotMatch(payloads.join(''), /private-test/)
         failing = false
-        await page.locator('.modelDialog').getByText('检查连接').click()
+        await hit('测试连接')
         await page
           .locator('.modelDialog')
           .getByText(/连接正常/)

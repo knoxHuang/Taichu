@@ -1,5 +1,5 @@
 import { fail, validEndpoint, type ModelRequest, type Snapshot } from '../shared/protocol.ts'
-import { selectModel } from '../shared/piRuntime.ts'
+import { runtime, selectModel } from '../shared/piRuntime.ts'
 import { askModel } from './agent/text.ts'
 
 export function modelSession(
@@ -20,12 +20,16 @@ export function modelSession(
     if (checkingModel || busy()) fail('MODEL_BUSY')
     checkingModel = true
     try {
-      // Reattaching an already selected relay must not silently send another billable probe.
-      if (!(x.rebind === true && x.apply && x.endpoint.relayToken))
+      // Binding a selection validates the runtime locally. Only an explicit
+      // check should generate a potentially billable request from the desktop.
+      if (x.rebind === true && x.apply) {
+        if (!runtime(x.endpoint)) fail('MODEL_FAILED')
+      } else {
         await askModel('Reply with the JSON object {"ok":true}.', AbortSignal.timeout(16000), {
           kind: 'structured',
           endpoint: x.endpoint,
         }).catch(() => fail('MODEL_FAILED'))
+      }
       if (x.apply) {
         if (busy()) fail('MODEL_BUSY')
         selectModel(x.endpoint)

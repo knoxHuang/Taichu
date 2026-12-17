@@ -468,9 +468,9 @@ function App() {
       onProvider={(p) => chooseProvider(p.id)}
       models={() => settings('models')}
       agents={() => settings('agents')}
-      switchModel={(id, agent) =>
+      selectModel={(action) =>
         run(async () => {
-          const result = await api.model({ op: 'use', id, agent })
+          const result = await api.model(action)
           if (result.error) warn(result.error)
           else focusInput()
         })
