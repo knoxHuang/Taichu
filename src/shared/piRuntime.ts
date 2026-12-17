@@ -5,6 +5,7 @@ import { fail, validEndpoint, type ModelEndpoint } from './protocol.ts'
 export function modelEndpoint(): ModelEndpoint {
   const modelId = process.env.TAICHU_PI_MODEL_ID || 'default_model'
   return {
+    agent: process.env.TAICHU_AGENT === 'codex' ? 'codex' : undefined,
     port: Number(process.env.TAICHU_PI_PORT),
     relayToken: process.env.TAICHU_RELAY_TOKEN || undefined,
     remote: process.env.TAICHU_REMOTE === '1',
@@ -14,6 +15,7 @@ export function modelEndpoint(): ModelEndpoint {
 }
 export function selectModel(x: ModelEndpoint) {
   if (!validEndpoint(x)) fail('INVALID_INPUT')
+  process.env.TAICHU_AGENT = x.agent ?? ''
   process.env.TAICHU_RELAY_TOKEN = x.relayToken ?? ''
   process.env.TAICHU_REMOTE = x.remote ? '1' : '0'
   process.env.TAICHU_PI_PORT = String(x.port)
@@ -22,8 +24,16 @@ export function selectModel(x: ModelEndpoint) {
 }
 export function runtime(endpoint = modelEndpoint()) {
   const dir = process.env.TAICHU_PI_DIR ?? ''
-  if (process.platform !== 'darwin' || !isAbsolute(dir) || !validEndpoint(endpoint)) return
+  if (process.platform !== 'darwin' || !validEndpoint(endpoint)) return
   const { port, name: model, modelId } = endpoint
+  if (endpoint.agent === 'codex')
+    return {
+      port,
+      relayToken: endpoint.relayToken,
+      nativeTools: false,
+      agent: { name: 'Codex', model, port, modelId, remote: true },
+    }
+  if (!isAbsolute(dir)) return
   try {
     const pkg = fs.realpathSync(dir)
     const info = JSON.parse(fs.readFileSync(join(pkg, 'package.json'), 'utf8'))

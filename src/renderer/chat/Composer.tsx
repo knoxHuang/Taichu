@@ -5,6 +5,7 @@ import type { DesktopState } from '../../desktop/bridge.ts'
 import type { Provider } from '../../shared/protocol.ts'
 import {
   ArrowUp,
+  Bot,
   Square,
   Check,
   ChevronDown,
@@ -22,6 +23,7 @@ import {
   Settings,
   X,
 } from 'lucide-react'
+import { compatible, agentNames, type Runner } from '../../shared/models.ts'
 import { ModelIcon } from '../ui/Icons.tsx'
 import type { Chat } from './useChat.ts'
 
@@ -33,7 +35,8 @@ type Props = {
   manage: () => void
   onProvider: (p: Provider) => void
   models: () => void
-  switchModel: (id: string) => void
+  agents: () => void
+  switchModel: (id: string, agent: Runner) => void
   newChat: () => void
   settings: () => void
   discard: () => void
@@ -46,12 +49,15 @@ export function Composer({
   manage,
   onProvider,
   models,
+  agents,
   switchModel,
   discard,
   newChat,
   settings,
 }: Props) {
   const s = state.snapshot
+  const current = state.models?.entries.find((m) => m.id === state.models?.active)
+  const runner = state.models?.runner ?? 'pi'
   const { text, files: attachments, picks } = chat.input
   const canChat = !!s?.chatEnabled && state.online && !chat.isArchived
   const native = picks.some((p) => p.item === '/tools')
@@ -340,7 +346,11 @@ export function Composer({
               <div className="model">
                 <button
                   className="engine"
-                  title={[s.agent?.name, s.agent?.model].filter(Boolean).join(' · ') || '切换模型'}
+                  title={
+                    [s.agent?.name, current?.provider, s.agent?.model]
+                      .filter(Boolean)
+                      .join(' · ') || '切换模型'
+                  }
                   aria-expanded={menu === 'models'}
                   disabled={busy || chat.inFlight}
                   onClick={() => setMenu(menu === 'models' ? null : 'models')}
@@ -363,7 +373,12 @@ export function Composer({
                       ? '连接中断'
                       : !state.online
                         ? '重新连接中'
-                        : (s.agent?.model ?? '选择模型')}
+                        : s.agent
+                          ? (s.agent.name === 'Codex' ? 'Codex' : 'Pi') +
+                            ' · ' +
+                            (current?.provider === 'Magpie' ? 'Magpie · ' : '') +
+                            s.agent.model
+                          : '选择模型'}
                   </span>
                   <ChevronDown />
                 </button>
@@ -390,7 +405,13 @@ export function Composer({
               <button
                 className="icon send"
                 aria-label="发送消息"
-                title={chat.pending ? '发送引导（Enter） · 排队（⌥ Enter）' : '发送消息（Enter）'}
+                title={
+                  chat.pending
+                    ? s?.steering
+                      ? '发送引导（Enter） · 排队（⌥ Enter）'
+                      : '排队（Enter）'
+                    : '发送消息（Enter）'
+                }
                 disabled={!canSend}
                 onClick={() => void chat.send()}
               >
@@ -453,29 +474,44 @@ export function Composer({
         )}
         {popup.value === 'models' && (
           <div {...popup.props} className="popup modelPicker" role="group" aria-label="选择模型">
-            <small>选择模型</small>
-            {state.models?.entries.map((item) => (
-              <button
-                key={item.id}
-                disabled={busy || !state.online}
-                aria-pressed={item.id === state.models?.active}
-                onClick={() =>
-                  run(() => {
-                    if (item.id !== state.models?.active) switchModel(item.id)
-                  })
-                }
-              >
-                <ModelIcon item={item} />
-                <span className="cut grow" title={item.modelId}>
-                  {item.name}
-                </span>
-                <small>{item.remote ? '远程' : item.provider}</small>
-                {item.id === state.models?.active && <Check />}
-              </button>
-            ))}
+            {(['pi', 'codex'] as const).map((agent) => {
+              const installed = state.models?.agents.find((a) => a.id === agent)
+              const rows = state.models?.entries.filter((m) => compatible(agent, m)) ?? []
+              if (!installed?.installed || installed.issue || !rows.length) return null
+              return (
+                <div key={agent}>
+                  <small>{agentNames[agent]}</small>
+                  {rows.map((item) => {
+                    const selected = item.id === state.models?.active && agent === runner
+                    return (
+                      <button
+                        key={item.id}
+                        disabled={busy || chat.inFlight || !state.online}
+                        aria-pressed={selected}
+                        onClick={() =>
+                          run(() => {
+                            if (!selected) switchModel(item.id, agent)
+                          })
+                        }
+                      >
+                        <ModelIcon item={item} />
+                        <span className="cut grow" title={item.modelId}>
+                          {item.name}
+                        </span>
+                        <small>
+                          {item.provider}
+                          {item.remote ? ' · 远程' : ''}
+                        </small>
+                        {selected && <Check />}
+                      </button>
+                    )
+                  })}
+                </div>
+              )
+            })}
             <hr />
             {state.models?.health === 'offline' && state.models.active && (
-              <button onClick={() => run(() => switchModel(state.models!.active!))}>
+              <button onClick={() => run(() => switchModel(state.models!.active!, runner))}>
                 <RotateCcw />
                 重新连接
               </button>
@@ -483,6 +519,11 @@ export function Composer({
             <button onClick={() => run(models)}>
               <Settings />
               管理模型
+              <ChevronRight />
+            </button>
+            <button onClick={() => run(agents)}>
+              <Bot />
+              管理 Agent
               <ChevronRight />
             </button>
           </div>

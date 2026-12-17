@@ -14,7 +14,8 @@ import type {
 } from '../shared/protocol.ts'
 import { chatSystem, chatPrompt, echoedQuestion, questionKey } from './chatPrompt.ts'
 import type { skillLibrary } from './skills.ts'
-import { askPi, type SteeringPort } from './agent/pi/rpc.ts'
+import type { SteeringPort } from './agent/pi/rpc.ts'
+import { askModel } from './agent/text.ts'
 import type { proposals } from './proposals.ts'
 import type { workspace } from './store.ts'
 
@@ -233,11 +234,14 @@ export function conversations(
         run.first.save(reply, ['@当前画布'])
         return
       }
-      const proposed = context.allowProposal ? await agent.fromChat(selected, attempt) : undefined
+      const proposed =
+        context.allowProposal && s.agent.name !== 'Codex'
+          ? await agent.fromChat(selected, attempt)
+          : undefined
       proposalCommand = proposed?.offer?.command
       const reply =
         proposed?.reply ??
-        (await askPi(
+        (await askModel(
           chatPrompt(
             history,
             x.text,

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
-import { serviceURL, validModelId, type Profile } from '../shared/models.ts'
+import { serviceURL, validModelId, type Profile, type Runner } from '../shared/models.ts'
 
 const headers = (key: string): Record<string, string> =>
   key ? { Authorization: 'Bearer ' + key } : {}
@@ -22,17 +22,59 @@ export async function listModels(base: string, key: string) {
   const ids = Array.isArray(data?.data)
     ? [...new Set(data.data.map((x) => x?.id).filter(validModelId))].sort()
     : []
-  return ids.length ? { ids } : { error: '没有取得可选模型，请手动填写模型 ID。' }
+  return ids.length ? { ids } : { error: '未取得可选模型，请检查地址和权限后重试。' }
 }
 
-// Pi can reach only this loopback port. Its short-lived token is not the provider key.
-export async function relay(profile: Profile, key: string) {
+export async function magpieAvailable(base: string) {
+  const url = serviceURL(base)
+  if (!url || url.remote || new URL(base).pathname !== '/v1') return false
+  try {
+    const r = await fetch(new URL('/api/hello', base), {
+      redirect: 'error',
+      signal: AbortSignal.timeout(1800),
+    })
+    return r.ok && (await r.json())?.name === 'magpie'
+  } catch {
+    return false
+  }
+}
+
+// Codex includes built-in tools, local context and metadata by default. Send
+// only the original instructions and the user's current text to the gateway.
+function responsesBody(data: { model: string; input?: unknown; stream?: boolean }) {
+  if (!data.stream || !Array.isArray(data.input)) return
+  const first = data.input[0],
+    last = data.input.at(-1)
+  if (
+    first?.role !== 'developer' ||
+    last?.role !== 'user' ||
+    first.content?.length !== 1 ||
+    last.content?.length !== 1
+  )
+    return
+  const instructions = first.content[0].text,
+    text = last.content[0].text
+  if (typeof instructions !== 'string' || typeof text !== 'string') return
+  return {
+    model: data.model,
+    stream: true,
+    store: false,
+    instructions,
+    input: [{ role: 'user', content: [{ type: 'input_text', text }] }],
+  }
+}
+
+// Each agent can reach only this loopback port. Its short-lived token is not the provider key.
+export async function relay(profile: Profile, key: string, runner: Runner = 'pi') {
+  const codex = runner === 'codex'
+  const path = codex ? '/responses' : '/chat/completions'
+  const magpie = profile.provider === 'Magpie'
   const token = randomBytes(32).toString('hex')
   let failure = ''
   const server = createServer(async (req, res) => {
     if (
       req.method !== 'POST' ||
-      req.url !== '/v1/chat/completions' ||
+      req.url !== '/v1' + path ||
       req.headers.authorization !== 'Bearer ' + token
     ) {
       res.writeHead(403).end()
@@ -52,18 +94,29 @@ export async function relay(profile: Profile, key: string) {
         }
       }
       const data = JSON.parse(body)
-      if (data.model !== profile.modelId || !Array.isArray(data.messages) || data.tools?.length) {
+      const payload = codex
+        ? responsesBody(data)
+        : Array.isArray(data.messages) && !data.tools?.length
+          ? data
+          : undefined
+      if (data.model !== profile.modelId || !payload) {
         res.writeHead(400).end()
         return
       }
       // Pi adds its working directory to the system prompt. It has no relevance upstream.
-      for (const m of data.messages)
-        if (m.role === 'system' && typeof m.content === 'string')
-          m.content = m.content.replace(/<cwd>[\s\S]*?<\/cwd>/gu, '')
-      const response = await fetch(profile.baseUrl + '/chat/completions', {
+      if (!codex)
+        for (const m of data.messages)
+          if (m.role === 'system' && typeof m.content === 'string')
+            m.content = m.content.replace(/<cwd>[\s\S]*?<\/cwd>/gu, '')
+      if (magpie && !(await magpieAvailable(profile.baseUrl))) {
+        failure = '未连接到 Magpie，请启动网关并核对端口。'
+        res.writeHead(503).end()
+        return
+      }
+      const response = await fetch(profile.baseUrl + path, {
         method: 'POST',
         headers: { ...headers(key), 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+        body: JSON.stringify(payload),
         redirect: 'error',
         signal: controller.signal,
       })
@@ -92,7 +145,8 @@ export async function relay(profile: Profile, key: string) {
       port: addr.port,
       modelId: profile.modelId,
       name: profile.name,
-      remote: serviceURL(profile.baseUrl)!.remote,
+      remote: magpie || serviceURL(profile.baseUrl)!.remote,
+      agent: codex ? ('codex' as const) : undefined,
       relayToken: token,
     },
     stop: () => {

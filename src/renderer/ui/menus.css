@@ -44,7 +44,7 @@
 .modelPicker button:focus-visible {
   outline-color: var(--sub);
 }
-.modelPicker button:last-child svg:last-child {
+.modelPicker > button:has(.lucide-chevron-right) svg:last-child {
   margin-left: auto;
 }
 .picker label {

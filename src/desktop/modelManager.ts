@@ -1,5 +1,5 @@
 import { root, models, pi, installed, launch } from './mlx.ts'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readdirSync, existsSync, readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs'
 import { join, basename, isAbsolute } from 'node:path'
 
@@ -7,6 +7,9 @@ import { modelEndpoint, selectModel } from '../shared/piRuntime.ts'
 import { validEndpoint, fail, type ModelEndpoint } from '../shared/protocol.ts'
 import type { ModelSettings } from './bridge.ts'
 import {
+  compatible,
+  modelLabel,
+  type Runner,
   type ModelDraft,
   type Profile,
   type ModelEntry,
@@ -17,11 +20,13 @@ import {
   services,
   serviceURL,
 } from '../shared/models.ts'
-import { listModels, relay } from './modelService.ts'
+import { scanAgents } from '../shared/agentInstall.ts'
+import { listModels, relay, magpieAvailable } from './modelService.ts'
 
-type Stored = Profile & { encrypted?: string }
+type Stored = Profile & { encrypted?: string; serviceId?: string }
 type Library = {
   version: 2
+  runner?: Runner
   selected?: string
   profiles: Stored[]
   folders?: { id: string; dir: string }[]
@@ -55,6 +60,7 @@ function readLibrary(file: string): Library {
   }
   if (
     raw?.version !== 2 ||
+    (raw.runner !== undefined && raw.runner !== 'pi' && raw.runner !== 'codex') ||
     (raw.folders !== undefined &&
       (!Array.isArray(raw.folders) ||
         raw.folders.some(
@@ -71,7 +77,9 @@ function readLibrary(file: string): Library {
         !p ||
         typeof p.id !== 'string' ||
         !/^[a-f0-9-]{36}$/.test(p.id) ||
+        (p.serviceId !== undefined && !/^[a-f0-9-]{36}$/.test(p.serviceId)) ||
         !Object.hasOwn(services, p.provider) ||
+        (p.provider === 'Magpie' && serviceURL(p.baseUrl)?.remote !== false) ||
         typeof p.baseUrl !== 'string' ||
         !validName(p.name) ||
         !validModelId(p.modelId) ||
@@ -96,6 +104,13 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
   let invalid = false
   const override = !!(process.env.TAICHU_PI_PORT || process.env.TAICHU_PI_DIR)
   const initial = modelEndpoint()
+  let agents: ModelSettings['agents'] = []
+  let runner: Runner = 'pi'
+  let catalog: { source: string; ids: Set<string> } | undefined
+  const refreshAgents = async () => {
+    agents = await scanAgents(process.env.TAICHU_PI_DIR || pi)
+  }
+  const available = (id: Runner) => agents.some((a) => a.id === id && a.installed && !a.issue)
   const entries = (): ModelEntry[] => [
     ...local.map((name) => ({
       id: 'mlx:' + name,
@@ -123,7 +138,8 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
           },
         ]
       : []),
-    ...library.profiles.map(({ id, name, provider, baseUrl, modelId, encrypted }) => ({
+    ...library.profiles.map(({ id, name, provider, baseUrl, modelId, encrypted, serviceId }) => ({
+      serviceId: serviceId ?? id,
       id,
       name,
       provider,
@@ -131,7 +147,7 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
       modelId,
       custom: true,
       hasKey: !!encrypted,
-      remote: !!serviceURL(baseUrl)?.remote,
+      remote: provider === 'Magpie' || !!serviceURL(baseUrl)?.remote,
     })),
   ]
   function persist(next: Library) {
@@ -153,7 +169,9 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
     if (plain.base !== profile.baseUrl || typeof plain.key !== 'string') throw Error('DENIED')
     return plain.key as string
   }
-  async function start(id: string): Promise<Connection> {
+  async function start(id: string, agent: Runner): Promise<Connection> {
+    const entry = entries().find((m) => m.id === id)
+    if (!entry || !compatible(agent, entry) || !available(agent)) fail('MODEL_FAILED')
     if (id === 'env' && override && validEndpoint(initial))
       return { endpoint: initial, stop: () => {} }
     const folder = library.folders?.find((f) => f.id === id)
@@ -176,7 +194,11 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
     }
     const profile = library.profiles.find((p) => p.id === id)
     if (!profile) throw Error('INVALID_INPUT')
-    return relay(profile, await decode(profile))
+    return relay(
+      profile,
+      profile.provider === 'Magpie' ? 'magpie-taichu' : await decode(profile),
+      agent,
+    )
   }
   async function init() {
     try {
@@ -185,19 +207,20 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
       invalid = true
       warning = '模型配置文件无法读取。已保留原文件并停止写入。'
     }
+    await refreshAgents()
     if (override) {
       if (validEndpoint(initial)) active = 'env'
       return
     }
-    if (!existsSync(join(pi, 'dist/bundle/cli.js'))) {
-      warning = '未找到 Pi。请检查本机安装。'
-      return
-    }
+    if (!available('pi') && library.runner !== 'codex')
+      warning = '未找到兼容的 Pi。请检查本机安装。'
     process.env.TAICHU_PI_DIR = pi
     const selected = library.selected ?? (local.length ? 'mlx:' + local[0] : undefined)
     if (!selected) return
     try {
-      running = await start(selected)
+      const chosen = library.runner ?? 'pi'
+      running = await start(selected, chosen)
+      runner = chosen
       selectModel(running.endpoint)
       active = selected
     } catch {
@@ -210,6 +233,7 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
     if (running !== connection) running?.stop()
     running = connection
     active = id
+    runner = connection.endpoint.agent ?? 'pi'
     health = 'online'
     if (!invalid) warning = undefined
   }
@@ -222,6 +246,13 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
     if (!x || typeof x !== 'object') fail('INVALID_INPUT')
     let candidate: Connection | undefined
     try {
+      if (x.op === 'scan') {
+        await refreshAgents()
+        if (active && !available(runner)) health = 'offline'
+        if (available('pi') && !invalid && !active) warning = undefined
+        return {}
+      }
+
       if (x.op === 'folder') {
         const dir = await pickFolder()
         if (!dir) return { cancelled: true }
@@ -255,14 +286,27 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
       }
       if (x.op === 'save' || x.op === 'list' || x.op === 'probe') {
         const d: ModelDraft = x.draft
-        if (!d || !Object.hasOwn(services, d.provider)) fail('INVALID_INPUT')
+        if (
+          !d ||
+          typeof d.id !== 'string' ||
+          typeof d.name !== 'string' ||
+          typeof d.modelId !== 'string' ||
+          typeof d.provider !== 'string' ||
+          !Object.hasOwn(services, d.provider) ||
+          (d.key !== undefined && typeof d.key !== 'string') ||
+          (d.clearKey !== undefined && typeof d.clearKey !== 'boolean')
+        )
+          fail('INVALID_INPUT')
         const previous = library.profiles.find((p) => p.id === d.id)
         if (d.id && !previous) fail('INVALID_INPUT')
         const url = serviceURL(d.baseUrl)
         if (!url || (d.provider === '本机服务' && url.remote))
           return { error: '请使用 HTTPS 服务地址。本机服务也支持 HTTP。' }
+        const magpie = d.provider === 'Magpie'
+        if (magpie && (url.remote || new URL(url.base).pathname !== '/v1' || d.key))
+          return { error: '请填写本机 Magpie 的 /v1 地址。' }
         const modelId = d.modelId.trim()
-        const name = d.name.trim() || modelId
+        const name = d.name.trim() || modelLabel(modelId)
         if (x.op !== 'list' && (!validModelId(modelId) || !validName(name)))
           return { error: '请检查模型 ID 和显示名称。' }
         const profile: Stored = {
@@ -272,12 +316,48 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
           modelId,
           baseUrl: url.base,
         }
-        const keep = previous?.encrypted && !d.clearKey && !d.key
+        const keep = previous?.encrypted && !d.clearKey && !d.key && !magpie
         if (keep && previous.baseUrl !== url.base)
           return { error: '地址已改变，请重新输入 API Key 或清除原密钥。' }
         if (d.key && !/^[!-~]{1,4096}$/.test(d.key)) return { error: 'API Key 格式无效。' }
+        const key = magpie ? 'magpie-taichu' : keep ? await decode(previous) : (d.key ?? '')
+        const source = createHash('sha256')
+          .update(JSON.stringify([profile.provider, url.base, key]))
+          .digest('hex')
+        const group = previous?.serviceId ?? previous?.id ?? profile.id
+        const old = library.profiles.filter((p) => (p.serviceId ?? p.id) === group)
+        const same =
+          previous?.baseUrl === url.base &&
+          previous.provider === profile.provider &&
+          !d.key &&
+          !d.clearKey
+        const listed = (id: string) =>
+          (catalog?.source === source && catalog.ids.has(id)) ||
+          (same && old.some((p) => p.modelId === id))
+        if (x.op === 'list') {
+          catalog = undefined
+          if (url.remote && !(await approve(url.base, 'list'))) return { error: '已取消请求。' }
+          if (magpie && !(await magpieAvailable(url.base)))
+            return { error: '未连接到 Magpie，请启动网关后重试。' }
+          try {
+            const result = await listModels(url.base, key)
+            if (result.ids) catalog = { source, ids: new Set(result.ids) }
+            return result
+          } catch {
+            return { error: '无法获取模型列表，请检查服务地址或重试。' }
+          }
+        }
+        if (!listed(modelId)) return { error: '请重新获取列表并选择模型。' }
         if (x.op === 'save') {
           if (invalid) fail('IO')
+          const ids = d.selected ?? [modelId]
+          if (
+            !Array.isArray(ids) ||
+            !ids.includes(modelId) ||
+            new Set(ids).size !== ids.length ||
+            !ids.every((id) => validModelId(id) && listed(id))
+          )
+            return { error: '请从服务列表中选择模型。' }
           if (keep) profile.encrypted = previous.encrypted
           else if (d.key) {
             if (!(await vault.isAsyncEncryptionAvailable()))
@@ -287,42 +367,58 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
             )
             profile.encrypted = cipher.toString('base64')
           }
-          const profiles = previous
-            ? library.profiles.map((p) => (p.id === previous.id ? profile : p))
-            : [...library.profiles, profile]
-          if (previous && previous.id === active) {
-            if (url.remote && !(await approve(url.base, 'use'))) return { error: '已取消切换。' }
-            candidate = await relay(profile, await decode(profile))
-            await test(candidate.endpoint, true)
-            activate(profile.id, candidate)
-            try {
-              persist({ ...library, profiles })
-            } catch {
-              library = { ...library, profiles }
-              warning = '本次已切换，但更新后的配置未能保存。'
+          const rows = ids.map((id) => {
+            const item = old.find((p) => p.modelId === id)
+            return {
+              ...profile,
+              serviceId: group,
+              id: item?.id ?? (!previous && id === modelId ? profile.id : randomUUID()),
+              modelId: id,
+              name: id === modelId ? name : (item?.name ?? modelLabel(id)),
             }
-          } else persist({ ...library, profiles })
-          return { saved: profile.id }
-        }
-        if (url.remote && !(await approve(url.base, x.op))) return { error: '已取消请求。' }
-        const key = keep ? await decode(previous) : (d.key ?? '')
-        if (x.op === 'list') {
-          try {
-            return await listModels(url.base, key)
-          } catch {
-            return { error: '无法获取模型列表，请检查地址或手动填写模型 ID。' }
+          })
+          const profiles = library.profiles.filter((p) => !old.includes(p)).concat(rows)
+          const current = old.find((p) => p.id === active)
+          if (current) {
+            const next = rows.find((p) => p.id === active)
+            if (!next || !compatible(runner, next))
+              return { error: '请先切换到其他模型，再移除或更换当前模型。' }
+            if (!same || current.name !== next.name) {
+              if ((url.remote || magpie) && !(await approve(url.base, 'use')))
+                return { error: '已取消切换。' }
+              candidate = await relay(next, key, runner)
+              await test(candidate.endpoint, true)
+              activate(next.id, candidate)
+            }
           }
+          try {
+            persist({ ...library, profiles })
+          } catch {
+            if (!candidate) fail('IO')
+            library = { ...library, profiles }
+            warning = '本次已应用，但更新后的配置未能保存。'
+          }
+          return { saved: rows.find((p) => p.modelId === modelId)!.id }
         }
-        candidate = await relay(profile, key)
+        if ((url.remote || magpie) && !(await approve(url.base, 'probe')))
+          return { error: '已取消请求。' }
+        const probeRunner = runner === 'codex' && compatible(runner, profile) ? runner : 'pi'
+        candidate = await relay(profile, key, probeRunner)
         await test(candidate.endpoint, false)
         return {}
       }
       if (x.op !== 'check' && x.op !== 'use') fail('INVALID_INPUT')
       const entry = entries().find((p) => p.id === x.id)
       if (!entry) fail('INVALID_INPUT')
-      if (entry.remote && !(await approve(entry.baseUrl!, x.op))) return { error: '已取消请求。' }
+      const agent = x.op === 'use' ? (x.agent ?? 'pi') : runner
+      if ((agent !== 'pi' && agent !== 'codex') || !available(agent) || !compatible(agent, entry))
+        return { error: '当前 Agent 不可用或不支持该模型。请重新扫描。' }
+      if (entry.remote && !(await approve(entry.baseUrl ?? entry.name, x.op)))
+        return { error: '已取消请求。' }
       candidate =
-        active === x.id && running && running.alive?.() !== false ? running : await start(x.id)
+        active === x.id && runner === agent && running && running.alive?.() !== false
+          ? running
+          : await start(x.id, agent)
       // Rebind a replacement service before reporting success on the active model.
       const repair = active === x.id && candidate !== running && x.id !== 'env'
       await test(candidate.endpoint, x.op === 'use' || repair)
@@ -332,7 +428,7 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
         activate(x.id, candidate)
         if (!override)
           try {
-            persist({ ...library, selected: active })
+            persist({ ...library, selected: active, runner })
           } catch {
             warning = '本次已切换，但无法保存启动选择。'
           }
@@ -353,7 +449,7 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
   }
   return {
     get settings(): ModelSettings {
-      return { entries: entries(), active, error: warning, health }
+      return { entries: entries(), active, error: warning, health, agents, runner }
     },
     connection(ok: boolean) {
       health = ok ? 'online' : 'offline'

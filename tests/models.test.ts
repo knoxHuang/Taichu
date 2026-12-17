@@ -8,7 +8,7 @@ import { once } from 'node:events'
 import { _electron } from 'playwright-core'
 import { fixture } from './support.ts'
 import { workspace } from '../src/core/store.ts'
-import { serviceURL } from '../src/shared/models.ts'
+import { compatible, serviceURL } from '../src/shared/models.ts'
 import { validEndpoint } from '../src/shared/protocol.ts'
 
 const root = join(homedir(), '.taichu/local-ai')
@@ -19,6 +19,18 @@ test('Models: validate local ports, multilingual names and HTTPS service address
   const e = { port: 12999, name: 'local', modelId: 'models/qwen-4b' }
   assert.equal(validEndpoint(e), true)
   assert.equal(validEndpoint({ ...e, name: '写作模型' }), true)
+  const codex = {
+    ...e,
+    modelId: 'codex/test',
+    agent: 'codex' as const,
+    remote: true,
+    relayToken: 'a'.repeat(64),
+  }
+  assert.equal(validEndpoint(codex), true)
+  assert.equal(validEndpoint({ ...codex, remote: false }), false)
+  assert.equal(validEndpoint({ ...codex, relayToken: undefined }), false)
+  assert.equal(compatible('codex', { provider: 'OpenAI', modelId: codex.modelId }), false)
+  assert.equal(compatible('codex', { provider: 'Magpie', modelId: codex.modelId }), true)
   for (const base of [
     'http://cloud.example',
     'https://user:key@cloud.example',
@@ -61,9 +73,14 @@ test(
     const token = 'mock-key-' + crypto.randomUUID()
     const server = createServer(async (req, res) => {
       if (req.headers.authorization === 'Bearer ' + token) seen.push(req.url!)
+      if (req.url === '/api/hello') return res.end('{"name":"magpie"}')
       if (req.url === '/v1/models') {
         res.writeHead(200, { 'Content-Type': 'application/json' })
-        return res.end(JSON.stringify({ data: [{ id: 'custom-model' }, { id: 'second-model' }] }))
+        const ids =
+          req.headers.authorization === 'Bearer magpie-taichu'
+            ? ['codex/one', 'codex/two']
+            : ['custom-model', 'second-model']
+        return res.end(JSON.stringify({ data: ids.map((id) => ({ id })) }))
       }
       let body = ''
       for await (const b of req) body += b
@@ -147,13 +164,20 @@ test(
           await hit('编辑 写作助手')
           assert.equal(await page.getByLabel('API Key').inputValue(), '')
           await page.getByLabel('Base URL').fill(url + '/changed')
-          await hit('保存并应用')
+          assert(await page.getByRole('button', { name: '保存并应用' }).isDisabled())
+          await hit('获取列表')
           await page.getByText(/地址已改变/).waitFor()
           assert.ok(!seen.some((path) => path.includes('changed')))
           await page.getByLabel('Base URL').fill(url)
           await page.getByLabel('显示名称').fill('写作模型')
           await hit('保存并应用')
           await page.getByText(/当前使用 写作模型/).waitFor()
+          await hit('编辑 写作模型')
+          await page.getByLabel('API Key').fill(token)
+          await hit('获取列表')
+          await page.getByRole('checkbox', { name: 'custom-model' }).check()
+          await hit('保存并应用')
+          await page.getByRole('dialog').waitFor({ state: 'hidden' })
           await hit('移除 绘本助手')
           await hit('确认移除')
           await row('绘本助手').waitFor({ state: 'detached' })
@@ -161,6 +185,57 @@ test(
             JSON.parse(fs.readFileSync(join(dir, 'taichu-model.json'), 'utf8')).profiles.length,
             1,
           )
+          await hit('Agent')
+          await hit('重新扫描')
+          await page.getByText('扫描完成。').waitFor()
+          await page
+            .locator('.agentRow')
+            .filter({ hasText: 'Pi 1.10.0' })
+            .getByText('使用中')
+            .waitFor()
+          await hit('模型')
+          await hit('添加模型')
+          await page.getByLabel('服务提供商').selectOption('Magpie')
+          await page.getByLabel('Base URL').fill(url)
+          assert.equal(await page.getByLabel('API Key').count(), 0)
+          await hit('获取列表')
+          for (const id of ['codex/one', 'codex/two'])
+            await page.getByRole('checkbox', { name: id }).check()
+          await hit('刷新列表')
+          await page.getByText(/已获取 2 个模型/).waitFor()
+          assert.equal(await page.locator('.choices input:checked').count(), 2)
+          await page.getByLabel('搜索模型').fill('two')
+          assert.equal(await page.locator('.choices label').count(), 1)
+          await hit('保存')
+          const group = page.locator('.modelGroup').filter({ hasText: 'Magpie' })
+          await group.getByText('codex/two', { exact: true }).waitFor()
+          assert.equal(await group.locator('.modelRow').count(), 2)
+          const denied = await page.evaluate(
+            (baseUrl) =>
+              window.taichu.model({
+                op: 'save',
+                draft: { id: '', name: '', provider: 'Magpie', baseUrl, modelId: 'codex/unlisted' },
+              }),
+            url,
+          )
+          assert.match(denied.error ?? '', /列表/)
+          const before = payloads.length
+          await app.evaluate(({ dialog }) => {
+            dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
+          })
+          await hit('切换到 codex/one')
+          await page.getByText('已取消请求。').waitFor()
+          assert.equal(payloads.length, before)
+          await app.evaluate(({ dialog }) => {
+            dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+          })
+          await hit('切换到 codex/two')
+          await page.getByText(/已切换到 codex\/two/).waitFor()
+          const switched = await f.cli('open', f.dir)
+          assert.equal(switched.agent.remote, true)
+          assert.equal(switched.nativeTools, undefined)
+          assert.equal(JSON.parse(payloads.at(-1)!).model, 'codex/two')
+          await shot('gateway-settings')
           continue
         }
         await hit('管理模型')
@@ -180,7 +255,8 @@ test(
         await page.getByLabel('显示名称').fill('写作助手')
         await page.getByLabel('API Key').fill(token)
         await hit('获取列表')
-        await page.getByLabel('选择服务模型').selectOption('custom-model')
+        assert.equal(await page.getByPlaceholder('输入模型 ID').count(), 0)
+        await page.getByRole('checkbox', { name: 'custom-model' }).check()
         await page.locator('.modelDialog').getByText('检查连接').click()
         await page.getByText(/拒绝访问|连接失败|请求失败/).waitFor()
         await page.getByText(/当前使用 Qwen3-4B/).waitFor()
@@ -199,7 +275,9 @@ test(
         await hit('添加模型')
         await page.getByLabel('Base URL').fill(url)
         await page.getByLabel('显示名称').fill('绘本助手')
-        await page.getByLabel('模型 ID').fill('second-model')
+        await page.getByLabel('API Key').fill(token)
+        await hit('获取列表')
+        await page.getByRole('checkbox', { name: 'second-model' }).check()
         await hit('保存')
         await row('绘本助手').waitFor()
         await shot('models')

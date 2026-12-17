@@ -86,6 +86,22 @@ export function useChat(
     () => (s?.turns ?? []).filter((t) => t.thread === thread),
     [s?.turns, thread],
   )
+  // Keep the draft but never silently pass the old thread to another runner.
+  const lastAgent = useRef(new Map<string, boolean>())
+  const codex = s?.agent?.name === 'Codex'
+  useLayoutEffect(() => {
+    if (!s?.agent) return
+    const previous = lastAgent.current.get(key)
+    lastAgent.current.set(key, codex)
+    if (previous === undefined || previous === codex || !turns.length) return
+    const next = crypto.randomUUID()
+    const draft = drafts.current[inputKey]
+    if (draft) {
+      put(JSON.stringify([key, next]), draft)
+      put(inputKey, empty)
+    }
+    select(next)
+  }, [key, codex, !!s?.agent])
   const completed = useMemo(() => new Set(turns.map((t) => t.id)), [turns])
   const [pending, ...queued] = batch?.jobs.filter((job) => !completed.has(job.id)) ?? []
   const responding = (id: string) => batches.current.has(JSON.stringify([key, id]))

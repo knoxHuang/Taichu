@@ -135,7 +135,16 @@ async function captureApp(root: string, expected?: string) {
         await hit('设置')
         await hit('归档')
         await capture('archives')
+        // Keep the settings backdrop independent of the user's local gateway.
+        await app.evaluate(() => {
+          const request = globalThis.fetch
+          globalThis.fetch = (url, init) =>
+            String(url) === 'http://127.0.0.1:3425/api/hello'
+              ? Promise.resolve(Response.json({ name: 'magpie' }))
+              : request(url, init)
+        })
         await hit('模型')
+        if (root === process.cwd()) await p.getByText('发现 Magpie', { exact: true }).waitFor()
         await hit('添加模型')
         await capture('dialog')
         await p.keyboard.press('Escape')

@@ -1,7 +1,13 @@
 import { ModelIcon } from '../ui/Icons.tsx'
 import { useOverlay } from '../ui/motion.ts'
-import { useState, useLayoutEffect } from 'react'
+import { useState, useLayoutEffect, useEffect } from 'react'
 import {
+  Bird,
+  Cloud,
+  Cpu,
+  Server,
+  Info,
+  ChevronRight,
   Check,
   Power,
   Plus,
@@ -16,6 +22,9 @@ import {
 import type { DesktopState } from '../../desktop/bridge.ts'
 import {
   services,
+  compatible,
+  modelLabel,
+  agentNames,
   serviceURL,
   validModelId,
   validName,
@@ -25,10 +34,15 @@ import {
   type ModelAction,
 } from '../../shared/models.ts'
 
-type Props = { state: DesktopState; busy: boolean; lock: (value: boolean) => void }
+type Props = {
+  agents: () => void
+  state: DesktopState
+  busy: boolean
+  lock: (value: boolean) => void
+}
 const blank: ModelDraft = { id: '', provider: 'OpenAI 兼容', name: '', baseUrl: '', modelId: '' }
 
-export function Models({ state, busy, lock }: Props) {
+export function Models({ state, busy, lock, agents }: Props) {
   const entries = state.models?.entries ?? []
   const active = state.models?.active
   const {
@@ -40,6 +54,21 @@ export function Models({ state, busy, lock }: Props) {
   const removal = form && 'removal' in form ? form.removal : null
   const draft = form && 'draft' in form ? form.draft : null
   const [ids, list] = useState<string[]>([])
+  const [query, search] = useState('')
+  const [found, discover] = useState(false)
+  const runner = state.models?.runner ?? 'pi'
+  useEffect(() => {
+    let live = true
+    void window.taichu.model({ op: 'discover' }).then(
+      (result) => {
+        if (live) discover(!!result.magpie)
+      },
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [])
   const [pending, wait] = useState('')
   const [notice, notify] = useState({ text: '', error: false })
   const dialog = dialogProps.ref
@@ -47,11 +76,27 @@ export function Models({ state, busy, lock }: Props) {
   const offline = state.models?.health === 'offline'
   const current = entries.find((e) => e.id === active)
   const original = entries.find((e) => e.id === draft?.id)
-  const changing = !!original && original.id === active
+  const changing = !!original && original.serviceId === current?.serviceId
+  const choices = draft?.selected ?? []
+  const magpie = draft?.provider === 'Magpie'
+  const custom = new Map<string, ModelEntry[]>()
+  for (const entry of entries)
+    if (entry.serviceId) {
+      if (!custom.has(entry.serviceId)) custom.set(entry.serviceId, [])
+      custom.get(entry.serviceId)!.push(entry)
+    }
+  const groups = [...custom.values()]
+  const local = entries.filter((m) => !m.custom)
+  const saved = original ? (custom.get(original.serviceId!) ?? []) : []
+  const options = [...new Set([...ids, ...choices])]
+  const filtered = options.filter((id) =>
+    (id + ' ' + modelLabel(id)).toLowerCase().includes(query.trim().toLowerCase()),
+  )
   const validBase = !!draft && serviceURL(draft.baseUrl)
   const valid =
     !!draft &&
     validBase &&
+    choices.length > 0 &&
     validModelId(draft.modelId.trim()) &&
     validName(draft.name.trim() || draft.modelId.trim())
   const connected = !!state.snapshot && state.online
@@ -62,12 +107,28 @@ export function Models({ state, busy, lock }: Props) {
   function reset() {
     setForm(null)
     list([])
+    search('')
     notify({ text: '', error: false })
   }
   function update(patch: Partial<ModelDraft>) {
     if (!draft) return
-    if ('baseUrl' in patch || 'key' in patch || 'provider' in patch || 'clearKey' in patch) list([])
-    setForm({ draft: { ...draft, ...patch, ...('baseUrl' in patch ? { key: '' } : {}) } })
+    const changed = ['baseUrl', 'key', 'provider', 'clearKey'].some((k) => k in patch)
+    if (changed) {
+      list([])
+      search('')
+      if ('baseUrl' in patch) patch.key = ''
+      const next = { ...draft, ...patch }
+      const same =
+        original &&
+        next.provider === original.provider &&
+        serviceURL(next.baseUrl)?.base === original.baseUrl &&
+        !next.key &&
+        !next.clearKey
+      patch.modelId = same ? original.modelId : ''
+      patch.selected = same ? saved.map((m) => m.modelId) : []
+      if (same) patch.name = original.name
+    }
+    setForm({ draft: { ...draft, ...patch } })
     notify({ text: '', error: false })
   }
   async function act(action: ModelAction, label: string, success: string) {
@@ -78,11 +139,15 @@ export function Models({ state, busy, lock }: Props) {
     try {
       const result = await window.taichu.model(action)
       if (result.cancelled) return
-      if (result.error) return notify({ text: result.error, error: true })
+      if (result.error) {
+        if (action.op === 'list') list([])
+        return notify({ text: result.error, error: true })
+      }
       if (result.ids) {
         list(result.ids)
+        search('')
         return notify({
-          text: '已获取 ' + result.ids.length + ' 个模型，请选择模型 ID。',
+          text: '已获取 ' + result.ids.length + ' 个模型，勾选后保存。',
           error: false,
         })
       }
@@ -107,30 +172,80 @@ export function Models({ state, busy, lock }: Props) {
       </p>
     )
   )
-  function section(custom: boolean) {
-    const rows = entries.filter((m) => !!m.custom === custom)
+  function edit(entry: ModelEntry, refresh = false) {
+    reset()
+    const draft: ModelDraft = {
+      id: entry.id,
+      name: entry.name,
+      modelId: entry.modelId,
+      provider: entry.provider as Service,
+      baseUrl: entry.baseUrl!,
+      selected: custom.get(entry.serviceId!)!.map((m) => m.modelId),
+    }
+    setForm({ draft })
+    if (refresh) void act({ op: 'list', draft }, '正在获取列表…', '')
+  }
+  function addMagpie() {
+    reset()
+    const draft: ModelDraft = { ...blank, provider: 'Magpie', baseUrl: services.Magpie }
+    setForm({ draft })
+    void act({ op: 'list', draft }, '正在连接 Magpie…', '')
+  }
+  function toggle(id: string) {
+    if (!draft) return
+    const selected = choices.includes(id) ? choices.filter((x) => x !== id) : [...choices, id]
+    const modelId = selected.includes(draft.modelId) ? draft.modelId : (selected[0] ?? '')
+    const name =
+      modelId !== draft.modelId && (draft.modelId || original)
+        ? (saved.find((m) => m.modelId === modelId)?.name ?? '')
+        : draft.name
+    update({ modelId, selected, name })
+  }
+  function section(rows: ModelEntry[], service?: ModelEntry) {
+    const gateway = service?.provider === 'Magpie'
     return (
-      <section className="block modelGroup">
-        <h3 className="line">
-          {custom ? '自定义模型' : '本地模型'}
-          {!custom && (
-            <>
-              <div className="grow" />
-              <button
-                className="importModel"
-                disabled={busy}
-                onClick={() =>
-                  act({ op: 'folder' }, '正在检查目录…', '已添加本地权重目录。切换时将加载模型。')
-                }
-              >
-                <FolderPlus />
-                添加本地目录
-              </button>
-            </>
+      <section className="block modelGroup" key={service?.serviceId ?? 'local'}>
+        <div className="line serviceHead">
+          <div className={'modelGlyph ' + (gateway ? 'magpie' : '')}>
+            {gateway ? <Bird /> : service ? <Server /> : <Cpu />}
+          </div>
+          <div className="grow modelDescription">
+            <strong>
+              {service?.provider ?? '本地模型'} <small>{rows.length} 个模型</small>
+            </strong>
+            <small className="cut" title={service?.baseUrl}>
+              {service?.baseUrl ?? 'MLX · 本机运行'}
+            </small>
+          </div>
+          {gateway && (
+            <small className="gatewayState">
+              {current?.serviceId === service.serviceId && offline ? '连接中断' : '本机网关'}
+            </small>
           )}
-        </h3>
+          {service ? (
+            <button
+              className="outline"
+              disabled={busy}
+              onClick={() => edit(rows.find((r) => r.id === active) ?? service, true)}
+            >
+              管理模型
+            </button>
+          ) : (
+            <button
+              className="outline"
+              disabled={busy}
+              onClick={() =>
+                act({ op: 'folder' }, '正在检查目录…', '已添加本地权重目录。切换时将加载模型。')
+              }
+            >
+              <FolderPlus />
+              添加本地目录
+            </button>
+          )}
+        </div>
         {rows.map((m) => {
           const selected = active === m.id
+          const target = compatible(runner, m) ? runner : 'pi'
           return (
             <div key={m.id} className="modelRow listline">
               <div className="modelGlyph">
@@ -141,11 +256,12 @@ export function Models({ state, busy, lock }: Props) {
                   {m.name}
                 </strong>
                 <small className="cut" title={m.baseUrl}>
-                  {m.provider} ·{' '}
                   {m.custom
-                    ? [m.modelId, new URL(m.baseUrl!).host].join(' · ')
+                    ? m.name === m.modelId
+                      ? new URL(m.baseUrl!).host
+                      : m.modelId
                     : m.provider === 'MLX'
-                      ? '本地权重'
+                      ? 'MLX · 本地权重'
                       : m.modelId}
                 </small>
               </div>
@@ -159,7 +275,7 @@ export function Models({ state, busy, lock }: Props) {
                     act(
                       { op: 'check', id: m.id },
                       '正在检查 ' + m.name,
-                      '连接正常，Pi 已收到模型回复。',
+                      '连接正常，已收到模型回复。',
                     )
                   }
                 >
@@ -180,10 +296,14 @@ export function Models({ state, busy, lock }: Props) {
                   disabled={busy || !connected}
                   aria-label={'切换到 ' + m.name}
                   onClick={() =>
-                    act({ op: 'use', id: m.id }, '正在检查并切换到 ' + m.name, '已切换到 ' + m.name)
+                    act(
+                      { op: 'use', id: m.id, agent: target },
+                      '正在检查并切换到 ' + m.name,
+                      '已切换到 ' + m.name,
+                    )
                   }
                 >
-                  切换
+                  {target !== runner ? '切换至 Pi' : '切换'}
                   <ArrowRight />
                 </button>
               )}
@@ -194,18 +314,7 @@ export function Models({ state, busy, lock }: Props) {
                     title="编辑"
                     aria-label={'编辑 ' + m.name}
                     disabled={busy}
-                    onClick={() => {
-                      reset()
-                      setForm({
-                        draft: {
-                          id: m.id,
-                          provider: m.provider as Service,
-                          modelId: m.modelId,
-                          name: m.name,
-                          baseUrl: m.baseUrl!,
-                        },
-                      })
-                    }}
+                    onClick={() => edit(m)}
                   >
                     <Pencil />
                   </button>
@@ -230,12 +339,13 @@ export function Models({ state, busy, lock }: Props) {
             </div>
           )
         })}
-        {!rows.length &&
-          (custom ? (
-            <p className="hint">可添加 OpenAI、DeepSeek 或兼容服务。</p>
-          ) : (
-            <p>本机没有检测到 MLX 权重。</p>
-          ))}
+        {gateway && (
+          <p className="gatewayNote hint">
+            <Info />
+            本机网关可能把对话转发至云端，消耗订阅额度或产生费用。
+          </p>
+        )}
+        {!rows.length && <p className="hint">本机没有检测到 MLX 权重。</p>}
       </section>
     )
   }
@@ -255,15 +365,48 @@ export function Models({ state, busy, lock }: Props) {
           添加模型
         </button>
       </div>
-      <p className="hint">
-        {state.snapshot?.agent?.name ?? 'Pi'} ·{' '}
-        {current ? '当前使用 ' + current.name : '尚未选择模型'}
-      </p>
+      <p className="hint">连接服务，从返回的模型列表中选择一个或多个模型。</p>
+      <div className="line modelRoute">
+        <button disabled={busy} onClick={agents}>
+          {agentNames[runner]}
+          <ChevronRight />
+        </button>
+        {current && (
+          <>
+            <span>{current.provider}</span>
+            <ChevronRight />
+          </>
+        )}
+        <span className="cut grow">{current ? '当前使用 ' + current.name : '尚未选择模型'}</span>
+        {current?.remote && (
+          <small className="line">
+            <Cloud />
+            远程服务
+          </small>
+        )}
+      </div>
       {!opened && feedback}
       {state.models?.error && <p role="alert">{state.models.error}</p>}
       {!connected && <p>可先保存模型配置，打开工作区后再测试或切换。</p>}
-      {section(false)}
-      {section(true)}
+      <h3 className="modelHeading">
+        模型服务 <small>{groups.length}</small>
+      </h3>
+      {!groups.some((g) => g[0].provider === 'Magpie') && (
+        <div className="block line serviceHead">
+          <span className="modelGlyph magpie">
+            <Bird />
+          </span>
+          <div className="grow">
+            <strong>{found ? '发现 Magpie' : 'Magpie'}</strong>
+            <p className="hint">{found ? services.Magpie : '连接本机网关，使用已有订阅。'}</p>
+          </div>
+          <button className="outline" onClick={addMagpie} disabled={busy}>
+            连接 Magpie
+          </button>
+        </div>
+      )}
+      {groups.map((rows) => section(rows, rows[0]))}
+      {section(local)}
       <dialog
         className="modelDialog"
         {...dialogProps}
@@ -315,7 +458,13 @@ export function Models({ state, busy, lock }: Props) {
                       value={draft.provider}
                       onChange={(e) => {
                         const provider = e.target.value as Service
-                        update({ provider, baseUrl: services[provider], key: '', modelId: '' })
+                        update({
+                          provider,
+                          baseUrl: services[provider],
+                          key: '',
+                          modelId: '',
+                          clearKey: false,
+                        })
                       }}
                     >
                       {Object.keys(services).map((k) => (
@@ -324,7 +473,7 @@ export function Models({ state, busy, lock }: Props) {
                     </select>
                   </label>
                   <label>
-                    显示名称
+                    显示名称{choices.length > 1 ? '（首选模型）' : ''}
                     <input
                       maxLength={96}
                       value={draft.name}
@@ -345,19 +494,21 @@ export function Models({ state, busy, lock }: Props) {
                 {draft.baseUrl && !validBase && (
                   <small className="danger">请填写完整的 HTTPS 地址。本机也支持 HTTP。</small>
                 )}
-                <label>
-                  API Key
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    value={draft.key ?? ''}
-                    placeholder={
-                      original?.hasKey ? '已加密保存，留空保留原密钥' : '服务不需要密钥时可留空'
-                    }
-                    onChange={(e) => update({ key: e.target.value, clearKey: false })}
-                  />
-                </label>
-                {original?.hasKey && !draft.key && (
+                {!magpie && (
+                  <label>
+                    API Key
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={draft.key ?? ''}
+                      placeholder={
+                        original?.hasKey ? '已加密保存，留空保留原密钥' : '服务不需要密钥时可留空'
+                      }
+                      onChange={(e) => update({ key: e.target.value, clearKey: false })}
+                    />
+                  </label>
+                )}
+                {!magpie && original?.hasKey && !draft.key && (
                   <label className="clearKey">
                     <input
                       type="checkbox"
@@ -367,50 +518,63 @@ export function Models({ state, busy, lock }: Props) {
                     清除原密钥
                   </label>
                 )}
-                <div className="modelIdentifier">
-                  <label>
-                    模型 ID
-                    <input
-                      value={draft.modelId}
-                      placeholder="输入模型 ID"
-                      onChange={(e) => update({ modelId: e.target.value })}
-                    />
-                  </label>
-                  {validBase && (
-                    <button
-                      className="outline"
-                      onClick={() => act({ op: 'list', draft }, '正在获取列表', '')}
-                    >
-                      <Download />
-                      获取列表
-                    </button>
-                  )}
-                </div>
-                {!!ids.length && (
-                  <select
-                    aria-label="选择服务模型"
-                    value={ids.includes(draft.modelId) ? draft.modelId : ''}
-                    onChange={(e) => {
-                      update({ modelId: e.target.value })
-                      list([])
-                    }}
+                <div className="line">
+                  <strong className="grow">已选 {choices.length} 个模型</strong>
+                  <button
+                    className="outline"
+                    disabled={!validBase}
+                    onClick={() => act({ op: 'list', draft }, '正在获取列表…', '')}
                   >
-                    <option value="" disabled>
-                      请选择模型
-                    </option>
-                    {ids.map((id) => (
-                      <option key={id}>{id}</option>
-                    ))}
-                  </select>
+                    <Download />
+                    {ids.length ? '刷新列表' : '获取列表'}
+                  </button>
+                </div>
+                {options.length > 0 && (
+                  <>
+                    <input
+                      type="search"
+                      placeholder="搜索列表中的模型"
+                      aria-label="搜索模型"
+                      value={query}
+                      onChange={(e) => search(e.target.value)}
+                    />
+                    <div className="choices" role="group" aria-label="选择服务模型">
+                      {filtered.map((id) => (
+                        <label key={id}>
+                          <input
+                            type="checkbox"
+                            aria-label={id}
+                            checked={choices.includes(id)}
+                            disabled={changing && current?.modelId === id && choices.includes(id)}
+                            onChange={() => toggle(id)}
+                          />
+                          <span className="grow cut" title={id}>
+                            {id}
+                          </span>
+                          {changing && current?.modelId === id ? (
+                            <small>使用中</small>
+                          ) : ids.length > 0 && !ids.includes(id) ? (
+                            <small>列表中未找到</small>
+                          ) : null}
+                        </label>
+                      ))}
+                      {!filtered.length && <p className="hint">没有匹配的模型。</p>}
+                    </div>
+                  </>
                 )}
-                {draft.modelId && !validModelId(draft.modelId.trim()) && (
-                  <small>模型 ID 仅支持字母、数字及 . _ : / -，不能以符号开头。</small>
+                {changing && current && !choices.includes(current.modelId) && (
+                  <small className="incompatible">
+                    请保留当前模型 {current.modelId}，或先切换到其他模型。
+                  </small>
                 )}
                 <small>
-                  {validBase && validBase.remote
-                    ? '远程服务可能收费。切换后，消息和引用内容会发送到该地址。'
-                    : '支持 OpenAI Chat Completions 流式接口。'}
-                  {changing ? ' 正在使用此模型，保存时将测试并重新连接。' : ''}
+                  {magpie
+                    ? '本机网关可能转发至云端。由 Magpie 管理授权和用量。'
+                    : validBase && validBase.remote
+                      ? '远程服务可能收费。切换后，消息和引用内容会发送到该地址。'
+                      : '支持 OpenAI Chat Completions 流式接口。'}
+                  {choices.length > 1 && ' 检查连接只测试 ' + draft.modelId + '。'}
+                  {changing ? ' 更改当前连接会重新测试。' : ''}
                 </small>
               </fieldset>
               {opened && feedback}
@@ -418,7 +582,7 @@ export function Models({ state, busy, lock }: Props) {
                 <button
                   disabled={busy || !valid || !connected}
                   onClick={() =>
-                    act({ op: 'probe', draft }, '正在检查连接…', '连接正常，Pi 已收到模型回复。')
+                    act({ op: 'probe', draft }, '正在检查连接…', '连接正常，已收到模型回复。')
                   }
                 >
                   <Power />
@@ -430,7 +594,11 @@ export function Models({ state, busy, lock }: Props) {
                 </button>
                 <button
                   className="primary"
-                  disabled={busy || !valid || (changing && !connected)}
+                  disabled={
+                    busy ||
+                    !valid ||
+                    (changing && (!connected || !current || !choices.includes(current.modelId)))
+                  }
                   onClick={() =>
                     act(
                       { op: 'save', draft },

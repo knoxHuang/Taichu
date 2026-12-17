@@ -36,7 +36,7 @@ export async function askPi(
   const tools = mode.kind === 'tools' ? mode.tools : undefined
   const onText = mode.kind === 'chat' ? mode.onText : undefined
   const portForChat = mode.kind === 'chat' ? mode.steer : undefined
-  if (!config) fail('PI_FAILED')
+  if (!config?.pkg) fail('PI_FAILED')
   const { pkg, port, agent } = config
   if (tools && (!config.nativeTools || !tools.specs.length)) fail('DENIED')
   const jiti = tools ? dirname(fileURLToPath(import.meta.resolve('jiti/package.json'))) : undefined

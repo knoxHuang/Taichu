@@ -62,7 +62,7 @@ function RecordEditor({
       <div className="inspector panel toolbox">
         <b>{p.title}</b>
         <p>{p.description}</p>
-        {s.chatEnabled && (
+        {s.chatEnabled && s.agent?.name !== 'Codex' && (
           <div className="line">
             <input
               aria-label="操作要求"

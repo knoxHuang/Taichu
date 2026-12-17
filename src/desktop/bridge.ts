@@ -1,5 +1,11 @@
 import type { ThreadSummary } from '../shared/threads.ts'
-import type { ModelEntry, ModelAction, ModelResult } from '../shared/models.ts'
+import type {
+  AgentInstall,
+  Runner,
+  ModelEntry,
+  ModelAction,
+  ModelResult,
+} from '../shared/models.ts'
 import type {
   ThreadChange,
   Offer,
@@ -24,6 +30,8 @@ export type ArchiveGroup = Workspace & {
 }
 export type ModelSettings = {
   entries: ModelEntry[]
+  agents: AgentInstall[]
+  runner: Runner
   active?: string
   error?: string
   health?: 'unknown' | 'online' | 'offline'

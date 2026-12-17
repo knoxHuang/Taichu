@@ -15,6 +15,7 @@ import { WorkspacePicker, type PickerPosition } from './WorkspacePicker.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  Bot,
   Cpu,
   ArrowUpRight,
   Archive,
@@ -46,6 +47,7 @@ import { usePublications } from './extensions/usePublications.ts'
 import { Extensions } from './extensions/Extensions.tsx'
 import type { CanvasState, Offer } from '../shared/protocol.ts'
 import type { Destination, Desktop, DesktopState } from '../desktop/bridge.ts'
+import { Agents } from './settings/Agents.tsx'
 import { Models } from './settings/Models.tsx'
 import { ArchivePage } from './settings/ArchivePage.tsx'
 import { ThreadList, ThreadPicker } from './chat/ThreadList.tsx'
@@ -87,6 +89,7 @@ const pages = {
   general: '通用设置',
   archive: '归档',
   models: '模型管理',
+  agents: 'Agent 管理',
 } as const
 type Page = keyof typeof pages
 function App() {
@@ -209,7 +212,7 @@ function App() {
   const name = s ? nameOf(s) : ''
   const capabilities: Capability[] = [...(s?.studios ?? []), ...providers]
   const project = !!(providers.length || items.length)
-  const inSettings = tab === 'general' || tab === 'archive' || tab === 'models'
+  const inSettings = tab === 'general' || tab === 'archive' || tab === 'models' || tab === 'agents'
   const editor = tab === 'project'
   const inStudio = tab === 'studio'
   const missingStudio = inStudio && state.online && !activeStudio
@@ -301,7 +304,7 @@ function App() {
   function changeLayout(compact: boolean) {
     if (compact !== list && grid.current) rearrangeCards(grid.current, () => setList(compact))
   }
-  function settings(area: 'general' | 'models') {
+  function settings(area: 'general' | 'models' | 'agents') {
     if (!inSettings) previousTab.current = tab
     go(area)
   }
@@ -464,9 +467,10 @@ function App() {
       manage={manage}
       onProvider={(p) => chooseProvider(p.id)}
       models={() => settings('models')}
-      switchModel={(id) =>
+      agents={() => settings('agents')}
+      switchModel={(id, agent) =>
         run(async () => {
-          const result = await api.model({ op: 'use', id })
+          const result = await api.model({ op: 'use', id, agent })
           if (result.error) warn(result.error)
           else focusInput()
         })
@@ -655,6 +659,10 @@ function App() {
             <button aria-pressed={tab === 'models'} disabled={working} onClick={() => go('models')}>
               <Cpu />
               模型
+            </button>
+            <button aria-pressed={tab === 'agents'} disabled={working} onClick={() => go('agents')}>
+              <Bot />
+              Agent
             </button>
             <button aria-pressed={tab === 'archive'} onClick={() => go('archive')}>
               <Archive />
@@ -853,7 +861,12 @@ function App() {
               saveInstructions={saveInstructions}
             />
           )}
-          {tab === 'models' && <Models state={state} busy={switching} lock={setBusy} />}
+          {tab === 'models' && (
+            <Models state={state} busy={switching} lock={setBusy} agents={() => go('agents')} />
+          )}
+          {tab === 'agents' && (
+            <Agents state={state} busy={switching} lock={setBusy} models={() => go('models')} />
+          )}
           {tab === 'archive' && (
             <ArchivePage groups={state.archives} busy={busy} change={threads.changeArchived} />
           )}

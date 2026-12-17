@@ -1,6 +1,6 @@
 import { fail, validEndpoint, type ModelRequest, type Snapshot } from '../shared/protocol.ts'
 import { selectModel } from '../shared/piRuntime.ts'
-import { askPi } from './agent/pi/rpc.ts'
+import { askModel } from './agent/text.ts'
 
 export function modelSession(
   snapshot: () => Snapshot,
@@ -22,7 +22,7 @@ export function modelSession(
     try {
       // Reattaching an already selected relay must not silently send another billable probe.
       if (!(x.rebind === true && x.apply && x.endpoint.relayToken))
-        await askPi('Reply with the JSON object {"ok":true}.', AbortSignal.timeout(16000), {
+        await askModel('Reply with the JSON object {"ok":true}.', AbortSignal.timeout(16000), {
           kind: 'structured',
           endpoint: x.endpoint,
         }).catch(() => fail('MODEL_FAILED'))

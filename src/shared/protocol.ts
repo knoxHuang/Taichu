@@ -24,6 +24,7 @@ export type ChatTurn = {
   plan?: true
 }
 export type ModelEndpoint = {
+  agent?: 'codex'
   port: number
   modelId: string
   name: string
@@ -46,6 +47,11 @@ export function validEndpoint(x: ModelEndpoint) {
     x.port <= 65535 &&
     validModelId(x.modelId) &&
     validName(x.name) &&
+    (x.agent === undefined ||
+      (x.agent === 'codex' &&
+        x.remote === true &&
+        !!x.relayToken &&
+        x.modelId.startsWith('codex/'))) &&
     (x.remote === undefined || typeof x.remote === 'boolean') &&
     (x.relayToken === undefined ||
       (typeof x.relayToken === 'string' && /^[0-9a-f]{64}$/.test(x.relayToken)))

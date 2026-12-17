@@ -5,10 +5,12 @@ import fs from 'node:fs'
 import { manifestReader, parse } from '../shared/manifest.ts'
 import { archiveGroup } from './archives.ts'
 import { randomUUID } from 'node:crypto'
+import { magpieAvailable } from './modelService.ts'
+import { services } from '../shared/models.ts'
 import { modelManager } from './modelManager.ts'
 import { configured, modelEndpoint } from '../shared/piRuntime.ts'
 import { extensionBridge } from './extensionBridge.ts'
-import { app, BrowserWindow, dialog, ipcMain, session, safeStorage } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, session, safeStorage, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -137,6 +139,7 @@ function indexArchives(s: Parameters<typeof archiveGroup>[0]) {
 function matchesModel(agent: NonNullable<import('../shared/protocol.ts').Snapshot['agent']>) {
   const endpoint = modelEndpoint()
   return (
+    (agent.name === 'Codex') === (endpoint.agent === 'codex') &&
     agent.port === endpoint.port &&
     agent.modelId === endpoint.modelId &&
     agent.model === endpoint.name &&
@@ -231,8 +234,39 @@ app
     })
     ipcMain.handle('model', async (event, action) => {
       if (!trusted(event) || choosing || changingModel) return { error: errors.MODEL_BUSY }
+      if (action?.op === 'discover')
+        return (await magpieAvailable(services.Magpie)) ? { magpie: services.Magpie } : {}
+      if (action?.op === 'download') {
+        const official = {
+          pi: 'https://docs.pi.dev/latest/quickstart',
+          codex: 'https://developers.openai.com/codex/cli',
+          claude: 'https://code.claude.com/docs/en/setup',
+          gemini: 'https://geminicli.com/docs/get-started/installation/',
+          opencode: 'https://opencode.ai/product',
+        }
+        if (typeof action.agent !== 'string' || !Object.hasOwn(official, action.agent))
+          return { error: errors.DENIED }
+        return shell.openExternal(official[action.agent as keyof typeof official]).then(
+          () => ({}),
+          () => ({ error: '打开官网失败。' }),
+        )
+      }
       changingModel = true
       try {
+        const changeAgent =
+          action?.op === 'use' &&
+          models.settings.active &&
+          (action.agent ?? 'pi') !== models.settings.runner
+        if (changeAgent && !models.settings.entries.find((m) => m.id === action.id)?.remote) {
+          const choice = await dialog.showMessageBox(win, {
+            message: '切换 Agent 并开始新对话？',
+            detail: '草稿会保留。旧对话仍可在会话列表查看。切换前将测试所选模型。',
+            buttons: ['取消', '继续'],
+            defaultId: 0,
+            cancelId: 0,
+          })
+          if (choice.response !== 1) return { error: '已取消切换。' }
+        }
         const result = await models.action(
           action,
           async (endpoint, apply) => {
@@ -254,7 +288,8 @@ app
               detail:
                 op === 'list'
                   ? '将使用填写的凭据获取模型列表，不发送对话。'
-                  : '连接测试将发送固定消息，服务商可能收费。' +
+                  : (changeAgent ? '切换 Agent 将保留草稿并开始新对话。' : '') +
+                    '连接测试将发送固定消息，服务商可能收费。网关可能将内容转发至云端。' +
                     (op === 'use'
                       ? '切换后，发送消息会将对话上下文、启用的工作区指令、所选文件及工具请求交给该服务。'
                       : '不发送工作区内容。'),
@@ -388,7 +423,11 @@ app
       } catch (e) {
         const code = codeOf(e)
         if (code === 'CHAT_WAIT') return { deferred: true }
-        if (sameModel() && code === 'PI_FAILED') models.connection(false)
+        if (sameModel() && code === 'PI_FAILED') {
+          models.connection(false)
+          if (s.agent?.name === 'Codex')
+            return { error: 'Codex 未返回有效结果，请检查 Magpie 和 Codex CLI。' }
+        }
         return { error: code === 'CANCELLED' ? '已停止回复' : errors[code] }
       } finally {
         finished.abort()

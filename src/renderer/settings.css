@@ -68,13 +68,6 @@
 .listline:last-child {
   padding-bottom: 0;
 }
-.modelGroup .importModel {
-  color: var(--sub);
-  --icon: 14px;
-  font-weight: 400;
-  min-height: 24px;
-  padding: 2px 5px;
-}
 .modelGlyph {
   width: 34px;
   height: 34px;
@@ -222,11 +215,6 @@ dialog pre {
   align-items: start;
   gap: 12px;
 }
-.modelIdentifier {
-  display: flex;
-  gap: 8px;
-  align-items: end;
-}
 .modelForm label {
   display: flex;
   flex-direction: column;
@@ -248,9 +236,6 @@ dialog pre {
 }
 .modelForm input[type='password']:placeholder-shown:not(:focus) {
   opacity: 0.66;
-}
-.modelIdentifier button {
-  height: 34px;
 }
 .modelActions {
   position: sticky;
@@ -286,5 +271,147 @@ dialog pre {
   }
   .modelActions {
     bottom: -14px;
+  }
+}
+
+.modelPage .modelHeading {
+  margin: 21px 2px 9px;
+  color: var(--text);
+}
+.modelHeading small,
+.serviceHead small {
+  font-weight: 400;
+  margin-left: 4px;
+}
+.modelHeading + .block {
+  margin-top: 0;
+}
+.serviceHead,
+.modelRow,
+.agentRow {
+  gap: 12px;
+}
+.modelGroup > .serviceHead {
+  padding: 2px 0 12px;
+}
+.modelPage .block {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+.modelPage .modelRow .modelGlyph {
+  background: none;
+  border: none;
+  color: var(--sub);
+}
+.modelPage .modelGlyph svg {
+  width: 20px;
+  height: 20px;
+}
+.modelPage .magpie {
+  background: var(--ink);
+  color: var(--bg);
+}
+.modelPage .pi {
+  background: var(--accent);
+  color: var(--bg);
+}
+.modelPage .codex {
+  background: #5166e3;
+  color: white;
+}
+.modelPage .claude {
+  background: #da7751;
+  color: white;
+}
+.modelPage .gemini {
+  background: #dee8ff;
+  color: #456de9;
+}
+.modelRoute {
+  background: var(--chosen);
+  border: 1px solid #d0f89022;
+  border-radius: 11px;
+  padding: 10px 14px;
+  margin: 18px 0;
+  gap: 10px;
+}
+.modelRoute button {
+  color: var(--accent);
+}
+.modelRoute svg {
+  color: var(--sub);
+  width: 14px;
+}
+.gatewayNote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  font-size: 12px;
+  border-top: 1px solid var(--line);
+}
+.agentRow {
+  min-height: 58px;
+}
+.agentRow.listline:last-child {
+  padding: 10px 0;
+}
+.agentRow .hint {
+  font-size: 12px;
+  margin-top: 3px;
+}
+.agentRow .incompatible {
+  color: var(--warning);
+}
+.modelGroup:has(.agentRow) {
+  padding-block: 3px;
+}
+.modelGroup > div:first-child .agentRow {
+  border-top: none;
+}
+.downloadHint {
+  margin-top: 14px;
+}
+.choices {
+  max-height: min(225px, 28vh);
+  overflow: auto;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  padding: 4px;
+}
+.choices button,
+.modelForm .choices label {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 8px 10px;
+  display: flex;
+  border-radius: 6px;
+  width: 100%;
+  text-align: left;
+}
+.choices label:hover {
+  background: var(--hover);
+}
+.modelGroup .choices {
+  margin-bottom: 10px;
+}
+.modelPage .modelNotice {
+  margin-top: 9px;
+}
+.modelPage .modelActions {
+  padding-bottom: 10px;
+}
+@media (max-height: 650px) {
+  .modelForm .choices {
+    max-height: 126px;
+  }
+  .modelForm {
+    gap: 6px;
+  }
+  .modelDialog .dialogBody {
+    gap: 6px;
   }
 }
