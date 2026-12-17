@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { studioHostVersion } from './bundle-actions.ts'
 import { reviews, resources } from './assemble.ts'
-import { copyPack, paths } from './team.ts'
+import { appScripts, copyPack, paths } from './team.ts'
 import { boundaries } from './studio-boundary.ts'
 import { validReview } from '../src/core/publicTools.ts'
 
@@ -35,6 +35,7 @@ fs.writeFileSync(
     },
     files: [
       'scripts/studio-test.ts',
+      'scripts/studio-package.ts',
       'scripts/team.ts',
       'src/studio.ts',
       'src/core/main.ts',
@@ -61,12 +62,7 @@ const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
 pkg.studioHostVersion = studioHostVersion
 pkg.exports['./studio'].types = './src/studio.d.ts'
 pkg.exports['./testing'] = './tools/studio-test.js'
-pkg.scripts = {
-  test: 'node tools/studio-test.js',
-  'test:saved': 'node tools/studio-test.js --saved',
-  cli: 'node dist/cli.js',
-  start: 'node dist/desktop/start.js',
-}
+pkg.scripts = appScripts
 fs.writeFileSync(join(kit, 'package.json'), JSON.stringify(pkg, null, 2))
 for (const file of ['package-lock.json', 'tsconfig.json']) fs.copyFileSync(file, join(kit, file))
 console.log('Studio SDK', root)

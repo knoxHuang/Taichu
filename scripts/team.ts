@@ -35,8 +35,25 @@ export function copyPack(root: string, dest: string, studio: ReviewedStudio) {
   }
 }
 
+export const studioWindow = `import type {StudioScope,StudioCall,StudioResponse} from 'taichu/studio'
+declare global {
+  interface Window {
+    taichu: {studio(scope:StudioScope,call?:StudioCall,read?:'overview'):Promise<StudioResponse>}
+  }
+}`
+
+export const appScripts = {
+  test: 'node tools/studio-test.js',
+  'test:saved': 'node tools/studio-test.js --saved',
+  cli: 'node dist/cli.js',
+  start: 'node dist/desktop/start.js',
+}
+
 async function main() {
-  const [approval, packs, output, ...extra] = process.argv.slice(2)
+  const project = process.argv.length === 3 && process.argv[2] === '--project'
+  const [approval, packs, output, ...extra] = project
+    ? ['review.json', 'packs', '.studio']
+    : process.argv.slice(2)
   if (!approval || !packs || !output || extra.length)
     throw Error('team.js REVIEW.json PACKS NEW_DIRECTORY')
   const kit = resolve(import.meta.dirname, '..')
@@ -54,15 +71,34 @@ async function main() {
     return e
   })
   boundaries(studios)
+  if (project) {
+    const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+    if (studios.length !== 1 || studios[0].id !== pkg.name)
+      throw Error('Expected review for ' + pkg.name)
+    // Rebuild only a directory created by this command. Never merge stale JS into a new build.
+    if (fs.existsSync(root)) {
+      if (
+        !fs.lstatSync(root).isDirectory() ||
+        fs.readFileSync(join(root, '.generated'), 'utf8') !== pkg.name
+      )
+        throw Error('Unexpected build directory: ' + root)
+      fs.rmSync(root, { recursive: true })
+    }
+  }
   fs.mkdirSync(root, { mode: 0o700 })
+  if (project) fs.writeFileSync(join(root, '.generated'), studios[0].id)
   fs.writeFileSync(join(root, 'studios.json'), JSON.stringify(studios, null, 2))
   for (const name of ['studio-test.js', 'studio-test.d.ts'])
     fs.cpSync(join(kit, 'scripts', name), join(root, 'tools', name))
   const src = join(root, 'src')
   fs.mkdirSync(join(src, 'renderer'), { recursive: true })
-  for (const file of ['package.json', 'tsconfig.json'])
-    fs.copyFileSync(join(kit, file), join(root, file))
-  fs.symlinkSync(join(kit, 'node_modules'), join(root, 'node_modules'))
+  fs.copyFileSync(join(kit, 'tsconfig.json'), join(root, 'tsconfig.json'))
+  const app = JSON.parse(fs.readFileSync(join(kit, 'package.json'), 'utf8'))
+  app.scripts = appScripts
+  app.exports['./studio'].default = './dist/studio.js'
+  app.exports['./testing'] = './tools/studio-test.js'
+  fs.writeFileSync(join(root, 'package.json'), JSON.stringify(app, null, 2))
+  if (!project) fs.symlinkSync(join(kit, 'node_modules'), join(root, 'node_modules'))
   fs.cpSync(join(kit, 'src'), join(root, 'dist'), {
     recursive: true,
     filter: (file) => !file.endsWith('.d.ts'),
@@ -79,15 +115,7 @@ async function main() {
   ]) {
     fs.cpSync(join(kit, 'src', path + '.d.ts'), join(src, path + '.d.ts'))
   }
-  fs.writeFileSync(
-    join(src, 'window.d.ts'),
-    `import type {StudioScope,StudioCall,StudioResponse} from './shared/studio.ts'
-declare global {
-  interface Window {
-    taichu: {studio(scope:StudioScope,call?:StudioCall,read?:'overview'):Promise<StudioResponse>}
-  }
-}`,
-  )
+  fs.writeFileSync(join(src, 'window.d.ts'), studioWindow)
   const types: string[] = []
   for (const studio of studios) {
     const { id, feature } = studio
@@ -117,7 +145,11 @@ declare global {
   )
   execFileSync(
     process.execPath,
-    [join(root, 'node_modules/typescript/bin/tsc'), '--skipLibCheck', 'false'],
+    [
+      join(project ? process.cwd() : root, 'node_modules/typescript/bin/tsc'),
+      '--skipLibCheck',
+      'false',
+    ],
     { cwd: root, stdio: 'inherit' },
   )
   fs.unlinkSync(join(src, 'contracts.ts'))

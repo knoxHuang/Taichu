@@ -1,0 +1,26 @@
+{
+  "name": "videopack",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "preinstall": "node check-sdk.mjs",
+    "typecheck": "tsc --noEmit",
+    "package": "node node_modules/taichu/scripts/studio-package.js",
+    "build": "node check-sdk.mjs --installed && node node_modules/taichu/scripts/team.js --project",
+    "dev": "npm run build && node .studio/dist/desktop/start.js",
+    "test": "npm run test:contract && cd .studio && node ../test.mjs",
+    "test:contract": "npm run build && npm --prefix .studio test && npm --prefix .studio run test:saved",
+    "test:desktop": "npm run build && cd .studio && node ../desktop.mjs",
+    "cli": "node .studio/dist/cli.js"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "lucide-react": "1.91.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  }
+}

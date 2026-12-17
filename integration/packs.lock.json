@@ -1,0 +1,17 @@
+{
+  "contract": 1,
+  "videopack": {
+    "active": 1,
+    "releases": [
+      {
+        "release": 1,
+        "sha256": "0553ff8eda740507c648c8e26dc3e750f554a7b5ecd427e4546ab4d34395b9ec",
+        "minHost": 2,
+        "sdk": {
+          "version": "0.0.0-dev.hc75324b7b69efd9e",
+          "integrity": "sha512-6vTzPGTbw3XoaXm9Zcfg4MMeZZ4re0jBjgaiXexGqHuoMIoKQxp14iXQ5z3MBbEhiT0omODrbVnz2PjUG2wMLQ=="
+        }
+      }
+    ]
+  }
+}

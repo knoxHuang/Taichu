@@ -32,6 +32,21 @@ node experiments/engineering/check-trace.mjs "$trace"
 
 ## 工程边界与独立开发
 
+### VideoPack 独立 npm 工程
+
+从根目录运行 `node experiments/engineering/independence/video-project.mjs`。需要 macOS 的 `sandbox-exec`、Node 24.15+、npm 11、项目锁定依赖、FFmpeg 和 ffprobe。实验副本额外安装 `fraction.js@5.3.4` 验证包内新增依赖。已缓存全部依赖时可以设置 `npm_config_offline=true`。
+
+[驱动](engineering/independence/video-project.mjs)用空 npm 缓存导出工程。消费端先确认读取仓库返回 EPERM，再安装、检查类型、构建和实调。核对压缩包改动、未登记导入均被拒绝。补登记后重新核对 35 帧为 7/5 秒、原业务断言和 SDK 摘要。首行是证据目录，末行应有 COMPLETE。该限制仅用于检查源码依赖。独立桌面创建与重载另按[工程说明](../studios/videopack/README.md)运行，需图形会话。
+
+### VideoPack 升级、回退与回集成
+
+沿用上一节环境，另需 unzip 和 tar。输入为首次独立开发交付的 `VideoPack.zip`，SHA-256 为 `7250b2a0fc1b8736f9cfdf5a7ccf0a4296c688fedc0c0dc39ee65549d6b3bf23`。原件保存在仓库外。两个 SDK 都是契约 v1、Host 3。该实验不改变正式名单。
+
+1. 运行 `node experiments/engineering/independence/video-return.mjs "$zip"`。将首行目录记为 `team`。检查末行 COMPLETE。[升级驱动](engineering/independence/video-return.mjs)保持 r1 源码不变，按旧、新、旧、新切换 SDK。校验安装目录与锁文件不匹配时拒绝，核对两次 r1 打包摘要。实验 r2 额外申请 fraction.js，给镜头摘要增加精确秒数。它只在临时目录中使用。
+2. 运行 `node experiments/engineering/independence/video-integrate.mjs "$team"`，另需 Python 3.10+。只传入上一步由自己生成的受信目录。将首行目录记为 `host`。[集成驱动](engineering/independence/video-integrate.mjs)从无视频实现的基座副本开始，直接调用[宿主审核、锁定、组装和回退命令](../docs/Taichu-Studio-SDK.md#宿主维护者命令)。以仓库锁定的 r1 为基线，仅在副本内演练 r2。检查审核、摘要、宿主版本、依赖和工具不符时锁文件未变。核对回退后仍保留两版历史及末行 COMPLETE。
+3. [冷启动检查](engineering/independence/video-history.mjs)在同一工作区依次生成 50、75、100 帧三稿。第一稿来自旧 SDK，第二稿来自新 SDK，第三稿来自集成后的 r2。核对 `$team/history.json` 的工作区身份、不同 epoch、版本、任务和六份文件摘要。检查 `$host/revert.log` 与 `$host/restore.log` 的读数。r1 应能重开第三稿，精确秒数字段只在 r2 出现。
+4. 按[开发入口](../README.md#开发入口)配置本机 Pi 与 MLX。在 `$host/r2` 先运行 `node -e "require('electron')"` 准备 Electron，再运行 `npm run verify`。与其他桌面回归串行执行。未运行此步时，前面三步仅证明构建、Core、CLI 和文件回读。
+
 ### 开发契约 v1 的跨宿主复验
 
 [冻结记录与归档摘要](../docs/Taichu-dev-contract-v1.md) · [Studio 开发指南](../docs/Taichu-Studio-SDK.md)

@@ -51,6 +51,10 @@
 
 ### 独立专业包
 
+维护者用 `npm run video:review -- <交付包.tgz>` 审查差异，用 `npm run video:integrate -- <交付包.tgz> --out <仓库外的新目录>` 组装[当前锁定版本](integration/packs.lock.json)。需要 Python 3.10+。升级、回退、完整回归和交付边界见[维护者流程](docs/Taichu-Studio-SDK.md#独立交付与回集成)。日常 `npm run build` 仍编译工作区源码。
+
+用 `npm run studio:project -- videopack <全新目录>` 导出[独立 VideoPack 工程](studios/videopack/README.md)。工程自带 SDK 压缩包和 npm 锁文件。进入导出目录运行 `npm ci`、`npm test` 和 `npm run test:desktop`。见[交付方式](docs/Taichu-Studio-SDK.md#独立-npm-工程)。
+
 用 `npm run studio:sdk -- <全新目录>` 生成不含专业包的开发套件、独立包源码和审核配置。团队用同一入口组装空宿主、单包或多包，运行临时 Core 和 CLI 检查。交接时在组装目录运行 `npm run test:saved`，按包内 check.json 保存工程并逐项核对工具。错误码、版本边界和回退见[开发指南](docs/Taichu-Studio-SDK.md)。仅检查基座类型时用 `npm run typecheck:host`。正式回归继续执行完整类型检查与视频专项测试。
 
 ### 声明式控件
