@@ -25,6 +25,7 @@ function ensureCurrent(host: OperationHost, s: Snapshot, signal: AbortSignal) {
     live.epoch !== s.epoch ||
     live.workspaceId !== s.workspaceId ||
     live.revision !== s.revision ||
+    live.library?.version !== s.library?.version ||
     live.catalogRevision !== s.catalogRevision
   )
     fail('CHANGED')
@@ -84,7 +85,10 @@ export async function toolCatalog(
       host.diagnose?.(owner, 'invalid public tools')
     }
   }
-  for (const { owner, op } of records) admit(owner, [op])
+  for (const { owner, op } of records) {
+    if (allowed && owner.startsWith('composition.')) continue
+    admit(owner, [op])
+  }
   if (!allowed)
     admit('mcp', await imported(s, signal, () => ensureCurrent(host, s, signal)).catch(() => []))
   ensureCurrent(host, s, signal)

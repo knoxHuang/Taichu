@@ -18,13 +18,25 @@
 4. 在「审片」中先看有声草片。核对镜头、对白和字幕后合成成片。检查选中的回放版本，再用「另存 MP4」和「另存 SRT」导出。不会覆盖已有文件。
 5. 查看[产品与能力架构](docs/VideoPack-M1.md)、[验证记录](docs/VideoPack-validation.md)和[实验入口](experiments/README.md#videopack--m1)。
 
+## 创建和管理能力包
+
+上文的空基座指没有随构建加载的专业包。临时对话中也能使用内置入口，创建并试用本机组合。
+
+1. 点首页或侧栏的「创建能力包」。在「手动选择模板」中选择空白、对话、文档、数据、画布或后台工具。使用直连本机 Pi 模型时，也可以描述需求，让模型推荐组件。只有你确认的声明可以生效。
+2. 选择组件，点「先试用」。试用不保存内容。返回配置后确认名称和包标识，再选择是否在当前工作区启用。新项目位于 `~/Taichu/Packs/<标识>/`。不会安装依赖或覆盖同名目录。
+3. 打开独立目录中的 `index.html` 预览界面。可以载入改过的 `pack.json`。运行 `npm test` 检查配置，运行 `npm start` 查看组合。独立预览不连接模型。正式工作台使用创建时的配置，永不导入本地项目脚本。新增实现需单独审核和构建。受信 Studio 继续使用[开发契约 v1](docs/Taichu-Studio-SDK.md)。
+4. 在工作台点「保存内容」保留编辑。持久工作区可另行确认「保存到素材」，生成可核对的文本快照。组合助手只向直连本机模型发送当前问题、明确填写的助手说明、最近三轮和当前文档、可见任务或便签的前 4000 字。后台文本动作可手动执行。要交给 Agent，请先在「设置 → Agent」授权当前工作区，再选择 `/tools`。
+5. 在「能力包管理器」切换分类、搜索名称或标识。通用对话、设置、素材的入口开关影响本机所有工作区。其他包按工作区管理。停用通用对话不停止模型服务。全部停用后仍可恢复默认。自建包移入回收站会停用所有工作区的对应入口，保留源码和内容。恢复后须重新启用。
+
+本机目录、启停偏好和组合内容保存在用户私有的 `~/.taichu/library.sqlite`。内容按工作区路径和身份隔离，复制或移动工作区不会携带这部分本机数据。需要带走的内容请先存到素材。临时会话的组合内容仅在该 Core 存活期间可用。生成的项目和应用级偏好会保留。
+
 ## 开发入口
 
 [源码与回归](AGENTS.md#正式工程的按需入口) · [能力架构](docs/Taichu-capability-architecture.md) · [工作区架构](docs/Taichu-workspace-architecture.md) · [独立专业包开发指南](docs/Taichu-Studio-SDK.md)
 
 1. 用 Node 24.15+ 和锁文件安装依赖。运行 `npm run test:fast` 检查依赖图、扩展代次、声明、RPC 和归档。无需构建界面。运行 `TAICHU_GRAPH=1 npm run test:architecture` 查看静态邻接表。运行 `npm run typecheck` 检查正式代码和测试。
 2. 调试工作区时，先运行 `workspace=$(mktemp -d /tmp/taichu-debug.XXXXXX)`。可用 `node --inspect src/core/main.ts "$workspace" --init` 启动 Core。另开终端，将 workspace 设为同一路径，再运行 `npm run cli -- watch "$workspace"`。已构建时用 `TAICHU_PI_DIR=disabled node src/desktop/start.ts "$workspace"`。连接已启动的 Core 时以其模型和扩展为准。Electron 测试用 tests/support.ts 的 fixture 隔离 HOME、工作区和窗口数据。
-3. 先运行目标用例，例如 `npm run build && node --test --test-name-pattern='archive' tests/chat.test.ts`。运行 `npm run test:visual` 对照首页、对话、归档、模型弹窗、项目和能力中心的 5 档视口。使用[固定的 30 个 PNG 摘要](tests/fixtures/workbench-layout.json)。测试只在临时 Core 副本登记测试输入。可用 TAICHU_VISUAL_REF 对比协议兼容的其他桌面提交。
+3. 先运行目标用例，例如 `npm run build && node --test --test-name-pattern='archive' tests/chat.test.ts`。运行 `npm run test:visual` 对照首页、对话、归档、模型弹窗、项目和能力包管理器的 5 档视口。使用[固定的 30 个 PNG 摘要](tests/fixtures/workbench-layout.json)。测试只在临时 Core 副本登记测试输入。可用 TAICHU_VISUAL_REF 对比协议兼容的其他桌面提交。
 4. `npm run verify` 串行运行类型检查、构建、全部测试和视觉对照。需要 macOS 图形会话。Pi 相关测试需要下文的本机 Pi 与运行中的模型，短消息测试还要求 TAICHU_PI_MODEL_NAME 为 Qwen3-4B-Instruct-2507-4bit。模型切换用例需要本机两个权重目录。查看 skipped 数量，跳过不能算验收。不要用真实付费服务跑回归。
 5. CLI 与桌面不一致时先核对目录、workspaceId、epoch、sequence、清单修订和原命令回执。禁止删除运行中的锁或盲重发写入。发布结果不明时先核对原命令。
 
@@ -93,7 +105,7 @@
 
 首个运行环境为 macOS，使用 Node.js 24.15 或更新的 24.x 和 npm。首次在项目根目录运行 `npm ci`。首次启动桌面可能需要下载 Electron。之后运行 `npm start`。
 
-1. 在首页直接开始对话。需要保存对话时，在首页选择工作区，新建或打开本地目录。点侧栏工作区名称展开或收起短剧工程、已发布产物和对话。空工作区没有展开箭头。用「切换」选择其他工作区，用「＋」新建或打开目录，用「⋯」查看工作区记录或编辑指令。收起侧栏后可在顶部切换。
+1. 在首页直接开始对话。需要保存对话时，在首页选择工作区，新建或打开本地目录。点侧栏工作区名称展开或收起短剧工程、已发布产物和对话。空工作区没有展开箭头。点「能力」「工作区」「最近对话」标题独立折叠。直接在侧栏搜索并切换工作区。用「＋」在 `~/Taichu/Workspaces/` 新建，或另选本地目录。用文件夹按钮打开现有工作区，用「⋯」查看工作区记录或编辑指令。
 2. 通过侧栏或 ⌘ K 查找对话和草稿。未连接模型时可以写草稿、查看历史。未发送的草稿只在本次运行中保留，按 Enter 不会写入工作区指令。
 3. 如需长期保存受众、风格等要求，在正式工作区打开「设置 → 通用 → 工作区指令」，点击「保存指令」或按 ⌘ S。勾选「用于后续对话」并保存后才会附加指令。临时对话没有此设置。
 

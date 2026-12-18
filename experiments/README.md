@@ -2,6 +2,14 @@
 
 这里保存可复跑的技术验证代码。正式工程不引用、不打包这些文件。结果只说明实验条件下的行为，产品验收另见 [M0 测试与验收](../docs/M0-testing.md)。
 
+## 组合能力包
+
+在项目根目录运行 `npm run build`，再执行 `node --test --test-concurrency=1 --test-timeout=240000 experiments/framework/composition/{core,desktop,lists}.ts`。需要 macOS、Node 24.15+、锁定依赖、Chrome 与 Electron 图形会话。运行时使用临时 HOME 和自造工作区。实际模型复测另设 `TAICHU_TEST_COMPOSITION_MODEL=1`，并按主 README 配置本机 Pi 1.10.0 和直连 MLX 的 Qwen3-4B-Instruct-2507-4bit。未设置时只走手动路径。不要与其他桌面测试并行。
+
+[Core 验证](framework/composition/core.ts)检查两个独立项目、拒绝非法声明、工具授权、原号回读、跨工作区撤权和冷启动。 [桌面验证](framework/composition/desktop.ts)从侧栏新建工作区，试用、创建、移走项目副本并在独立浏览器打开，核对保存、发布、回收站和只保留管理器。模型分支再验证向导推荐及助手实际答复，不代表其他模型或其他指令的准确率。
+
+[长列表](framework/composition/lists.ts)检查 40 个工作区、100 条对话、60 个测试能力和 57 个组合项目。要独立验证工具回传，运行 `TAICHU_PI_DIR="$HOME/.taichu/local-ai/pi" node --test experiments/framework/composition/pi.ts`。[工具实验](framework/composition/pi.ts)使用真实 Pi 与受控回环服务，观察工具名、下一条请求中的去重结果和撤权后的目录。它不测试模型自主选工具的准确率。
+
 ## 当前基座
 
 当前验收用 `npm run verify`。只复查三个独立副本时，可运行 [重复验证](engineering/repeat.sh) 的 `bash experiments/engineering/repeat.sh --working`。运行需要本机 macOS、图形会话、Node 24.15+ 和已安装的锁定依赖。能力声明只在测试副本中登记。完整 M0 验收驱动和专用样例保存在 `taichu-foundation-v1.0` 标签。历史驱动须在该标签的独立副本中使用。

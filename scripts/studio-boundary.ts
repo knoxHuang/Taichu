@@ -17,6 +17,7 @@ const browserShared = new Set([
   'models.ts',
   'threads.ts',
   'controls.ts',
+  'composition.ts',
   'capabilities.ts',
   'studio.ts',
   'chatContext.ts',

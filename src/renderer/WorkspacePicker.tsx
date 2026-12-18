@@ -1,183 +1,275 @@
-import { useOverlay } from './ui/motion.ts'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState, useRef, type ReactNode } from 'react'
 import {
   ChevronDown,
+  ChevronRight,
   Folder,
   FolderOpen,
   FolderPlus,
-  History,
-  Search,
-  Ellipsis,
   Plus,
-  Settings,
+  Check,
+  X,
+  Search,
   MessageSquare,
+  Ellipsis,
+  History,
+  Settings,
 } from 'lucide-react'
 import type { DesktopState, Destination } from '../desktop/bridge.ts'
 import { nameOf, scope } from './workspace.ts'
+import { useOverlay } from './ui/motion.ts'
 
-export type PickerPosition = 'home' | 'header' | 'switch' | 'add' | 'manage'
-type Props = {
-  state: DesktopState
-  busy: boolean
-  choose: (target: Destination) => void
-  records: () => void
-  instructions: () => void
-  compact?: boolean
-  position: PickerPosition
+export function useSection(key: string) {
+  const [closed, set] = useState(() => localStorage.getItem(key) === 'closed')
+  function change(v: boolean) {
+    localStorage.setItem(key, v ? 'closed' : 'open')
+    set(v)
+  }
+  return { closed, change }
 }
-
-export function WorkspacePicker({
-  compact,
-  state,
-  busy,
-  choose,
+export function SectionTitle({
+  label,
+  count,
+  id,
+  section,
+  children,
+}: {
+  label: string
+  count: number
+  id: string
+  section: ReturnType<typeof useSection>
+  children?: ReactNode
+}) {
+  return (
+    <div className="line workspaceBar">
+      <button
+        className="foldTitle grow"
+        aria-label={label + '列表'}
+        aria-expanded={!section.closed}
+        aria-controls={id}
+        onClick={() => section.change(!section.closed)}
+      >
+        {label}
+        <small>{count}</small>
+        <span className="grow" />
+        {section.closed ? <ChevronRight /> : <ChevronDown />}
+      </button>
+      {children}
+    </div>
+  )
+}
+export function WorkspaceMenu({
   records,
   instructions,
-  position,
-}: Props) {
-  const s = state.snapshot
-  const [filter, setFilter] = useState('')
-  const popup = useOverlay<true>()
-  const open = !!popup.active
-  const toggle = popup.show
-  const root = useRef<HTMLDivElement>(null)
-  const combined = position === 'home' || position === 'header'
-  const label =
-    position === 'switch'
-      ? '切换工作区'
-      : position === 'add'
-        ? '新建或打开工作区'
-        : position === 'manage'
-          ? '当前工作区操作'
-          : '工作区选择'
+}: {
+  records: () => void
+  instructions?: () => void
+}) {
+  const menu = useOverlay<true>(),
+    root = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!open) return
-    function close(event: Event) {
-      if (!root.current?.contains(event.target as Node)) toggle(null)
-    }
-    function escape(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !event.isComposing) {
-        event.preventDefault()
-        toggle(null)
-        root.current?.querySelector('button')?.focus()
-      }
+    if (!menu.active) return
+    function close(e: Event) {
+      if (!root.current?.contains(e.target as Node)) menu.show(null)
     }
     document.addEventListener('pointerdown', close)
     document.addEventListener('focusin', close)
-    document.addEventListener('keydown', escape)
     return () => {
       document.removeEventListener('pointerdown', close)
       document.removeEventListener('focusin', close)
-      document.removeEventListener('keydown', escape)
     }
-  }, [open, toggle])
-  function run(action: () => void) {
-    toggle(null)
-    action()
-  }
-  const recent = popup.value ? state.recent.filter((w) => scope(w) !== scope(s)) : []
-  const matches = recent.filter((w) =>
-    w.directory.toLowerCase().includes(filter.trim().toLowerCase()),
-  )
+  }, [menu.active, menu.show])
   return (
-    <div className="where" ref={root}>
+    <div
+      className="where"
+      ref={root}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') menu.show(null)
+      }}
+    >
       <button
-        className={combined ? 'workspace' : position === 'switch' ? 'switchWorkspace' : 'icon'}
-        title={combined ? s?.directory : label}
-        aria-label={combined ? undefined : label}
-        disabled={busy && position !== 'manage'}
-        aria-expanded={open}
-        onClick={() => {
-          setFilter('')
-          toggle(open ? null : true)
-        }}
+        className="icon"
+        aria-label="当前工作区操作"
+        onClick={() => menu.show(menu.active ? null : true)}
       >
-        {combined ? (
-          <>
-            {position !== 'header' && <Folder />}
-            <span className="cut">
-              {state.temporary ? '临时对话' : s ? nameOf(s) : '选择工作区'}
-            </span>
-            <ChevronDown />
-          </>
-        ) : position === 'switch' ? (
-          compact ? (
-            <Folder />
-          ) : (
-            '切换'
-          )
-        ) : position === 'add' ? (
-          <Plus />
-        ) : (
-          <Ellipsis />
-        )}
+        <Ellipsis />
       </button>
-      {popup.value && (
-        <div {...popup.props} className="popup picker" role="group" aria-label={label}>
-          {(combined || position === 'switch') && (
-            <>
-              {recent.length > 0 && (
-                <label className="line">
-                  <Search />
-                  <input
-                    autoFocus
-                    placeholder="搜索工作区"
-                    value={filter}
-                    onChange={(e) => setFilter(e.target.value)}
-                  />
-                </label>
-              )}
-              {recent.length > 0 ? (
-                <>
-                  <small>其他工作区</small>
-                  {!matches.length && <small>没有匹配的工作区</small>}
-                  {matches.map((w) => (
-                    <button key={scope(w)} title={w.directory} onClick={() => run(() => choose(w))}>
-                      <Folder />
-                      <span className="cut">{nameOf(w)}</span>
-                    </button>
-                  ))}
-                </>
-              ) : (
-                position === 'switch' && <small>暂无其他工作区</small>
-              )}
-              {s && !state.temporary && (
-                <button onClick={() => run(() => choose('temporary'))}>
-                  <MessageSquare />
-                  临时对话
-                </button>
-              )}
-            </>
-          )}
-          {(position === 'manage' || combined) && s && (
-            <>
-              <button onClick={() => run(records)}>
-                <History />
-                当前工作区记录
-              </button>
-              {!state.temporary && (
-                <button onClick={() => run(instructions)}>
-                  <Settings />
-                  工作区指令
-                </button>
-              )}
-            </>
-          )}
-          {(position === 'add' || combined) && (
-            <>
-              {combined && (!!s || recent.length > 0) && <hr />}
-              <button onClick={() => run(() => choose('create'))}>
-                <FolderPlus />
-                新建工作区…
-              </button>
-              <button aria-label="打开工作区" onClick={() => run(() => choose('open'))}>
-                <FolderOpen />
-                打开本地工作区…
-              </button>
-            </>
+      {menu.value && (
+        <div {...menu.props} className="popup picker" role="group" aria-label="当前工作区操作">
+          <button
+            onClick={() => {
+              menu.show(null)
+              records()
+            }}
+          >
+            <History />
+            当前工作区记录
+          </button>
+          {instructions && (
+            <button
+              onClick={() => {
+                menu.show(null)
+                instructions()
+              }}
+            >
+              <Settings />
+              工作区指令
+            </button>
           )}
         </div>
       )}
     </div>
+  )
+}
+
+export function WorkspacePicker({
+  state,
+  busy,
+  choose,
+  children,
+  request,
+}: {
+  state: DesktopState
+  busy: boolean
+  choose: (dest: Destination) => void
+  children?: ReactNode
+  request: number
+}) {
+  const section = useSection('taichu.spaces')
+  const [q, set] = useState(''),
+    [name, add] = useState<string>()
+  const search = useRef<HTMLInputElement>(null),
+    create = useRef<HTMLInputElement>(null)
+  const key = scope(state.snapshot)
+  const other = state.recent.filter((x) => scope(x) !== key)
+  const matches = other.filter((x) => x.directory.toLowerCase().includes(q.trim().toLowerCase()))
+  const issue =
+    name === undefined || !name.trim()
+      ? ''
+      : /[\\/:\x00-\x1f]/.test(name) || name.trim().startsWith('.')
+        ? '请使用有效的目录名'
+        : state.recent.some((x) => nameOf(x) === name.trim())
+          ? '已有同名工作区'
+          : ''
+  useEffect(() => {
+    set('')
+    add(undefined)
+  }, [key])
+  useEffect(() => {
+    if (request) {
+      section.change(false)
+      add(undefined)
+      requestAnimationFrame(() => search.current?.focus())
+    }
+  }, [request])
+  useEffect(() => {
+    if (name !== undefined) create.current?.focus()
+  }, [name !== undefined, section.closed])
+  function cancel() {
+    add(undefined)
+    requestAnimationFrame(() => search.current?.focus())
+  }
+  return (
+    <>
+      <SectionTitle label="工作区" count={state.recent.length} id="workspaceList" section={section}>
+        <button
+          className="icon"
+          disabled={busy}
+          title="打开本地工作区"
+          aria-label="打开工作区"
+          onClick={() => choose('open')}
+        >
+          <FolderOpen />
+        </button>
+        <button
+          className="icon"
+          disabled={busy}
+          title="新建工作区"
+          aria-label="新建或打开工作区"
+          onClick={() => {
+            section.change(false)
+            add(q.trim())
+          }}
+        >
+          <Plus />
+        </button>
+      </SectionTitle>
+      <div className="workspaceList" id="workspaceList" hidden={section.closed}>
+        {name === undefined ? (
+          <label className="search">
+            <Search />
+            <input
+              aria-label="搜索工作区"
+              placeholder="搜索工作区"
+              ref={search}
+              value={q}
+              onChange={(e) => set(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return
+                if (e.key === 'Escape') set('')
+                if (e.key === 'Enter' && matches[0]) choose(matches[0])
+              }}
+            />
+          </label>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!issue && name.trim()) choose({ newName: name.trim() })
+            }}
+          >
+            <div className="line">
+              <input
+                ref={create}
+                aria-label="工作区名称"
+                maxLength={60}
+                placeholder="工作区名称"
+                value={name}
+                onChange={(e) => add(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && !e.nativeEvent.isComposing) cancel()
+                }}
+              />
+              <button
+                className="icon"
+                aria-label="创建并切换"
+                disabled={busy || !!issue || !name.trim()}
+              >
+                <Check />
+              </button>
+              <button type="button" className="icon" aria-label="取消创建" onClick={cancel}>
+                <X />
+              </button>
+            </div>
+            <small>{issue || '保存到 ~/Taichu/Workspaces'}</small>
+            <button
+              type="button"
+              className="folderChoice"
+              disabled={busy}
+              aria-label="新建工作区…"
+              onClick={() => choose('create')}
+            >
+              <FolderPlus />
+              另选目录新建…
+            </button>
+          </form>
+        )}
+        <div className="workspaceChoices">
+          {!q && children}
+          {matches.map((x) => (
+            <button key={scope(x)} title={x.directory} disabled={busy} onClick={() => choose(x)}>
+              <Folder />
+              <span className="cut">{nameOf(x)}</span>
+            </button>
+          ))}
+          {!matches.length && q && <small>没有匹配的工作区</small>}
+          {state.snapshot && !state.temporary && !q && (
+            <button disabled={busy} onClick={() => choose('temporary')}>
+              <MessageSquare />
+              临时对话
+            </button>
+          )}
+        </div>
+      </div>
+    </>
   )
 }

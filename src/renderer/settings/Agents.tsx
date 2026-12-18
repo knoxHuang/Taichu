@@ -47,6 +47,7 @@ export function Agents({
   lock: (value: boolean) => void
   models: () => void
 }) {
+  const s = state.snapshot
   const { agents = [], runner, entries = [], active } = state.models ?? {}
   const [message, tell] = useState('')
   const [failed, setFailed] = useState(false)
@@ -208,6 +209,37 @@ export function Agents({
         </p>
       )}
       {!state.snapshot && <p className="hint">选择模型将开启临时对话，退出后清除。</p>}
+      {s?.library && (
+        <section className="block">
+          <label className="line">
+            <input
+              type="checkbox"
+              checked={s.library.tools}
+              disabled={busy || !state.online}
+              onChange={async (e) => {
+                lock(true)
+                try {
+                  const r = await window.taichu.library({
+                    op: 'library',
+                    epoch: s.epoch,
+                    workspaceId: s.workspaceId,
+                    version: s.library!.version,
+                    action: { type: 'tools', enable: e.target.checked },
+                  })
+                  setFailed(!!r.error)
+                  tell(r.error || '已更新当前工作区的工具授权。')
+                } finally {
+                  lock(false)
+                }
+              }}
+            />
+            允许 Agent 使用已启用的组合文本工具
+          </label>
+          <p className="hint">
+            仅当前工作区。选择 /tools 后，本机模型可计算结果，不会发布或修改文件。
+          </p>
+        </section>
+      )}
       {group(true)}
       {group(false)}
       <p className="hint downloadHint">安装说明和官网会在浏览器中打开。安装后请重新扫描。</p>

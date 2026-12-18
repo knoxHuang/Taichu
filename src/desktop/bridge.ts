@@ -23,7 +23,7 @@ import type {
 } from '../shared/protocol.ts'
 
 export type Workspace = Pick<Snapshot, 'workspaceId' | 'directory'>
-export type Destination = 'create' | 'open' | 'temporary' | Workspace
+export type Destination = 'create' | 'open' | 'temporary' | Workspace | { newName: string }
 export type ArchiveEntry = ThreadSummary & { at?: string }
 export type ArchiveGroup = Workspace & {
   temporary: boolean
@@ -111,6 +111,9 @@ export type ChatResult = {
 }
 
 export interface Desktop {
+  library(
+    request: import('../shared/composition.ts').LibraryRequest,
+  ): Promise<import('../shared/composition.ts').LibraryResult>
   setApproval(version: string, mode: ApprovalMode): Promise<{ error?: string; cancelled?: true }>
   studio(
     scope: import('../shared/studio.ts').StudioScope,

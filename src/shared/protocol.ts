@@ -1,3 +1,4 @@
+import type { Library, LibraryRequest, LibraryResult } from './composition.ts'
 import type { StudioRead, StudioResponse, StudioProvider, StudioAsset } from './studio.ts'
 import { validModelId, validName } from './models.ts'
 import type { Tool } from './controls.ts'
@@ -172,6 +173,7 @@ export const protocolVersion = 5
 // The peer must have time to report a timeout before the caller gives up.
 export function requestTimeout(op: Request['op'], side: 'client' | 'server') {
   switch (op) {
+    case 'library':
     case 'chat':
       return 95000
     case 'listTools':
@@ -202,6 +204,7 @@ export function contextUsage(total: unknown, capacity?: unknown): ContextUsage |
 }
 
 export type Snapshot = Manifest & {
+  library?: Library
   contextUsage?: Record<string, ContextUsage & { turn: string }>
   studios?: StudioProvider[]
   protocolVersion?: number
@@ -234,6 +237,7 @@ export function catalogKey(s: Snapshot) {
     : JSON.stringify([s.workspaceId, s.epoch, s.catalogRevision])
 }
 export type Result = {
+  libraryResult?: LibraryResult
   studio?: StudioResponse
   media?: StudioAsset
   operations?: OperationSpec[]
@@ -261,6 +265,12 @@ export type PublicationLookup = { snapshot: Snapshot } & (
 )
 export type SaveResult = { snapshot: Snapshot; receipt: Receipt; replayed: boolean }
 export const errors = {
+  PACK_CONFLICT: '能力包或内容已更新，请重新打开核对。未覆盖其他修改。',
+  PACK_EXISTS: '名称、标识或目标目录已存在，请更换后再试。',
+  PACK_INVALID: '请检查名称、标识、组件或模型返回的方案。',
+  PACK_STORAGE: '无法读取或保存本机能力包，请检查目录和可用空间。',
+  PACK_MODEL: '请先在设置中连接直连的本机 Pi 模型。',
+  PACK_LIMIT: '内容超过当前能力包的存储限制，请缩短后再保存。',
   CATALOG_LIMIT: '工具目录超出限制，请减少启用的工具。',
   TOOL_OUTPUT_LIMIT: '工具回执超过 8192 字节，请缩小输入范围。',
   TOOL_FAILED: '工具未完成，请核对目标和实际状态。未自动重试。',
@@ -379,6 +389,7 @@ export type AgentRequest = { workspaceId: string; command: string } & (
   | { op: 'remember' | 'dismiss' | 'forget' }
 )
 export type ExtensionRequest =
+  | LibraryRequest
   | StudioRead
   | { op: 'refreshSkills'; workspaceId: string }
   | (Pick<Intent, 'workspaceId' | 'generation' | 'target' | 'command' | 'value'> & {

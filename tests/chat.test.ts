@@ -284,6 +284,7 @@ test(
     const offline = await launch(f, 'offline')
     try {
       await offline.hit('第一轮问题')
+      await offline.page.locator('.messages').waitFor()
       assert.deepEqual(await offline.page.locator('.answer').allTextContents(), [
         '正式回复',
         '第二轮回复',
@@ -541,6 +542,7 @@ test('Chat: settings filters archives across workspaces without switching the ed
     await core.exit
     await hit('设置')
     await hit('归档')
+    await page.locator('.archivePage').waitFor()
     assert.equal(await page.locator('.archiveGroup').count(), 2)
     assert.equal(await page.locator('.archiveRow').count(), 5)
     if (process.env.TAICHU_PI_SCREEN)

@@ -1,23 +1,30 @@
 import type { Chat } from './useChat.ts'
 import { Answer, CopyButton } from './Markdown.tsx'
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
-import { Paperclip, Lightbulb, ArrowUpRight, SquarePen, RotateCcw } from 'lucide-react'
+import { Paperclip, Lightbulb, Save, ArrowUpRight, SquarePen, RotateCcw } from 'lucide-react'
 import { Mark } from '../ui/Icons.tsx'
 
 function MessageActions({
   text,
   propose,
+  save,
   revise,
   retry,
 }: {
   text: string
   propose?: (text: string) => void
+  save?: () => void
   revise?: () => void
   retry?: () => void
 }) {
   return (
     <div className="messageActions">
       <CopyButton read={() => text} />
+      {save && (
+        <button title="保存到素材" aria-label="保存到素材" onClick={save}>
+          <Save />
+        </button>
+      )}
       {revise && (
         <button title="编辑并重新发送，原消息保留" aria-label="编辑消息" onClick={revise}>
           <SquarePen />
@@ -47,7 +54,15 @@ function LiveAnswer({ stream }: Pick<NonNullable<Chat['pending']>, 'stream'>) {
   return text ? <Answer text={text} /> : <small role="status">正在思考…</small>
 }
 
-export function Messages({ chat, propose }: { chat: Chat; propose?: (t: string) => void }) {
+export function Messages({
+  chat,
+  propose,
+  save,
+}: {
+  chat: Chat
+  propose?: (t: string) => void
+  save?: (id: string) => void
+}) {
   const log = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const viewport = useRef({ width: 0, height: 0, top: 0 })
@@ -155,6 +170,7 @@ export function Messages({ chat, propose }: { chat: Chat; propose?: (t: string) 
           {'reply' in row && (
             <MessageActions
               text={row.reply}
+              save={save ? () => save(row.id) : undefined}
               retry={
                 chat.canRetry &&
                 turns.at(-1)?.id === row.id &&

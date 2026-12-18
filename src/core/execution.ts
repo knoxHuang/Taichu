@@ -1,5 +1,5 @@
 import type { StudioProvider } from '../shared/studio.ts'
-import { inputLimit } from '../shared/capabilities.ts'
+import { inputLimit, outputLimit } from '../shared/capabilities.ts'
 import {
   fail,
   validId,
@@ -136,6 +136,26 @@ export function execution(
     }
     return { snapshot: snapshot(), artifact, replayed: false }
   }
+  // Manual exports come from a saved Core revision, never a renderer file path.
+  function publishText(meta: ArtifactMeta, bytes: Buffer) {
+    const s = snapshot()
+    if (
+      !validId(meta.generation) ||
+      !validId(meta.provider) ||
+      !validId(meta.command) ||
+      meta.revision !== s.revision ||
+      s.cancelled?.some((c) => c.command === meta.command)
+    )
+      fail('CHANGED')
+    if (!bytes.length || bytes.length > outputLimit) fail('OUTPUT_LIMIT')
+    const previous = lookup(s, meta)
+    if (previous.artifact) return previous.artifact
+    if (previous.running) fail('BUSY')
+    const artifact = publish(s.directory, meta, bytes)
+    store.publish(artifact)
+    changed()
+    return artifact
+  }
   // A durable refusal to publish does not imply the process has stopped.
   function cancel(command: string, generation: string) {
     const job = jobs.get(command)
@@ -147,6 +167,7 @@ export function execution(
   }
   return {
     studio,
+    publishText,
     reserve,
     release: (id: string) => jobs.delete(id),
     working: () => jobs.size > 0,

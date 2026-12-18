@@ -388,7 +388,7 @@ export function Composer({
               active={menu === 'context'}
               show={() => setMenu(menu === 'context' ? null : 'context')}
             />
-            {s ? (
+            {s && (!state.temporary||s.agent) ? (
               <div className="model">
                 <button
                   className="engine"

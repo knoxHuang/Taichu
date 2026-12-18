@@ -69,7 +69,7 @@ export function Models({ state, busy, lock, agents, workspace, locate }: Props) 
   const [confirmed, confirmRemoval] = useState(false)
   const [found, discover] = useState(false)
   const installs = state.models?.agents ?? []
-  const firstUse = !state.snapshot
+  const firstUse = !state.snapshot || (!!state.temporary && !state.snapshot.agent)
   const runner = state.models?.runner ?? 'pi'
   useEffect(() => {
     let live = true

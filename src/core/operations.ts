@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { components, textAction } from '../shared/composition.ts'
 import { inputLimit } from '../shared/capabilities.ts'
 import type { Snapshot } from '../shared/protocol.ts'
 import type { execution } from './execution.ts'
@@ -71,5 +72,22 @@ export function headless(host: OperationHost, state: Snapshot) {
       ),
     })
   }
+  // Only reviewed pure actions. No names or descriptions supplied by the project
+  // are used as instructions, and exposing them requires workspace opt-in.
+  if (state.library?.tools)
+    for (const p of state.library.entries) {
+      if (!p.enabled || p.removed || p.kind !== 'tool') continue
+      const action = p.parts[0]
+      list.push({
+        owner: 'composition.' + p.id,
+        op: operation(
+          'text_' + p.id,
+          components[action] + '。仅处理本轮提供的文本，不读写文件。',
+          'compute',
+          z.strictObject({ input: z.string().min(1).max(inputLimit) }),
+          ({ input }) => ({ output: textAction(action, input) }),
+        ),
+      })
+    }
   return list
 }

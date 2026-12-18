@@ -10,6 +10,7 @@ export function providerHost(
   changed: () => void,
   revoke: (generation: string, target?: string) => void,
   temporary = false,
+  remember?: (id: string, enable: boolean) => void,
 ) {
   const { entries, diagnostics } = registry(temporary ? bundled.filter((b) => !b.studio) : bundled)
   const providers = Array.from(entries.values(), (e) => e.provider)
@@ -92,9 +93,12 @@ export function providerHost(
     if (x.workspaceId !== snapshot().workspaceId || typeof x.enable !== 'boolean') fail('DENIED')
     const p = lookup(x.generation)
     if (x.enable !== p.enabled) {
-      if (!x.enable) invalidate(p.id, 'disable')
-      else {
+      if (!x.enable) {
+        remember?.(p.id, false)
+        invalidate(p.id, 'disable')
+      } else {
         if (p.requires.some((d) => !entries.get(d)?.provider.ready)) fail('DISABLED')
+        remember?.(p.id, true)
         p.generation = randomUUID()
         p.enabled = true
       }
@@ -103,6 +107,20 @@ export function providerHost(
     return { snapshot: snapshot() }
   }
   return {
+    reserved: new Set(bundled.map((b) => b.id)),
+    configure(disabled: Set<string>, boot = false) {
+      for (const p of providers) {
+        if (disabled.has(p.id)) {
+          if (boot) p.enabled = false
+          else invalidate(p.id, 'disable')
+        } else if (!boot && !p.enabled) {
+          p.generation = randomUUID()
+          p.enabled = true
+        }
+      }
+      if (boot) refreshReadiness()
+      else notify()
+    },
     providers: providers.filter((p) => p.kind !== 'studio'),
     studios: providers.filter((p) => p.kind === 'studio'),
     review(id: string) {

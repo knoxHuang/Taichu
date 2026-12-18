@@ -55,6 +55,24 @@ export async function assemble(root: string, entries: (string | ReviewedStudio)[
     )
   }
   resources(join(source, 'renderer'), ui)
+  // Self-contained project preview. Only ship the reviewed view, never Electron or the workbench.
+  await build({
+    root: ui,
+    configFile: false,
+    publicDir: false,
+    define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+    build: {
+      outDir: join(dist, 'core/project-view'),
+      emptyOutDir: true,
+      lib: {
+        entry: join(ui, 'extensions/Standalone.js'),
+        formats: ['iife'],
+        name: 'TaichuView',
+        fileName: () => 'view.js',
+        cssFileName: 'view',
+      },
+    },
+  })
   await build({
     root: ui,
     configFile: false,

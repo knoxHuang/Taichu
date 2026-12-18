@@ -1,19 +1,31 @@
 import { studioViews } from './studioViews.ts'
 import { StudioSlot, studioEntry, type Entries } from './ui/StudioSlot.tsx'
 import { capabilityTitle, fileLabel, valueLabel, type Capability } from './ui/labels.ts'
+import { packIcons, libraryCall } from './extensions/libraryClient.ts'
+import { emptyDraft } from './extensions/wizardDraft.ts'
+import type { Entrance } from '../shared/composition.ts'
 import { Catalog } from './extensions/Catalog.tsx'
 import { SearchDialog } from './SearchDialog.tsx'
 import { Records } from './Records.tsx'
-import { GeneralPage } from './settings/GeneralPage.tsx'
 import { overlayOpen, rearrangeCards, useOverlay } from './ui/motion.ts'
-import { Welcome } from './chat/Welcome.tsx'
 import { ConversationSurface } from './chat/ConversationSurface.tsx'
 import { ApprovalContext } from './ui/ApprovalMenu.tsx'
 import { EditorBinding, type ActiveEditor } from './ui/activeEditor.ts'
 import { Discuss } from './ui/DiscussionSurface.tsx'
 import { PaneDivider } from './ui/PaneDivider.tsx'
-import { WorkspacePicker, type PickerPosition } from './WorkspacePicker.tsx'
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { WorkspacePicker, WorkspaceMenu, useSection, SectionTitle } from './WorkspacePicker.tsx'
+import {
+  Component,
+  lazy,
+  Suspense,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Bot,
@@ -22,6 +34,7 @@ import {
   Archive,
   ArrowLeft,
   Folder,
+  Plus,
   FileText,
   ChevronDown,
   ChevronRight,
@@ -48,15 +61,10 @@ import { usePublications } from './extensions/usePublications.ts'
 import { Extensions } from './extensions/Extensions.tsx'
 import type { ApprovalMode, CanvasState, Offer } from '../shared/protocol.ts'
 import type { Destination, Desktop, DesktopState } from '../desktop/bridge.ts'
-import { Agents } from './settings/Agents.tsx'
-import { Models } from './settings/Models.tsx'
-import { ArchivePage } from './settings/ArchivePage.tsx'
 import { ThreadList, ThreadPicker } from './chat/ThreadList.tsx'
 import { useThreadActions, type ThreadModal } from './chat/useThreadActions.tsx'
 import { useChat } from './chat/useChat.ts'
-import { Messages } from './chat/Chat.tsx'
 import { Mark } from './ui/Icons.tsx'
-import { Composer } from './chat/Composer.tsx'
 import { nameOf, scope } from './workspace.ts'
 import { useInstructions } from './settings/useInstructions.ts'
 import './ui/tokens.css'
@@ -71,6 +79,7 @@ import './workspace.css'
 import './ui/tabs.css'
 import './extensions/studio.css'
 import './extensions/catalog.css'
+import './extensions/composition.css'
 import './motion.css'
 
 declare global {
@@ -86,13 +95,50 @@ const pages = {
   project: '项目工作空间',
   studio: '专业工程',
   assets: '素材',
-  catalog: '能力中心',
+  catalog: '能力包管理器',
+  createPack: '创建能力包',
+  localPack: '我的能力包',
   general: '通用设置',
   archive: '归档',
   models: '模型管理',
   agents: 'Agent 管理',
 } as const
 type Page = keyof typeof pages
+const Composer = lazy(() => import('./chat/Composer.tsx').then((m) => ({ default: m.Composer })))
+const Messages = lazy(() => import('./chat/Chat.tsx').then((m) => ({ default: m.Messages })))
+const Welcome = lazy(() => import('./chat/Welcome.tsx').then((m) => ({ default: m.Welcome })))
+const Wizard = lazy(() =>
+  import('./extensions/PackWizard.tsx').then((m) => ({ default: m.PackWizard })),
+)
+const LocalEditor = lazy(() =>
+  import('./extensions/PackEditor.tsx').then((m) => ({ default: m.PackEditor })),
+)
+const Models = lazy(() => import('./settings/Models.tsx').then((m) => ({ default: m.Models })))
+const Agents = lazy(() => import('./settings/Agents.tsx').then((m) => ({ default: m.Agents })))
+const GeneralPage = lazy(() =>
+  import('./settings/GeneralPage.tsx').then((m) => ({ default: m.GeneralPage })),
+)
+const ArchivePage = lazy(() =>
+  import('./settings/ArchivePage.tsx').then((m) => ({ default: m.ArchivePage })),
+)
+class PageBoundary extends Component<
+  { children: ReactNode; back: () => void },
+  { failed: boolean }
+> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    return this.state.failed ? (
+      <div className="empty" role="alert">
+        页面加载失败。<button onClick={this.props.back}>返回能力包管理器</button>
+      </div>
+    ) : (
+      <Suspense fallback={<div role="status">正在打开…</div>}>{this.props.children}</Suspense>
+    )
+  }
+}
 function App() {
   const [state, set] = useState<DesktopState>({
     online: false,
@@ -114,7 +160,19 @@ function App() {
     Object.assign(new Map<string, CanvasState>(), { changed: refreshViews }),
   )
   const [working, setBusy] = useState(false)
-  const [tab, go] = useState<Page>('home')
+  const [tab, setTab] = useState<Page>('home')
+  const [packDirty, markDirty] = useState(false)
+  const [packId, selectPack] = useState('')
+  const drafts = useRef(new Map<string, ReturnType<typeof emptyDraft>>())
+  const [, redraw] = useReducer((n) => n + 1, 0)
+  const [spaceRequest, requestSpace] = useReducer((n) => n + 1, 0)
+  const capSection = useSection('taichu.capabilities')
+  const threadSection = useSection('taichu.threads')
+  function go(next: Page) {
+    if (tab !== next && packDirty && !window.confirm('离开将丢弃未保存的能力包内容，继续吗？'))
+      return
+    setTab(next)
+  }
   const [search, find] = useState('')
   const previousTab = useRef<Page>('home')
   const [modelTarget, locateModel] = useState<string>()
@@ -143,6 +201,15 @@ function App() {
   const [target, select] = useState('')
   const [focus, setFocus] = useState('')
   const s = state.snapshot
+  const activePage = (id: Entrance) => !s?.library?.hidden.includes(id)
+  const localEntries = s?.library?.entries.filter((p) => p.enabled && !p.removed) ?? []
+  const local = localEntries.find((p) => p.id === packId)
+  const lastModel = useRef(false)
+  useLayoutEffect(() => {
+    if (tab === 'models' && state.temporary && !lastModel.current && s?.agent)
+      setTab(activePage('home') ? 'home' : 'catalog')
+    lastModel.current = !!s?.agent
+  }, [s?.agent, state.temporary, tab])
   const screen = JSON.stringify([scope(s), s?.epoch, tab, target, focus, activeModal])
   const currentScreen = useRef(screen)
   useLayoutEffect(() => {
@@ -222,18 +289,30 @@ function App() {
   const activeStudio = studios.find(({ provider }) => provider.id === studioId)
   const dirtyStudios = studios.filter(({ provider }) => entries.get(provider.id)?.dirty)
   const studioDirty = dirtyStudios.length > 0
-  const dirty = chat.dirty || instructions.dirty || studioDirty
+  const dirty = chat.dirty || instructions.dirty || studioDirty || packDirty
   useEffect(() => api.dirty(dirty), [dirty])
   const { key } = instructions
   const providers = useMemo(
     () => s?.extensions?.slice().sort((a, b) => a.kind.localeCompare(b.kind)) ?? [],
     [s?.extensions],
   )
-  const items = useMemo(() => s?.artifacts?.slice().reverse() ?? [], [s?.artifacts])
+  const items = useMemo(
+    () => (activePage('assets') ? (s?.artifacts?.slice().reverse() ?? []) : []),
+    [s?.artifacts, s?.library?.hidden],
+  )
   const name = s ? nameOf(s) : ''
   const capabilities: Capability[] = [...(s?.studios ?? []), ...providers]
-  const project = !!(providers.length || items.length)
+  const project = !!(providers.some((p) => p.enabled) || items.length)
   const inSettings = tab === 'general' || tab === 'archive' || tab === 'models' || tab === 'agents'
+  useLayoutEffect(() => {
+    if (
+      (inSettings && !activePage('settings')) ||
+      (tab === 'home' && !activePage('home')) ||
+      (tab === 'assets' && !activePage('assets')) ||
+      (tab === 'localPack' && !local)
+    )
+      setTab('catalog')
+  }, [tab, inSettings, s?.library, local])
   const editor = tab === 'project'
   const inStudio = tab === 'studio'
   const missingStudio = inStudio && state.online && !activeStudio
@@ -288,7 +367,7 @@ function App() {
     }
   }, [])
   useLayoutEffect(() => {
-    go('home')
+    setTab(activePage('home') ? 'home' : 'catalog')
     setLastPreview(undefined)
     show(null)
     previousTab.current = 'home'
@@ -326,6 +405,11 @@ function App() {
     if (compact !== list && grid.current) rearrangeCards(grid.current, () => setList(compact))
   }
   function settings(area: 'general' | 'models' | 'agents') {
+    if (!activePage('settings')) {
+      manage()
+      warn('请先启用设置。')
+      return
+    }
     if (!inSettings) previousTab.current = tab
     go(area)
   }
@@ -335,20 +419,21 @@ function App() {
       const view = provider && !focus && views.get(provider.generation)
       setLastPreview(view && view.edit ? { thread: chat.thread, view } : undefined)
     }
-    go('home')
+    go(activePage('home') ? 'home' : 'catalog')
     show(null)
   }
   function choose(dest: Destination) {
     if (switching) return
     show(null)
-    if (typeof dest === 'object' && scope(dest) === key) return home()
+    if (typeof dest === 'object' && 'directory' in dest && scope(dest) === key) return home()
+    if (packDirty && !window.confirm('切换工作区将丢弃未保存的能力包内容，继续吗？')) return
     if (dest === 'temporary' && (!s || state.temporary)) return home()
     if (studioDirty) {
       const labels = dirtyStudios.map(({ view }) => view.label).join('、')
       if (!window.confirm('切换工作区会放弃未保存的' + labels + '修改，继续吗？')) return
     }
     void run(async () => {
-      if (await api.choose(dest)) home()
+      if (await api.choose(dest)) setTab('home')
     })
   }
   function saveInstructions(confirmed = false) {
@@ -408,6 +493,23 @@ function App() {
     show(null)
     go('catalog')
   }
+  function viewPack(id: string) {
+    if (
+      tab === 'localPack' &&
+      packId !== id &&
+      packDirty &&
+      !window.confirm('切换将丢弃未保存的内容，继续吗？')
+    )
+      return
+    show(null)
+    selectPack(id)
+    go('localPack')
+  }
+  function openPage(id: Entrance) {
+    if (id === 'home') home()
+    else if (id === 'settings') settings('general')
+    else go('assets')
+  }
   function focusInput() {
     home()
     requestAnimationFrame(() =>
@@ -422,29 +524,40 @@ function App() {
   const canvas = s?.pi
     ? providers.find((p) => p.kind === 'canvas' && p.ready && p.enabled)
     : undefined
-  const picker = (position: PickerPosition) => (
-    <WorkspacePicker
-      state={state}
-      busy={switching}
-      choose={choose}
-      records={() => show('工作区记录')}
-      instructions={() => {
-        settings('general')
-        requestAnimationFrame(() => document.getElementById('workspaceInstructions')?.focus())
-      }}
-      key={key + position}
-      position={position}
-      compact={compact}
-    />
+  function revealSpaces() {
+    setFocused(false)
+    collapse(false)
+    setCompact(false)
+    requestSpace()
+  }
+  const picker = (position: 'header' | 'home' | 'switch') => (
+    <div className="where">
+      <button
+        className={position === 'switch' ? 'icon' : 'workspace'}
+        title={s?.directory}
+        disabled={switching}
+        aria-label={position === 'switch' ? '切换工作区' : '选择工作区'}
+        onClick={revealSpaces}
+      >
+        <Folder />
+        {position !== 'switch' && (
+          <>
+            <span className="cut">{state.temporary ? '临时对话' : s ? name : '选择工作区'}</span>
+            <ChevronDown />
+          </>
+        )}
+      </button>
+    </div>
   )
   const persistent = !!s && !state.temporary
+  const draft = drafts.current.get(key) ?? emptyDraft()
   const saved = studios.filter((item) => item.title)
   const notices = studios.filter((item) => item.status)
-  const hasContent = !!(saved.length || items.length || chat.threads.length)
+  const hasContent = !!(saved.length || items.length || (activePage('home') && chat.threads.length))
   const summary = [
     ...saved.map(({ view }) => view.label + '工程'),
     items.length ? '已发布产物' : '',
-    chat.threads.length ? chat.threads.length + ' 条对话' : '',
+    activePage('home') && chat.threads.length ? chat.threads.length + ' 条对话' : '',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -464,6 +577,23 @@ function App() {
     preview && providers.find((p) => p.generation === preview.generation && p.ready)
   const messages = (
     <Messages
+      save={
+        s?.library && persistent && activePage('assets')
+          ? (id) =>
+              void run(async () => {
+                const result = await libraryCall(s, {
+                  type: 'publish',
+                  source: 'reply',
+                  id,
+                  base: 0,
+                  revision: s.revision,
+                  command: crypto.randomUUID(),
+                })
+                if (result.error) warn(result.error)
+                else if (result.output) go('assets')
+              })
+          : undefined
+      }
       key={'log:' + key + chat.thread}
       chat={chat}
       propose={
@@ -622,7 +752,13 @@ function App() {
               </button>
             )}
             {searchButton()}
-            <button className="icon" aria-label="新对话" disabled={busy} onClick={() => openChat()}>
+            <button
+              hidden={!activePage('home')}
+              className="icon"
+              aria-label="新对话"
+              disabled={busy}
+              onClick={() => openChat()}
+            >
               <SquarePen />
             </button>
           </>
@@ -710,15 +846,16 @@ function App() {
                 {collapseButton}
               </div>
             )}
-            {navigation(
-              '新对话',
-              <SquarePen />,
-              () => openChat(),
-              tab === 'home' && !hasMessages,
-              '新对话',
-              busy,
-            )}
-            {compact && (
+            {activePage('home') &&
+              navigation(
+                '新对话',
+                <SquarePen />,
+                () => openChat(),
+                tab === 'home' && !hasMessages,
+                '新对话',
+                busy,
+              )}
+            {compact && activePage('home') && (
               <>
                 {searchButton()}
                 <ThreadPicker chat={chat} busy={busy} open={openChat} />
@@ -726,346 +863,500 @@ function App() {
             )}
             {project &&
               navigation('项目', <Monitor />, () => chooseProvider(target), tab === 'project')}
-            {(items.length > 0 || (s && !state.temporary)) &&
+            {activePage('assets') &&
+              s &&
               navigation('素材', <Layers />, () => go('assets'), tab === 'assets')}
-            {studios.some(({ provider }) => provider.enabled) && (
-              <section className="capLinks" aria-label="能力">
-                <small>能力</small>
-                {studios.map(
-                  ({ provider, view: { Icon }, title }) =>
-                    provider.enabled &&
-                    navigation(
-                      provider.title,
-                      <Icon />,
-                      () => openCapability(provider),
-                      inStudio && provider.id === studioId && (compact || !title || !expanded),
-                      capabilityTitle(provider, capabilities),
-                      !canOpen(provider),
-                      provider.id,
-                    ),
-                )}
-              </section>
-            )}
-            {compact && !hidden && picker('switch')}
-            {persistent && !hidden && !compact && (
-              <>
-                <div className="line workspaceBar">
-                  <small>工作区</small>
-                  <div className="grow" />
-                  {picker('switch')}
-                  {picker('add')}
-                </div>
-                <div className="line workspaceRow">
-                  {hasContent ? (
-                    <button
-                      className="workspaceName"
-                      title={s.directory}
-                      aria-expanded={expanded}
-                      aria-controls="workspaceContents"
-                      onClick={toggleContents}
-                    >
-                      {expanded ? <ChevronDown /> : <ChevronRight />}
-                      <Folder />
-                      <span className="cut">{name}</span>
-                    </button>
-                  ) : (
-                    <strong className="workspaceName cut" title={s.directory}>
-                      {name}
-                    </strong>
+            <div className="sideScroll">
+              {(studios.some(({ provider }) => provider.enabled) || localEntries.length > 0) && (
+                <>
+                  {!compact && (
+                    <SectionTitle
+                      label="能力"
+                      count={studios.filter((p) => p.provider.enabled).length + localEntries.length}
+                      section={capSection}
+                      id="capLinks"
+                    />
                   )}
-                  {picker('manage')}
-                </div>
-                {!expanded && hasContent && (
-                  <small className="workspaceHint cut" title={summary}>
-                    {summary}
-                  </small>
-                )}
-                {notices.map(({ provider, status }) => (
-                  <small key={provider.id} className="workspaceHint" role="status">
-                    {status}
-                  </small>
-                ))}
-                {!hasContent && !notices.length && (
-                  <small className="workspaceHint">
-                    {state.online ? '暂无对话或工程' : '正在重新连接工作区'}
-                  </small>
-                )}
-              </>
-            )}
-            <div
-              id="workspaceContents"
-              className="sessions"
-              hidden={compact || !expanded || !hasContent}
-              key={key}
-            >
-              {!persistent && !!chat.threads.length && <small>临时对话</small>}
-              {persistent &&
-                saved.map(({ provider, title, view }) => (
-                  <button
-                    key={provider.id}
-                    className="workspaceItem"
-                    aria-pressed={inStudio && studioId === provider.id}
-                    title={title}
-                    disabled={!canOpen(provider)}
-                    onClick={() => openCapability(provider)}
+                  <section
+                    id="capLinks"
+                    className="capLinks"
+                    aria-label="能力"
+                    hidden={!compact && capSection.closed}
                   >
-                    <FileText />
-                    <span className="cut">{title}</span>
-                    <small>{view.label}</small>
-                  </button>
-                ))}
-              {persistent && items.length > 0 && (
-                <button className="workspaceItem" onClick={() => go('assets')}>
-                  <Layers />
-                  已发布产物<small>{items.length}</small>
-                </button>
+                    {studios.map(
+                      ({ provider, view: { Icon }, title }) =>
+                        provider.enabled &&
+                        navigation(
+                          provider.title,
+                          <Icon />,
+                          () => openCapability(provider),
+                          inStudio && provider.id === studioId && (compact || !title || !expanded),
+                          capabilityTitle(provider, capabilities),
+                          !canOpen(provider),
+                          provider.id,
+                        ),
+                    )}
+                    {localEntries.map((p) => {
+                      const Icon = packIcons[p.kind]
+                      return navigation(
+                        p.name,
+                        <Icon />,
+                        () => viewPack(p.id),
+                        tab === 'localPack' && packId === p.id,
+                        p.name,
+                        !state.online,
+                        p.id,
+                      )
+                    })}
+                  </section>
+                </>
               )}
-              <ThreadList
-                chat={chat}
-                busy={busy}
-                online={state.online}
-                home={tab === 'home'}
-                collapsed={hidden || compact || !expanded}
-                open={openChat}
-                actions={threads}
-              />
+              {compact && !hidden && picker('switch')}
+              {!hidden && !compact && (
+                <WorkspacePicker
+                  state={state}
+                  busy={switching}
+                  choose={choose}
+                  request={spaceRequest}
+                >
+                  {persistent && (
+                    <>
+                      <div className="line workspaceRow">
+                        {hasContent ? (
+                          <button
+                            className="workspaceName"
+                            title={s.directory}
+                            aria-expanded={expanded}
+                            aria-controls="workspaceContents"
+                            onClick={toggleContents}
+                          >
+                            {expanded ? <ChevronDown /> : <ChevronRight />}
+                            <Folder />
+                            <span className="cut">{name}</span>
+                          </button>
+                        ) : (
+                          <strong className="workspaceName cut" title={s.directory}>
+                            {name}
+                          </strong>
+                        )}
+                        <WorkspaceMenu
+                          records={() => show('工作区记录')}
+                          instructions={
+                            activePage('settings')
+                              ? () => {
+                                  settings('general')
+                                  requestAnimationFrame(() =>
+                                    document.getElementById('workspaceInstructions')?.focus(),
+                                  )
+                                }
+                              : undefined
+                          }
+                        />
+                      </div>
+                      {!expanded && hasContent && (
+                        <small className="workspaceHint cut" title={summary}>
+                          {summary}
+                        </small>
+                      )}
+                      {notices.map(({ provider, status }) => (
+                        <small key={provider.id} className="workspaceHint" role="status">
+                          {status}
+                        </small>
+                      ))}
+                      {!hasContent && !notices.length && (
+                        <small className="workspaceHint">
+                          {state.online ? '暂无对话或工程' : '正在重新连接工作区'}
+                        </small>
+                      )}
+                    </>
+                  )}
+                </WorkspacePicker>
+              )}
+              {!compact && activePage('home') && (
+                <SectionTitle
+                  label="最近对话"
+                  id="workspaceContents"
+                  count={chat.threads.length}
+                  section={threadSection}
+                >
+                  {activePage('settings') && (
+                    <button
+                      className="icon"
+                      aria-label="归档对话"
+                      onClick={() => {
+                        previousTab.current = tab
+                        go('archive')
+                      }}
+                    >
+                      <Archive />
+                    </button>
+                  )}
+                </SectionTitle>
+              )}
+              <div
+                id="workspaceContents"
+                className="sessions"
+                hidden={
+                  compact ||
+                  !expanded ||
+                  !hasContent ||
+                  (threadSection.closed && activePage('home'))
+                }
+                key={key}
+              >
+                {!persistent && !!chat.threads.length && <small>临时对话</small>}
+                {persistent &&
+                  saved.map(({ provider, title, view }) => (
+                    <button
+                      key={provider.id}
+                      className="workspaceItem"
+                      aria-pressed={inStudio && studioId === provider.id}
+                      title={title}
+                      disabled={!canOpen(provider)}
+                      onClick={() => openCapability(provider)}
+                    >
+                      <FileText />
+                      <span className="cut">{title}</span>
+                      <small>{view.label}</small>
+                    </button>
+                  ))}
+                {persistent && items.length > 0 && (
+                  <button className="workspaceItem" onClick={() => go('assets')}>
+                    <Layers />
+                    已发布产物<small>{items.length}</small>
+                  </button>
+                )}
+                {activePage('home') && (
+                  <ThreadList
+                    chat={chat}
+                    busy={busy}
+                    online={state.online}
+                    home={tab === 'home'}
+                    collapsed={hidden || compact || !expanded}
+                    open={openChat}
+                    actions={threads}
+                  />
+                )}
+              </div>
             </div>
-            <div className="grow" />
             <div className="navsep" />
-            {navigation('能力中心', <Puzzle />, manage, tab === 'catalog', '能力')}
-            {navigation('设置', <Settings />, () => settings('general'))}
+            {navigation(
+              drafts.current.has(key) ? '继续创建能力包' : '创建能力包',
+              <Plus />,
+              () => go('createPack'),
+              tab === 'createPack',
+              '创建能力包',
+              !s?.library || !state.online,
+            )}
+            {navigation('能力包管理器', <Puzzle />, manage, tab === 'catalog', '能力')}
+            {activePage('settings') && navigation('设置', <Settings />, () => settings('general'))}
           </aside>
         )}
         <ApprovalContext.Provider value={approvalControls}>
-        <main>
-          {waitingOffer && (
-            <div className="taskStrip">
-              画布提案已就绪
-              <div className="grow" />
-              <button onClick={() => dropOffer(waitingOffer.offer)}>放弃</button>
-              <button
-                className="outline"
-                onClick={() => review(waitingOffer.offer, waitingOffer.text)}
-              >
-                查看提案
-              </button>
-            </div>
-          )}
-          {chat.pending && tab !== 'home' && tab !== 'project' && (
-            <div className="taskStrip">
-              正在处理对话…
-              <div className="grow" />
-              <button disabled={chat.pending.stopping} onClick={chat.stop}>
-                停止回复
-              </button>
-            </div>
-          )}
-          {state.notice && <div role="alert">{state.notice}</div>}
-          {error && !activeModal && <div role="alert">{error}</div>}
-          {s &&
-            studios.map(({ provider, view }) => (
-              <StudioSlot
-                key={key + provider.id}
-                s={s}
-                provider={provider}
-                view={view}
-                visible={inStudio && studioId === provider.id}
-                opened={opened.includes(provider.id)}
-                online={state.online}
-                update={updateEntries}
-              />
-            ))}
-          {tab === 'general' && (
-            <GeneralPage
-              state={state}
-              busy={busy}
-              manage={manage}
-              models={() => go('models')}
-              records={() => show('工作区记录')}
-              instructions={instructions}
-              saveInstructions={saveInstructions}
-            />
-          )}
-          {tab === 'models' && (
-            <Models
-              state={state}
-              busy={switching}
-              lock={setBusy}
-              agents={() => go('agents')}
-              workspace={choose}
-              locate={modelTarget}
-            />
-          )}
-          {tab === 'agents' && (
-            <Agents state={state} busy={switching} lock={setBusy} models={() => go('models')} />
-          )}
-          {tab === 'archive' && (
-            <ArchivePage groups={state.archives} busy={busy} change={threads.changeArchived} />
-          )}
-          {tab === 'assets' && s && (
-            <section className="home">
-              <h1>项目素材</h1>
-              {!items.length && <p>当前工作区还没有已发布的产物。</p>}
-              {items.length > 0 && (
-                <div className="line assetHeading">
-                  <b>工作区产物</b>
-                  <small>{items.length}</small>
-                  <div className="grow" />
-                  <button
-                    aria-label="网格"
-                    title="网格"
-                    aria-pressed={!list}
-                    onClick={() => changeLayout(false)}
-                  >
-                    <LayoutGrid />
-                  </button>
-                  <button
-                    aria-label="列表"
-                    title="列表"
-                    aria-pressed={list}
-                    onClick={() => changeLayout(true)}
-                  >
-                    <List />
-                  </button>
-                </div>
-              )}
-              <div ref={grid} className={list ? 'cards compact' : 'cards'}>
-                {items.map((a) => (
-                  <button key={a.id} className="card" onClick={() => inspect(a.id)}>
-                    <ArtifactTile />
-                    <b title={a.id + '.' + a.kind}>{fileLabel(s, a)}</b>
-                    <small>
-                      {a.kind.toUpperCase()} · {a.bytes} B
-                    </small>
-                  </button>
-                ))}
+          <main>
+            {waitingOffer && (
+              <div className="taskStrip">
+                画布提案已就绪
+                <div className="grow" />
+                <button onClick={() => dropOffer(waitingOffer.offer)}>放弃</button>
+                <button
+                  className="outline"
+                  onClick={() => review(waitingOffer.offer, waitingOffer.text)}
+                >
+                  查看提案
+                </button>
               </div>
-            </section>
-          )}
-          {tab === 'catalog' &&
-            (s && !state.online ? (
-              <div className="empty">正在重新连接工作区</div>
-            ) : (
-              <Catalog
-                key={key + s?.epoch}
-                s={s}
-                temporary={state.temporary}
-                capabilities={capabilities}
-                views={studioViews}
-                open={openCapability}
-                canOpen={canOpen}
-              />
-            ))}
-          <EditorBinding.Provider value={editor && !busy ? activeEditor : undefined}>
-            <Discuss.Provider value={editor && !busy ? { add: discuss } : undefined}>
-              <div className="workarea" hidden={tab !== 'home' && !editor}>
-                {s && state.online ? (
-                  <div hidden={!editor} className="host">
-                    <Extensions
-                      key={key + s.epoch}
-                      s={s}
-                      visible={editor}
-                      manage={manage}
-                      target={target}
-                      focus={focus}
-                      inspect={inspect}
-                      choose={chooseProvider}
-                      home={home}
-                      views={views}
-                      memory={memory.current}
-                      providers={providers}
-                      publications={publications}
-                      closedTabs={closedTabs}
-                      closeTab={closeTab}
-                      instruction={instruction}
-                    />
-                  </div>
-                ) : (
-                  editor && <div className="empty">正在重新连接工作区</div>
+            )}
+            {chat.pending && tab !== 'home' && tab !== 'project' && (
+              <div className="taskStrip">
+                正在处理对话…
+                <div className="grow" />
+                <button disabled={chat.pending.stopping} onClick={chat.stop}>
+                  停止回复
+                </button>
+              </div>
+            )}
+            {state.notice && <div role="alert">{state.notice}</div>}
+            {error && !activeModal && <div role="alert">{error}</div>}
+            {s &&
+              studios.map(({ provider, view }) => (
+                <StudioSlot
+                  key={key + provider.id}
+                  s={s}
+                  provider={provider}
+                  view={view}
+                  visible={inStudio && studioId === provider.id}
+                  opened={opened.includes(provider.id)}
+                  online={state.online}
+                  update={updateEntries}
+                />
+              ))}
+            {(inSettings || tab === 'localPack' || tab === 'createPack') && (
+              <PageBoundary key={tab} back={manage}>
+                {tab === 'createPack' && s?.library && (
+                  <Wizard
+                    key={key}
+                    s={s}
+                    temporary={!!state.temporary}
+                    draft={draft}
+                    update={(v) => {
+                      if (v.text || Object.keys(v.plans).length || !v.ai) drafts.current.set(key, v)
+                      else drafts.current.delete(key)
+                      redraw()
+                    }}
+                    back={manage}
+                    created={(pack, enabled) => {
+                      drafts.current.delete(key)
+                      if (enabled) viewPack(pack.id)
+                      else manage()
+                    }}
+                  />
                 )}
-                <PaneDivider shown={editor} />
-                {(tab === 'home' || editor) && (
-                  <ConversationSurface
-                    key={key + chat.thread}
-                    mode={editor ? 'editor' : welcome ? 'welcome' : 'conversation'}
-                  >
-                    {editor && (
-                      <div className="bar">
-                        <Mark />
-                        <strong className="cut" title={title}>
-                          {hasMessages ? title : '太初对话'}
-                        </strong>
-                        <div className="grow" />
-                        {turnCount}
-                        <button
-                          className="icon"
-                          title="展开对话"
-                          aria-label="展开对话"
-                          onClick={home}
-                        >
-                          <ArrowUpRight />
-                        </button>
-                      </div>
-                    )}
-                    {welcome ? (
-                      <Welcome />
-                    ) : hasMessages ? (
-                      messages
-                    ) : (
-                      <div className="logEmpty">点击画布标注位置，或在这里描述要调整的细节。</div>
-                    )}
-                    <div className={welcome ? 'homeinput' : 'inputZone'}>
-                      {preview &&
-                        previewProvider?.kind === 'canvas' &&
-                        !closedTabs.includes(previewProvider.id) && (
-                          <div className="resumePreview line">
-                            <button
-                              aria-label="继续编辑画布"
-                              onClick={() => chooseProvider(previewProvider.id)}
-                            >
-                              <strong className="cut">{previewProvider.control.title}</strong>
-                              <small>{valueLabel(previewProvider, preview.value)}</small>
-                              <div className="grow" />
-                              继续编辑 <ArrowUpRight />
-                            </button>
+                {tab === 'localPack' && s && local && (
+                  <LocalEditor
+                    key={key + local.id}
+                    s={s}
+                    pack={local}
+                    allowPublish={persistent && activePage('assets')}
+                    back={manage}
+                    dirty={markDirty}
+                  />
+                )}
+                {tab === 'general' && (
+                  <GeneralPage
+                    state={state}
+                    busy={busy}
+                    manage={manage}
+                    models={() => go('models')}
+                    records={() => show('工作区记录')}
+                    instructions={instructions}
+                    saveInstructions={saveInstructions}
+                  />
+                )}
+                {tab === 'models' && (
+                  <Models
+                    state={state}
+                    busy={switching}
+                    lock={setBusy}
+                    agents={() => go('agents')}
+                    workspace={choose}
+                    locate={modelTarget}
+                  />
+                )}
+                {tab === 'agents' && (
+                  <Agents
+                    state={state}
+                    busy={switching}
+                    lock={setBusy}
+                    models={() => go('models')}
+                  />
+                )}
+                {tab === 'archive' && (
+                  <ArchivePage
+                    groups={state.archives}
+                    busy={busy}
+                    change={threads.changeArchived}
+                  />
+                )}
+              </PageBoundary>
+            )}
+            {tab === 'assets' && s && (
+              <section className="home">
+                <h1>项目素材</h1>
+                {!items.length && <p>当前工作区还没有已发布的产物。</p>}
+                {items.length > 0 && (
+                  <div className="line assetHeading">
+                    <b>工作区产物</b>
+                    <small>{items.length}</small>
+                    <div className="grow" />
+                    <button
+                      aria-label="网格"
+                      title="网格"
+                      aria-pressed={!list}
+                      onClick={() => changeLayout(false)}
+                    >
+                      <LayoutGrid />
+                    </button>
+                    <button
+                      aria-label="列表"
+                      title="列表"
+                      aria-pressed={list}
+                      onClick={() => changeLayout(true)}
+                    >
+                      <List />
+                    </button>
+                  </div>
+                )}
+                <div ref={grid} className={list ? 'cards compact' : 'cards'}>
+                  {items.map((a) => (
+                    <button key={a.id} className="card" onClick={() => inspect(a.id)}>
+                      <ArtifactTile />
+                      <b title={a.id + '.' + a.kind}>{fileLabel(s, a)}</b>
+                      <small>
+                        {a.kind.toUpperCase()} · {a.bytes} B
+                      </small>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+            {tab === 'catalog' &&
+              (s && !state.online ? (
+                <div className="empty">正在重新连接工作区</div>
+              ) : (
+                <Catalog
+                  key={key + s?.epoch}
+                  s={s}
+                  temporary={state.temporary}
+                  capabilities={capabilities}
+                  views={studioViews}
+                  open={openCapability}
+                  canOpen={canOpen}
+                  locked={switching}
+                  dirty={dirtyStudios.map((x) => x.provider.id)}
+                  create={() => go('createPack')}
+                  viewPage={openPage}
+                  viewPack={viewPack}
+                />
+              ))}
+            <EditorBinding.Provider value={editor && !busy ? activeEditor : undefined}>
+              <Discuss.Provider value={editor && !busy ? { add: discuss } : undefined}>
+                <div className="workarea" hidden={tab !== 'home' && !editor}>
+                  {s && state.online ? (
+                    <div hidden={!editor} className="host">
+                      <Extensions
+                        key={key + s.epoch}
+                        s={s}
+                        visible={editor}
+                        manage={manage}
+                        target={target}
+                        focus={focus}
+                        inspect={inspect}
+                        choose={chooseProvider}
+                        home={home}
+                        views={views}
+                        memory={memory.current}
+                        providers={providers}
+                        publications={publications}
+                        closedTabs={closedTabs}
+                        closeTab={closeTab}
+                        instruction={instruction}
+                      />
+                    </div>
+                  ) : (
+                    editor && <div className="empty">正在重新连接工作区</div>
+                  )}
+                  <PaneDivider shown={editor && activePage('home')} />
+                  {activePage('home') && (s || state.notice) && (tab === 'home' || editor) && (
+                    <PageBoundary back={manage}>
+                      <ConversationSurface
+                        key={key + chat.thread}
+                        mode={editor ? 'editor' : welcome ? 'welcome' : 'conversation'}
+                      >
+                        {editor && (
+                          <div className="bar">
+                            <Mark />
+                            <strong className="cut" title={title}>
+                              {hasMessages ? title : '太初对话'}
+                            </strong>
+                            <div className="grow" />
+                            {turnCount}
                             <button
                               className="icon"
-                              aria-label="收起作品预览"
-                              onClick={() => setLastPreview(undefined)}
+                              title="展开对话"
+                              aria-label="展开对话"
+                              onClick={home}
                             >
-                              <X />
+                              <ArrowUpRight />
                             </button>
                           </div>
                         )}
-                      {welcome && (project || (!persistent && !hidden)) && (
-                        <div className="homeMeta">
-                          {!persistent && !hidden && picker('home')}
-                          <div className="grow" />
-                          {project && (
-                            <button
-                              aria-label="项目工作空间"
-                              onClick={() => chooseProvider(target)}
-                            >
-                              <Monitor />
-                              项目工作空间
-                              <ArrowUpRight />
-                            </button>
+                        {welcome ? (
+                          <>
+                            <Welcome />
+                            <div className="line homePacks">
+                              <button
+                                disabled={!s?.library || !state.online}
+                                onClick={() => go('createPack')}
+                              >
+                                <Plus />
+                                创建能力包
+                              </button>
+                              {studios
+                                .filter((x) => canOpen(x.provider))
+                                .slice(0, 1)
+                                .map(({ provider, view: { Icon } }) => (
+                                  <button
+                                    key={provider.id}
+                                    aria-label={'快捷进入' + provider.title}
+                                    onClick={() => openCapability(provider)}
+                                  >
+                                    <Icon />
+                                    {provider.title}
+                                  </button>
+                                ))}
+                            </div>
+                          </>
+                        ) : hasMessages ? (
+                          messages
+                        ) : (
+                          <div className="logEmpty">
+                            点击画布标注位置，或在这里描述要调整的细节。
+                          </div>
+                        )}
+                        <div className={welcome ? 'homeinput' : 'inputZone'}>
+                          {preview &&
+                            previewProvider?.kind === 'canvas' &&
+                            !closedTabs.includes(previewProvider.id) && (
+                              <div className="resumePreview line">
+                                <button
+                                  aria-label="继续编辑画布"
+                                  onClick={() => chooseProvider(previewProvider.id)}
+                                >
+                                  <strong className="cut">{previewProvider.control.title}</strong>
+                                  <small>{valueLabel(previewProvider, preview.value)}</small>
+                                  <div className="grow" />
+                                  继续编辑 <ArrowUpRight />
+                                </button>
+                                <button
+                                  className="icon"
+                                  aria-label="收起作品预览"
+                                  onClick={() => setLastPreview(undefined)}
+                                >
+                                  <X />
+                                </button>
+                              </div>
+                            )}
+                          {welcome && (project || (!persistent && !hidden)) && (
+                            <div className="homeMeta">
+                              {!persistent && !hidden && picker('home')}
+                              <div className="grow" />
+                              {project && (
+                                <button
+                                  aria-label="项目工作空间"
+                                  onClick={() => chooseProvider(target)}
+                                >
+                                  <Monitor />
+                                  项目工作空间
+                                  <ArrowUpRight />
+                                </button>
+                              )}
+                            </div>
+                          )}
+                          {composer}
+                          {welcome && state.temporary && (
+                            <p className="hint">
+                              临时对话 · 退出后清除。选择工作区可保留之后的对话。
+                            </p>
                           )}
                         </div>
-                      )}
-                      {composer}
-                      {welcome && state.temporary && (
-                        <p className="hint">
-                          临时对话 · 退出后清除。选择工作区可保留之后的对话。
-                        </p>
-                      )}
-                    </div>
-                  </ConversationSurface>
-                )}
-              </div>
-            </Discuss.Provider>
-          </EditorBinding.Provider>
-        </main>
+                      </ConversationSurface>
+                    </PageBoundary>
+                  )}
+                </div>
+              </Discuss.Provider>
+            </EditorBinding.Provider>
+          </main>
         </ApprovalContext.Provider>
       </div>
       <dialog
@@ -1103,11 +1394,14 @@ function App() {
               search={search}
               find={find}
               state={state}
-              threads={chat.threads}
-              capabilities={capabilities.filter(canOpen).map((p) => ({
-                title: capabilityTitle(p, capabilities),
-                activate: () => openCapability(p),
-              }))}
+              threads={activePage('home') ? chat.threads : []}
+              capabilities={[
+                ...localEntries.map((p) => ({ title: p.name, activate: () => viewPack(p.id) })),
+                ...capabilities.filter(canOpen).map((p) => ({
+                  title: capabilityTitle(p, capabilities),
+                  activate: () => openCapability(p),
+                })),
+              ]}
               items={items}
               choose={choose}
               openChat={openChat}

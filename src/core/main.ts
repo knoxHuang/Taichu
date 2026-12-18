@@ -1,5 +1,5 @@
 import { workspaceHost } from './workspaceHost.ts'
-import { join } from 'node:path'
+import { join, dirname } from 'node:path'
 import fs from 'node:fs'
 import net from 'node:net'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -100,7 +100,7 @@ function serve(path: string, create: boolean, managed: boolean, scratch: boolean
   // Never create lock files in unrelated folders opened by mistake.
   if (!create && !fs.lstatSync(manifestPath(ep.directory), { throwIfNoEntry: false }))
     fail('NOT_FOUND')
-  // Only the OS-backed write lock is used. No workspace state lives in SQLite.
+  // Only the OS-backed write lock is used. This lock contains no application data.
   for (const path of [ep.lock, ep.secret]) {
     const info = fs.lstatSync(path, { throwIfNoEntry: false })
     if (info && (!info.isFile() || info.nlink !== 1)) fail('DENIED')
@@ -145,6 +145,7 @@ function serve(path: string, create: boolean, managed: boolean, scratch: boolean
       }
     },
     scratch,
+    dirname(ep.secret),
   )
   let idle: NodeJS.Timeout
   const schedule = () => {
@@ -187,6 +188,7 @@ function serve(path: string, create: boolean, managed: boolean, scratch: boolean
         const x = frame.request
         if (
           end > 65536 &&
+          !(x?.op === 'library' && x.action?.type === 'save' && end < 300000) &&
           !(
             x?.op === 'authorize' &&
             typeof x.intent?.input === 'string' &&
@@ -197,6 +199,11 @@ function serve(path: string, create: boolean, managed: boolean, scratch: boolean
         const send = (result: Result) => socket.end(encode(result, frame))
         if (typeof x?.op !== 'string') fail('INVALID_INPUT')
         socket.setTimeout(requestTimeout(x.op, 'server'))
+        if (x.op === 'library') {
+          const controller = new AbortController()
+          socket.once('close', () => controller.abort())
+          return send(await host.handle(x, controller.signal))
+        }
         if (x.op === 'chat' || x.op === 'stopChat' || x.op === 'listTools' || x.op === 'callTool') {
           const controller = new AbortController()
           socket.once('close', () => controller.abort())

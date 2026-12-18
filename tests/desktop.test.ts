@@ -27,7 +27,11 @@ async function desktop(f: ReturnType<typeof fixture>, dir?: string) {
   const page = await app.firstWindow({ timeout: 6000 })
   const initialWindow = await app.evaluate(({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()[0]
-    const initial = { visible: win.isVisible(), focused: win.isFocused(), focusable: win.isFocusable() }
+    const initial = {
+      visible: win.isVisible(),
+      focused: win.isFocused(),
+      focusable: win.isFocusable(),
+    }
     // Keep hardware keystrokes out of the editor even during visible debugging.
     win.setFocusable(false)
     return initial
@@ -71,10 +75,12 @@ test('G1 desktop: create, save, refuse damaged workspace and preserve the sessio
       }, path)
     await select(f.dir)
     await page.getByRole('button', { name: '选择工作区' }).click()
+    await page.getByRole('button', { name: '新建或打开工作区' }).click()
     await page
       .getByRole('button', { name: /新建工作区/ })
       .first()
       .click()
+    await page.locator('.workspaceRow').getByText('workspace').waitFor()
     await shows('')
     await page.locator('.online').waitFor()
     await page.getByRole('button', { name: '设置' }).click()
@@ -261,11 +267,13 @@ test('Workbench: empty launch, temporary drafts, scoped saves and workspace swit
     await goal.fill('临时消息')
     await select('')
     await menu()
+    await hit('新建或打开工作区')
     await hit('新建工作区…')
     await shows('临时消息')
     assert(!fs.existsSync(f.file))
     await select(f.dir)
     await menu()
+    await hit('新建或打开工作区')
     await hit('新建工作区…')
     await page.locator('.online').waitFor()
     await shows('')
@@ -280,10 +288,12 @@ test('Workbench: empty launch, temporary drafts, scoped saves and workspace swit
     assert.equal(await name.innerText(), 'workspace')
     assert.equal(await name.getAttribute('aria-expanded'), null)
     assert.equal(await name.locator('svg').count(), 0)
-    await hit('切换工作区')
-    await page.getByText('暂无其他工作区').waitFor()
-    assert.equal(await page.locator('.picker').getByText('workspace').count(), 0)
-    await page.keyboard.press('Escape')
+    await hit('工作区列表')
+    assert(await page.locator('#workspaceList').isHidden())
+    await hit('工作区列表')
+    assert.equal(await page.locator('.workspaceChoices').getByText('workspace').count(), 1)
+    assert.equal(await page.locator('.workspaceChoices>button').count(), 1)
+    assert.equal(await page.locator('.picker').count(), 0)
     await goal.fill('未发送消息')
     const contents = page.locator('#workspaceContents')
     await contents.getByText('未发送消息').waitFor()
@@ -313,10 +323,10 @@ test('Workbench: empty launch, temporary drafts, scoped saves and workspace swit
     await hit('返回工作台')
     await select(other)
     await hit('新建或打开工作区')
-    assert.deepEqual(await page.locator('.picker:not([inert]) button').allInnerTexts(), [
-      '新建工作区…',
-      '打开本地工作区…',
-    ])
+    await page.getByLabel('工作区名称').waitFor()
+    assert(await page.getByRole('button', { name: '新建工作区…' }).isVisible())
+    assert(await page.getByRole('button', { name: '打开工作区', exact: true }).isVisible())
+    assert.equal(await page.locator('.popup.picker').count(), 0)
     await hit('打开工作区')
     await page.locator('.workspaceRow').getByText('other').waitFor()
     await shows('')
@@ -332,10 +342,9 @@ test('Workbench: empty launch, temporary drafts, scoped saves and workspace swit
     assert.equal(f.manifest().revision, 1)
     await f.cli('save', f.dir, '命令行更新')
     await hit('返回工作台')
-    await hit('切换工作区')
-    assert.equal(await page.locator('.picker').getByText('other').count(), 0)
-    await page.locator('.picker input').fill('workspace')
-    await page.locator('.picker').getByText('workspace', { exact: true }).click()
+    await page.getByLabel('搜索工作区', { exact: true }).fill('workspace')
+    assert.equal(await page.locator('.workspaceChoices').getByText('other').count(), 0)
+    await page.locator('.workspaceChoices').getByText('workspace', { exact: true }).click()
     await page.locator('.workspaceRow').getByText('workspace').waitFor()
     assert.match(await goal.inputValue(), /未发送消息/)
     await hit('设置')
@@ -345,7 +354,6 @@ test('Workbench: empty launch, temporary drafts, scoped saves and workspace swit
     await hit('采用新版本')
     await shows('命令行更新')
     await hit('返回工作台')
-    await hit('切换工作区')
     await hit('临时对话')
     await page.locator('.sessions').getByText('留在临时对话').click()
     await shows('留在临时对话')

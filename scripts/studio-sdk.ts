@@ -46,6 +46,7 @@ fs.writeFileSync(
       'src/desktop/preload.cts',
       'src/desktop/start.ts',
       'src/renderer/main.tsx',
+      'src/renderer/extensions/Standalone.tsx',
     ].map((f) => resolve(f)),
   }),
 )

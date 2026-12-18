@@ -113,7 +113,9 @@ async function main() {
     'renderer/ui/motion',
     'renderer/ui/useInputHistory',
     'renderer/ui/ApprovalMenu',
-    ...['studio', 'protocol', 'models', 'controls', 'capabilities'].map((p) => 'shared/' + p),
+    ...['studio', 'protocol', 'models', 'controls', 'capabilities', 'composition'].map(
+      (p) => 'shared/' + p,
+    ),
   ]) {
     fs.cpSync(join(kit, 'src', path + '.d.ts'), join(src, path + '.d.ts'))
   }

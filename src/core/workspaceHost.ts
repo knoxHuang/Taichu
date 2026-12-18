@@ -1,3 +1,4 @@
+import { library } from './library.ts'
 import { studios } from './studio/host.ts'
 import { skillLibrary } from './skills.ts'
 import { shortcuts } from './chatContext.ts'
@@ -28,8 +29,10 @@ export function workspaceHost(
   store: ReturnType<typeof workspace>,
   broadcast: (snapshot: Snapshot) => void,
   temporary = false,
+  privateRoot?: string,
 ) {
   let modelGeneration = randomUUID()
+  let local: ReturnType<typeof library> | undefined
   const host = providerHost(
     snapshot,
     changed,
@@ -43,11 +46,37 @@ export function workspaceHost(
       suggestions.abort(generation)
     },
     temporary,
+    (id, enable) => local?.remember(id, enable),
   )
   const { providers, diagnostics, mount } = host
   const initial = store.snapshot()
-  const library = skillLibrary(initial.directory)
-  let catalog = library.scan()
+  if (privateRoot) {
+    try {
+      local = library(privateRoot, initial, temporary, host.reserved)
+      local.read()
+      host.configure(local.disabled(), true)
+    } catch {
+      local?.close()
+      local = undefined
+      diagnostics.push('无法打开本机能力包目录。请检查 ~/.taichu/library.sqlite。')
+    }
+  }
+  let observed = local?.read().version
+  const sync = privateRoot
+    ? setInterval(() => {
+        try {
+          if (observed !== local?.read().version) {
+            observed = local?.read().version
+            local?.abort()
+            changed()
+          }
+        } catch {
+          /* A changed workspace is rejected by the next request. */
+        }
+      }, 1000).unref()
+    : undefined
+  const skills = skillLibrary(initial.directory)
+  let catalog = skills.scan()
   const warning = publicationWarning(initial.directory, initial.artifacts)
   if (warning) diagnostics.push(warning)
   const tasks = execution(store, host, snapshot, changed, async (i, p) => ({
@@ -84,6 +113,7 @@ export function workspaceHost(
       pi: !!config?.pkg && providers.some((p) => p.kind === 'canvas'),
       sequence,
       catalogRevision: host.revision(),
+      library: local?.read(),
       extensions: providers,
       studios: projects.list(),
       diagnostics,
@@ -109,9 +139,9 @@ export function workspaceHost(
     studioTools: projects.tools,
     diagnose: projects.diagnose,
   }
-  const chat = conversations(store, publishSnapshot, agent, snapshot, library, operations)
+  const chat = conversations(store, publishSnapshot, agent, snapshot, skills, operations)
   const suggestions = recordSuggestion(operations)
-  const busy = () => suggestions.busy() || agent.busy() || chat.busy()
+  const busy = () => !!local?.busy() || suggestions.busy() || agent.busy() || chat.busy()
   const model = modelSession(snapshot, busy, () => {
     chat.usage.clear()
     modelGeneration = randomUUID()
@@ -121,7 +151,25 @@ export function workspaceHost(
     if (!auth.canSave(x.id)) fail('ID_MISMATCH')
     return store.save(x)
   }
-  async function handle(x: ExtensionRequest | ModelRequest): Promise<Result> {
+  async function handle(x: ExtensionRequest | ModelRequest, signal?: AbortSignal): Promise<Result> {
+    if (x.op === 'library') {
+      if (x.action?.type === 'publish' && projects.claimed(x.action.command)) fail('ID_MISMATCH')
+      if (!local) fail('PACK_STORAGE')
+      snapshot()
+      const result = await local.handle(
+        x,
+        snapshot,
+        signal ?? AbortSignal.timeout(92000),
+        tasks.publishText,
+      )
+      if (observed !== local.read().version) {
+        observed = local.read().version
+        if (x.action.type === 'defaults' || x.action.type === 'disableAll')
+          host.configure(local.disabled())
+        else changed()
+      }
+      return { libraryResult: result, snapshot: snapshot() }
+    }
     if (x.op === 'studioRead') return { ...(await projects.read(x)), snapshot: snapshot() }
     if (x.op === 'viewAck' || x.op === 'cancel') {
       if (x.workspaceId !== snapshot().workspaceId) fail('DENIED')
@@ -136,7 +184,7 @@ export function workspaceHost(
     }
     if (x.op === 'refreshSkills') {
       if (x.workspaceId !== initial.workspaceId) fail('DENIED')
-      const next = library.scan()
+      const next = skills.scan()
       if (JSON.stringify(next) !== JSON.stringify(catalog)) {
         catalog = next
         publishSnapshot()
@@ -182,12 +230,14 @@ export function workspaceHost(
     changeThread: chat.change,
     mount,
     stop() {
+      clearInterval(sync)
       projects.stop()
       views.stop()
       suggestions.abort()
       chat.stop()
       agent.clear()
       tasks.abort()
+      local?.close()
     },
   }
 }

@@ -217,6 +217,15 @@ test('studio: a version is committed once across a race and restart, undo branch
   core.child.kill()
   await core.exit
   await launch()
+  const cold = await get()
+  const prior = cold.studios!.find((p) => p.id === 'videopack')!
+  assert.equal(prior.enabled, false)
+  await request(f.dir, {
+    op: 'toggle',
+    workspaceId: cold.workspaceId,
+    generation: prior.generation,
+    enable: true,
+  })
   await reuseCommand()
   await assert.rejects(read(), /CHANGED/)
   const s = await get()

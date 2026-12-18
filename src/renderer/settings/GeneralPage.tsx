@@ -33,11 +33,7 @@ export function GeneralPage({
           <FolderOpen />
           <div className="grow">
             <b>{state.temporary ? '临时对话' : name || '尚未打开工作区'}</b>
-            <p>
-              {state.temporary
-                ? '退出时清除临时会话'
-                : (s?.directory ?? '从首页选择工作区')}
-            </p>
+            <p>{state.temporary ? '退出时清除临时会话' : (s?.directory ?? '从首页选择工作区')}</p>
           </div>
           {s && !state.temporary && (
             <button className="outline" onClick={records}>
@@ -55,9 +51,13 @@ export function GeneralPage({
         )}
         <div className="settingLine">
           <Puzzle />
-          <span className="grow">{providers.filter((p) => p.enabled).length} 项能力已启用</span>
+          <span className="grow">
+            {providers.filter((p) => p.enabled).length +
+              (s?.library?.entries.filter((p) => p.enabled).length ?? 0)}{' '}
+            项能力已启用
+          </span>
           <button className="outline" onClick={manage}>
-            能力中心
+            能力包管理器
           </button>
         </div>
         {s && !state.temporary && (

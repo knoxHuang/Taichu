@@ -1,0 +1,120 @@
+import { test } from 'node:test'
+import { fixture, controlHost, controlSpec } from '../../../tests/support.ts'
+import { request } from '../../../src/shared/client.ts'
+import { workspace } from '../../../src/core/store.ts'
+import fs from 'node:fs'
+import { join } from 'node:path'
+import assert from 'node:assert/strict'
+import { _electron } from 'playwright-core'
+
+test('real workspace lists, pinned controls and groups', async (t) => {
+  const f = fixture(t),
+    old = process.env.HOME
+  process.env.HOME = f.home
+  t.after(() => {
+    process.env.HOME = old
+  })
+  delete f.env.TAICHU_PI_DIR
+  const profile = join(f.home, 'profile')
+  const rows = []
+  for (let i = 1; i <= 40; i++) {
+    const name = i === 1 ? f.dir : join(f.home, '工作区' + i)
+    fs.mkdirSync(name)
+    const root = fs.realpathSync(name)
+    const w = workspace(root, true)
+    const { directory, workspaceId } = w.snapshot()
+    rows.push({ directory, workspaceId })
+    if (i === 1)
+      for (let j = 1; j <= 100; j++)
+        w.appendTurn({
+          id: 'ask' + j,
+          thread: 'thread' + j,
+          text: '讨论 ' + j,
+          reply: '答复 ' + j,
+          files: [],
+        })
+  }
+  fs.mkdirSync(profile)
+  fs.writeFileSync(join(profile, 'taichu-recent.json'), JSON.stringify(rows))
+  const { entry } = controlHost(
+    f,
+    Array.from({ length: 60 }, (_, i) => controlSpec('control' + i)),
+  )
+  await f.core(f.dir, '', entry).ready
+  let s = (await request(f.dir, { op: 'open' })).snapshot
+  for (let i = 1; i <= 57; i++) {
+    s = (
+      await request(f.dir, {
+        op: 'library',
+        workspaceId: s.workspaceId,
+        epoch: s.epoch,
+        version: s.library!.version,
+        action: {
+          type: 'create',
+          enable: true,
+          pack: { id: 'pack-' + i, kind: 'doc', name: '工作笔记 ' + i, parts: [], purpose: '' },
+        },
+      })
+    ).snapshot
+  }
+  const out = fs.mkdtempSync('/tmp/taichu-visible-')
+  console.log(out)
+  const app = await _electron.launch({
+    args: ['dist/desktop/main.js', f.dir, '--user-data-dir=' + profile],
+    env: f.env as Record<string, string>,
+  })
+  try {
+    const page = await app.firstWindow()
+    page.setDefaultTimeout(5000)
+    await page.locator('.online').waitFor()
+    const nav = (name: string) =>
+      page.locator('aside').getByRole('button', { name, exact: true }).click()
+    await nav('能力')
+    assert.equal(await page.locator('.capLinks button').count(), 57)
+    assert.equal(await page.locator('.workspaceChoices > button').count(), 40)
+    assert.equal(await page.locator('.threadRow').count(), 100)
+    for (const [w, h] of [
+      [1280, 800],
+      [980, 610],
+      [775, 540],
+    ]) {
+      await app.evaluate(
+        ({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h),
+        [w, h],
+      )
+      await page.waitForFunction((w) => innerWidth === w, w)
+      await page.locator('.packTabs button').filter({ hasText: '专业能力' }).click()
+      assert.equal(await page.locator('.catalog article').count(), 60)
+      assert.equal(await page.locator('.libraryScroll h3').count(), 0)
+      const data = await page.evaluate(() =>
+        [...document.querySelectorAll('.workspaceChoices,.capLinks,.sessions,.libraryScroll')].map(
+          (el) => {
+            el.scrollTop = el.scrollHeight
+            return [
+              el.className,
+              el.clientHeight,
+              el.scrollTop,
+              el.scrollWidth - el.clientWidth,
+            ] as const
+          },
+        ),
+      )
+      console.log(w, data)
+      assert(
+        data.every(([, height, offset, overflow]) => height > 25 && offset > 0 && overflow < 2),
+      )
+      await page.screenshot({ path: join(out, w + '.png'), scale: 'css', animations: 'disabled' })
+    }
+    for (const name of ['能力列表', '工作区列表', '最近对话列表']) {
+      await nav(name)
+      assert.equal(await page.locator('dialog[open],.popup').count(), 0)
+      await nav(name)
+    }
+    await page.getByLabel('搜索工作区', { exact: true }).fill('工作区40')
+    await page.locator('.workspaceChoices').getByText('工作区40', { exact: true }).click()
+    await page.locator('.workspaceRow').getByText('工作区40').waitFor()
+    assert.equal(await page.locator('.capLinks button').count(), 1)
+  } finally {
+    await app.close()
+  }
+})

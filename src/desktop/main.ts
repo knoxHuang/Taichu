@@ -9,11 +9,12 @@ import { randomUUID } from 'node:crypto'
 import { magpieAvailable } from './modelService.ts'
 import { services } from '../shared/models.ts'
 import { modelManager } from './modelManager.ts'
-import { configured, modelEndpoint } from '../shared/piRuntime.ts'
+import { modelEndpoint } from '../shared/piRuntime.ts'
 import { extensionBridge } from './extensionBridge.ts'
 import { app, BrowserWindow, dialog, ipcMain, session, safeStorage, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { createScratch, open, request } from '../shared/client.ts'
 import { codeOf, errors, fail } from '../shared/protocol.ts'
@@ -37,6 +38,7 @@ const models = modelManager(join(app.getPath('userData'), 'taichu-model.json'), 
   if (win && !win.isDestroyed()) emit()
 })
 let changingModel = false
+const modelCalls = new Set<AbortController>()
 let win: BrowserWindow
 let dirty = false,
   choosing = false
@@ -60,6 +62,7 @@ const link = workspaceConnection({
     }
   },
   release: () => {
+    for (const request of modelCalls) request.abort()
     approvals.reset()
     views.release()
     revokeMedia?.()
@@ -237,7 +240,9 @@ app
       const live = () =>
         !win.isDestroyed() && trusted(event) && link.online && !choosing && !changingModel
       if (!live()) return { error: errors.CHANGED }
-      const result = await approvals.select(win, version, mode, () => (live() ? link.snapshot : undefined))
+      const result = await approvals.select(win, version, mode, () =>
+        live() ? link.snapshot : undefined,
+      )
       if (live()) emit()
       return result
     })
@@ -272,7 +277,7 @@ app
       changingModel = true
       try {
         const trial = action?.op === 'use' && action.temporary === true
-        if (trial && link.snapshot) fail('CHANGED')
+        if (trial && link.snapshot && link.snapshot.directory !== scratch) fail('CHANGED')
         const result = await models.action(
           action,
           async (endpoint, apply) => {
@@ -330,6 +335,96 @@ app
         emit()
       }
     })
+    ipcMain.handle(
+      'library',
+      async (event, x: import('../shared/composition.ts').LibraryRequest) => {
+        const s = link.snapshot,
+          generation = link.generation
+        const valid = () =>
+          trusted(event) &&
+          link.online &&
+          generation === link.generation &&
+          !choosing &&
+          !changingModel
+        if (
+          !valid() ||
+          !s?.library ||
+          x?.op !== 'library' ||
+          x.epoch !== s.epoch ||
+          x.workspaceId !== s.workspaceId ||
+          x.version !== s.library.version
+        )
+          return { error: errors.PACK_CONFLICT }
+        const controller = new AbortController()
+        if (x.action?.type === 'ask' || x.action?.type === 'plan') modelCalls.add(controller)
+        try {
+          const a = x.action
+          if (a.type === 'remove' || a.type === 'disableAll' || a.type === 'defaults') {
+            const remove = a.type === 'remove'
+            const name = remove
+              ? s.library.entries.find((p) => a.type === 'remove' && p.id === a.id && !p.removed)
+                  ?.name
+              : undefined
+            if (remove && !name) fail('DISABLED')
+            const response = await dialog.showMessageBox(win, {
+              message: remove
+                ? '从全部工作区移除「' + name + '」？'
+                : a.type === 'defaults'
+                  ? '恢复默认能力？'
+                  : '只保留能力包管理器？',
+              detail: remove
+                ? '项目目录和内容将保留。可从回收站恢复，恢复后需重新启用。'
+                : '内置入口影响全部工作区。当前工作区将停用自建包并关闭组合工具授权。已保存的工程和产物保留，停用会撤销相关任务。',
+              buttons: [
+                '取消',
+                remove ? '移至回收站' : a.type === 'defaults' ? '恢复默认' : '全部停用',
+              ],
+              defaultId: 0,
+              cancelId: 0,
+            })
+            if (response.response !== 1) return { cancelled: true }
+            if (!valid()) fail('CHANGED')
+          }
+          if (x.action.type === 'publish') {
+            if (s.directory === scratch) fail('DENIED')
+            const who =
+              x.action.source === 'reply'
+                ? '本条回复'
+                : s.library.entries.find(
+                    (e) => e.enabled && x.action.type === 'publish' && e.id === x.action.id,
+                  )?.name
+            if (!who) fail('DENIED')
+            const answer = await dialog.showMessageBox(win, {
+              message: '发布到当前工作区素材？',
+              detail:
+                who +
+                ' · ' +
+                (x.action.source === 'sheet'
+                  ? '包含已保存的全部内容和对话。'
+                  : '仅保存这条文字回复。'),
+              buttons: ['取消', '保存到素材'],
+              cancelId: 0,
+              defaultId: 0,
+            })
+            if (answer.response !== 1) return {}
+            if (!valid()) fail('CHANGED')
+          }
+          const r = await request(s.directory, x, { summary: true, signal: controller.signal })
+          if (!valid()) fail('CHANGED')
+          if (x.action.type === 'reveal') {
+            if (!r.libraryResult?.output) fail('PACK_STORAGE')
+            shell.showItemInFolder(r.libraryResult.output)
+          }
+          if (r.snapshot.library?.version !== s.library.version) await refresh()
+          return r.libraryResult ?? {}
+        } catch (e) {
+          await refresh()
+          return { error: errors[codeOf(e)] }
+        } finally {
+          modelCalls.delete(controller)
+        }
+      },
+    )
     ipcMain.handle('extension', (event, data) => {
       if (!trusted(event) || !link.online || !link.snapshot) return { error: errors.DENIED }
       const connection = link.generation
@@ -367,13 +462,36 @@ app
       choosing = true
       try {
         if (target === 'temporary') {
-          if (configured()) return await temporary()
-          link.close()
-          notice = ''
-          emit()
-          return 'temporary'
+          return await temporary()
         }
         if (target !== 'open' && target !== 'create') {
+          if (target && typeof target === 'object' && 'newName' in target) {
+            const n = target.newName
+            if (
+              typeof n !== 'string' ||
+              !n.trim() ||
+              n !== n.trim() ||
+              n.length > 60 ||
+              n.startsWith('.') ||
+              /[\\/:\x00-\x1f]/.test(n)
+            )
+              return
+            const parent = join(fs.realpathSync(homedir()), 'Taichu')
+            const root = join(parent, 'Workspaces')
+            try {
+              for (const path of [parent, root]) {
+                if (!fs.existsSync(path)) fs.mkdirSync(path, { mode: 0o700 })
+                if (!fs.lstatSync(path).isDirectory()) fail('DENIED')
+              }
+              const path = join(root, n)
+              fs.mkdirSync(path, { mode: 0o700 })
+              return await attach(path, true)
+            } catch {
+              notice = '无法新建工作区，请检查目录权限或更换名称。'
+              emit()
+              return
+            }
+          }
           const entry = recent.find(
             (item) =>
               item.workspaceId === target?.workspaceId && item.directory === target?.directory,
@@ -392,80 +510,86 @@ app
         choosing = false
       }
     })
-    ipcMain.handle('chat', async (event, target: Workspace, x: ChatRequest | StopChat): Promise<ChatResult> => {
-      const s = link.snapshot
-      if (
-        !trusted(event) ||
-        !s ||
-        !link.online ||
-        choosing ||
-        target?.directory !== s.directory ||
-        target.workspaceId !== s.workspaceId ||
-        x?.workspaceId !== s.workspaceId ||
-        x.epoch !== s.epoch ||
-        (x.op !== 'chat' && x.op !== 'stopChat')
-      )
-        return { error: errors.DENIED }
-      const connection = link.generation
-      const approval = approvals.current(s)
-      if (x.op === 'chat') {
-        if (!s.approvalSupported) return { error: '当前 Core 不支持批准策略，请重启工作区。' }
-        if (x.approval !== undefined || x.approvalVersion !== approval.version)
-          return { error: errors.CHAT_CHANGED }
-        x = { ...x, approval: approval.mode }
-      }
-      const { view, finished, live } = chatEditorBridge(
-        win,
-        x,
-        () =>
-          connection === link.generation &&
-          !win.isDestroyed() &&
-          trusted(event) &&
-          approvals.current(link.snapshot) === approval,
-        trusted,
-      )
-      const relayFailure = models.watchFailure()
-      const sameModel = () =>
-        live() &&
-        x.op === 'chat' &&
-        !!s.agent &&
-        matchesModel(s.agent) &&
-        x.modelGeneration === link.snapshot?.modelGeneration
-      try {
-        const { offer, modelResponded } = await request(s.directory, x, {
-          summary: true,
-          stream: (delta) => {
-            if (live()) win.webContents.send('chat-delta', x.id, delta)
-          },
-          view,
-        })
-        if (!live()) fail('CHANGED')
+    ipcMain.handle(
+      'chat',
+      async (event, target: Workspace, x: ChatRequest | StopChat): Promise<ChatResult> => {
+        const s = link.snapshot
+        if (
+          !trusted(event) ||
+          !s ||
+          !link.online ||
+          choosing ||
+          target?.directory !== s.directory ||
+          target.workspaceId !== s.workspaceId ||
+          x?.workspaceId !== s.workspaceId ||
+          x.epoch !== s.epoch ||
+          (x.op !== 'chat' && x.op !== 'stopChat')
+        )
+          return { error: errors.DENIED }
+        const connection = link.generation
+        const approval = approvals.current(s)
         if (x.op === 'chat') {
-          if (sameModel() && modelResponded === true) models.connection(true)
-          await refresh()
+          if (s.library?.hidden.includes('home')) return { error: errors.DISABLED }
+          if (!s.approvalSupported) return { error: '当前 Core 不支持批准策略，请重启工作区。' }
+          if (x.approval !== undefined || x.approvalVersion !== approval.version)
+            return { error: errors.CHAT_CHANGED }
+          x = { ...x, approval: approval.mode }
         }
-        return { offer }
-      } catch (e) {
-        const code = codeOf(e)
-        if (code === 'CHAT_WAIT') return { deferred: true }
-        if (sameModel() && (code === 'PI_FAILED' || code === 'TIMEOUT')) {
-          models.connection(false)
-          const reason = relayFailure?.()
-          const settings = { page: 'models' as const, id: models.settings.active }
-          if (reason) return { error: reason, settings }
-          if (code === 'TIMEOUT')
-            return { error: '模型响应超时，请重试或切换模型。', settings }
-          if (s.agent?.name === 'Codex')
-            return { error: 'Codex 未返回有效结果，请检查 Magpie 和 Codex CLI。', settings: { page: 'agents' } }
-          if (relayFailure)
-            return { error: '模型未返回有效回复，请检查服务或切换模型。', settings }
-          return { error: errors[code], settings: { page: 'agents' } }
+        const { view, finished, live } = chatEditorBridge(
+          win,
+          x,
+          () =>
+            connection === link.generation &&
+            !win.isDestroyed() &&
+            trusted(event) &&
+            approvals.current(link.snapshot) === approval,
+          trusted,
+        )
+        const relayFailure = models.watchFailure()
+        const sameModel = () =>
+          live() &&
+          x.op === 'chat' &&
+          !!s.agent &&
+          matchesModel(s.agent) &&
+          x.modelGeneration === link.snapshot?.modelGeneration
+        try {
+          const { offer, modelResponded } = await request(s.directory, x, {
+            summary: true,
+            stream: (delta) => {
+              if (live()) win.webContents.send('chat-delta', x.id, delta)
+            },
+            view,
+          })
+          if (!live()) fail('CHANGED')
+          if (x.op === 'chat') {
+            if (sameModel() && modelResponded === true) models.connection(true)
+            await refresh()
+          }
+          return { offer }
+        } catch (e) {
+          const code = codeOf(e)
+          if (code === 'CHAT_WAIT') return { deferred: true }
+          if (sameModel() && (code === 'PI_FAILED' || code === 'TIMEOUT')) {
+            models.connection(false)
+            const reason = relayFailure?.()
+            const settings = { page: 'models' as const, id: models.settings.active }
+            if (reason) return { error: reason, settings }
+            if (code === 'TIMEOUT') return { error: '模型响应超时，请重试或切换模型。', settings }
+            if (s.agent?.name === 'Codex')
+              return {
+                error: 'Codex 未返回有效结果，请检查 Magpie 和 Codex CLI。',
+                settings: { page: 'agents' },
+              }
+            if (relayFailure)
+              return { error: '模型未返回有效回复，请检查服务或切换模型。', settings }
+            return { error: errors[code], settings: { page: 'agents' } }
+          }
+          return { error: code === 'CANCELLED' ? '已停止回复' : errors[code] }
+        } finally {
+          finished.abort()
         }
-        return { error: code === 'CANCELLED' ? '已停止回复' : errors[code] }
-      } finally {
-        finished.abort()
-      }
-    })
+      },
+    )
     ipcMain.handle('thread', async (event, target: Workspace, x: ThreadChange) => {
       const group = archives.get(target?.directory)
       if (
@@ -561,7 +685,7 @@ app
     })
     await win.loadURL(page)
     if (process.argv[2] && !process.argv[2].startsWith('--')) await attach(process.argv[2])
-    else if (configured()) await temporary()
+    else await temporary()
   })
   .catch((e) => {
     console.error(e)

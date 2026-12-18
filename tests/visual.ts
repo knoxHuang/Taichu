@@ -128,12 +128,14 @@ async function captureApp(root: string, expected?: string) {
           assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [width, height])
           hashes[key] = createHash('sha256').update(png).digest('hex')
         }
+        await p.locator('.welcome .composer').waitFor()
         await capture('home')
         await hit('海报构图')
         await p.locator('.markdown').waitFor()
         await capture('chat')
         await hit('设置')
         await hit('归档')
+        await p.locator('.archivePage').waitFor()
         await capture('archives')
         // Keep the settings backdrop independent of the user's local gateway.
         await app.evaluate(() => {
@@ -151,6 +153,7 @@ async function captureApp(root: string, expected?: string) {
         await hit('返回工作台')
         await hit('项目')
         await p.getByLabel('结构化参数').waitFor()
+        await p.locator('.workarea .composer').waitFor()
         await capture('project')
         await hit('能力')
         await capture('catalog')
