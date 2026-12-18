@@ -49,7 +49,15 @@ test('create and recover a composition through the real desktop', async (t) => {
       await p.locator('.packEditor').waitFor()
     }
     await p.locator('.online').waitFor({ timeout: 40000 })
+    const searchHeight = await p
+      .locator('.workspaceList .search')
+      .evaluate((el) => el.getBoundingClientRect().height)
+    assert.equal(searchHeight, 28)
     await nav('新建或打开工作区')
+    assert.equal(
+      await field('工作区名称').evaluate((el) => el.getBoundingClientRect().height),
+      searchHeight,
+    )
     await field('工作区名称').fill('剪辑')
     await hit('创建并切换')
     await p.locator('.workspaceRow').getByText('剪辑').waitFor()
@@ -65,6 +73,14 @@ test('create and recover a composition through the real desktop', async (t) => {
     await hit('返回配置')
     await create('我的清单', 'tasks-demo')
     assert.equal(await field('任务名称 1').count(), 0)
+    const checkFilters = async (page: typeof p) => {
+      const search = await page.locator('.packFilters .search').boundingBox()
+      const filter = await page.getByLabel('筛选状态').boundingBox()
+      assert(search && filter)
+      assert.equal(search.height, filter.height)
+      assert.equal(search.y, filter.y)
+    }
+    await checkFilters(p)
     const project = join(f.home, 'Taichu/Packs/tasks-demo')
     const preview = join(f.home, 'moved')
     fs.cpSync(project, preview, { recursive: true })
@@ -75,6 +91,7 @@ test('create and recover a composition through the real desktop', async (t) => {
       const standalone = await browser.newPage()
       await standalone.goto(pathToFileURL(join(preview, 'index.html')).href)
       await standalone.getByText('新增记录', { exact: true }).click({ timeout: 5000 })
+      await checkFilters(standalone)
       await standalone.getByLabel('任务名称 1').fill('独立项目')
       assert.equal(await standalone.getByLabel('任务名称 1').inputValue(), '独立项目')
       assert(await standalone.evaluate(() => !('taichu' in window)))

@@ -50,16 +50,20 @@
 }
 .workspaceList {
   flex: 0 1 auto;
-  min-height: 69px;
+  --workspace-field: 28px;
+  min-height: calc(var(--workspace-field) + 4px + 33px);
+}
+.workspaceList:has(.workspaceChoices:empty) {
+  min-height: calc(var(--workspace-field) + 4px);
+}
+.workspaceChoices:empty {
+  display: none;
 }
 .workspaceList .search {
   margin: 0 4px 4px;
-  min-height: 28px;
+  min-height: var(--workspace-field);
   --icon: 13px;
-}
-.workspaceList .search input {
-  font-size: 12px;
-  min-height: 25px;
+  font-size: var(--caption);
 }
 .workspaceList form {
   padding: 2px 5px;
@@ -68,7 +72,8 @@
   max-width: 100%;
   width: 100%;
   flex: 1;
-  font-size: 12px;
+  min-height: var(--workspace-field);
+  font-size: var(--caption);
   padding: 3px 5px;
 }
 .workspaceList form small,

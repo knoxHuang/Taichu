@@ -266,40 +266,26 @@
 .liveControl > .line:last-child button.primary {
   margin-left: auto;
 }
-.ask,
-.search {
+.ask {
   display: flex;
   align-items: center;
   border: 1px solid var(--rim);
   border-radius: var(--r);
   background: var(--field);
   min-width: 0;
-}
-.ask {
   padding: 3px 4px 3px 8px;
   gap: 5px;
 }
-.search {
-  gap: 8px;
-  padding: 7px 10px;
-  color: var(--sub);
-  min-height: 34px;
-}
-.ask input,
-.search input {
+.ask input {
   flex: 1;
   outline: none;
   background: none;
   border: 0;
-  padding: 0;
+  padding: 3px;
   min-height: 0;
   color: var(--ink);
 }
-.ask input {
-  padding: 3px;
-}
-.ask:focus-within,
-.search:focus-within {
+.ask:focus-within {
   border-color: var(--sub);
 }
 .details select {

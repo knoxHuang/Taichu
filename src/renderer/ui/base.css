@@ -108,6 +108,7 @@ hr {
 :is(button, select, input, textarea):disabled {
   cursor: default;
 }
+.search,
 select,
 input:where(:not([type='range'], [type='checkbox'], [type='color'])),
 .instructions textarea,
@@ -118,6 +119,28 @@ input:where(:not([type='range'], [type='checkbox'], [type='color'])),
   background: var(--field);
   color: var(--ink);
   min-height: 34px;
+}
+/* The wrapper owns the height. Its input fills the hit area without adding padding. */
+.search {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  padding-block: 0;
+  color: var(--sub);
+}
+.search input {
+  flex: 1;
+  align-self: stretch;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+}
+.search:focus-within {
+  border-color: var(--sub);
 }
 input[type='checkbox'] {
   margin: 0;
