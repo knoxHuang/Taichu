@@ -33,7 +33,6 @@ if (process.env.TAICHU_CPU_COMPOSITING === '1')
   app.commandLine.appendSwitch('disable-gpu-compositing')
 registerMedia()
 let revokeMedia: ReturnType<typeof studioBridge> | undefined
-const page = pathToFileURL(join(import.meta.dirname, '../ui/index.html')).href
 const models = modelManager(join(app.getPath('userData'), 'taichu-model.json'), safeStorage, () => {
   if (win && !win.isDestroyed()) emit()
 })
@@ -184,13 +183,6 @@ function emit() {
   })
   sentTurns = snapshot?.turnsKey
 }
-function trusted(e: IpcMainEvent | IpcMainInvokeEvent) {
-  return (
-    e.sender === win.webContents &&
-    e.senderFrame === win.webContents.mainFrame &&
-    e.senderFrame?.url === page
-  )
-}
 function discard() {
   return (
     !dirty ||
@@ -206,7 +198,23 @@ function discard() {
 app
   .whenReady()
   .then(async () => {
-    const icon = join(import.meta.dirname, '../ui/taichu.png')
+    let ui = join(import.meta.dirname, '../ui')
+    if (!app.isPackaged) {
+      // A later Vite build replaces dist/ui, including chunks this window has yet to load.
+      const copy = fs.realpathSync(fs.mkdtempSync(join(app.getPath('temp'), 'taichu-ui-')))
+      app.once('quit', () => fs.rmSync(copy, { recursive: true, force: true }))
+      fs.cpSync(ui, copy, { recursive: true })
+      ui = copy
+    }
+    const page = pathToFileURL(join(ui, 'index.html')).href
+    function trusted(e: IpcMainEvent | IpcMainInvokeEvent) {
+      return (
+        e.sender === win.webContents &&
+        e.senderFrame === win.webContents.mainFrame &&
+        e.senderFrame?.url === page
+      )
+    }
+    const icon = join(ui, 'taichu.png')
     if (!backgroundTest) app.dock?.setIcon(icon)
     app.once('will-quit', () => models.stop())
     restoreRecent()
