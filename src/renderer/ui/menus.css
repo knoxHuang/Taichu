@@ -531,3 +531,72 @@
 .contextBody {
   padding-bottom: 5px;
 }
+
+/* Keep the actions visible while recent directories scroll. */
+.spacePicker:popover-open {
+  inset: auto;
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 6px;
+  font-size: 13px;
+  --icon: 16px;
+}
+.homeMeta .spacePicker:popover-open {
+  position-try-fallbacks: flip-block;
+  max-height: calc(100% - var(--band) - 14px);
+  min-height: min-content;
+}
+.homeMeta .spacePicker:has(.spaceResults) {
+  min-height: 192px;
+}
+@media (max-height: 700px) {
+  .homeMeta .workspace {
+    max-width: min(100%, 200px);
+  }
+  .homeMeta .spacePicker:popover-open {
+    position-area: right;
+    align-self: anchor-center;
+    max-height: calc(100vh - 60px);
+    margin: 0 0 0 6px;
+  }
+}
+.top .spacePicker:popover-open {
+  margin: 5px 0 0;
+}
+.compactNav .spacePicker:popover-open {
+  position-area: right;
+  align-self: anchor-center;
+}
+.spacePicker label input {
+  min-height: 26px;
+  outline: none;
+}
+.spacePicker hr {
+  flex: none;
+}
+.spacePicker .spaceResults {
+  max-height: 180px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.spacePicker > button .lucide-check,
+.spaceResults button .lucide-check {
+  margin-left: auto;
+}
+.spacePicker button small {
+  max-width: 48%;
+}
+.spacePicker button small + .lucide-check {
+  margin-left: 0;
+}
+.spacePicker form {
+  padding: 4px;
+}
+.spacePicker form input {
+  flex: 1;
+}
+.spacePicker form .icon {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+}

@@ -11,11 +11,11 @@
   width: 100%;
   position: relative;
 }
-.welcome:has(.entry .popup:not([inert])) .intro :is(h1, .mark) {
+.welcome:has(.entry .popup:not([inert]), .spacePicker:popover-open) .intro :is(h1, .mark) {
   opacity: 0;
   translate: 0 -6px;
 }
-.welcome:has(.entry .popup:not([inert])) .ridges {
+.welcome:has(.entry .popup:not([inert]), .spacePicker:popover-open) .ridges {
   opacity: 0.25;
 }
 .welcome:has(.entry .popup) .popup {

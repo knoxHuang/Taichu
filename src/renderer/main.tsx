@@ -14,7 +14,13 @@ import { ApprovalContext } from './ui/ApprovalMenu.tsx'
 import { EditorBinding, type ActiveEditor } from './ui/activeEditor.ts'
 import { Discuss } from './ui/DiscussionSurface.tsx'
 import { PaneDivider } from './ui/PaneDivider.tsx'
-import { WorkspacePicker, WorkspaceMenu, useSection, SectionTitle } from './WorkspacePicker.tsx'
+import {
+  WorkspacePicker,
+  WorkspaceMenu,
+  WorkspaceSwitcher,
+  useSection,
+  SectionTitle,
+} from './WorkspacePicker.tsx'
 import {
   Component,
   lazy,
@@ -168,7 +174,6 @@ function App() {
   const [packId, selectPack] = useState('')
   const drafts = useRef(new Map<string, ReturnType<typeof emptyDraft>>())
   const [, redraw] = useReducer((n) => n + 1, 0)
-  const [spaceRequest, requestSpace] = useReducer((n) => n + 1, 0)
   const capSection = useSection('taichu.capabilities')
   const threadSection = useSection('taichu.threads')
   function go(next: Page) {
@@ -225,7 +230,6 @@ function App() {
   const s = state.snapshot
   const activePage = (id: Entrance) => !s?.library?.hidden.includes(id)
   const chatEntry = activePage('home')
-  const temporaryLabel = chatEntry ? '临时对话' : '临时工作区'
   const localEntries = s?.library?.entries.filter((p) => p.enabled && !p.removed) ?? []
   const local = localEntries.find((p) => p.id === packId)
   const lastModel = useRef(false)
@@ -558,33 +562,8 @@ function App() {
   const canvas = s?.pi
     ? providers.find((p) => p.kind === 'canvas' && p.ready && p.enabled)
     : undefined
-  function revealSpaces() {
-    setSearching(false)
-    setFocused(false)
-    setSidebar('open')
-    setCompact(false)
-    requestSpace()
-  }
-  const picker = (position: 'header' | 'home' | 'switch') => (
-    <div className="where">
-      <button
-        className={position === 'switch' ? 'icon' : 'workspace'}
-        title={s?.directory}
-        disabled={switching}
-        aria-label={position === 'switch' ? '切换工作区' : '选择工作区'}
-        onClick={revealSpaces}
-      >
-        <Folder />
-        {position !== 'switch' && (
-          <>
-            <span className="cut">
-              {state.temporary ? temporaryLabel : s ? name : '选择工作区'}
-            </span>
-            <ChevronDown />
-          </>
-        )}
-      </button>
-    </div>
+  const picker = (compact = false) => (
+    <WorkspaceSwitcher state={state} busy={switching} choose={choose} compact={compact} />
   )
   const persistent = !!s && !state.temporary
   const draft = drafts.current.get(key) ?? emptyDraft()
@@ -734,7 +713,8 @@ function App() {
   const landing = welcome && collapsed && !searching
   const hidden = !inSettings && (inStudio ? focused : collapsed || (editor && focused))
   const toolbar = !searching && collapsed && !inSettings && !focused && !inStudio
-  const topPicker = !landing && !inSettings && !inStudio && (hidden || (!persistent && !welcome))
+  const topPicker =
+    !landing && !inSettings && !inStudio && (hidden || (!welcome && (!persistent || tab === 'home')))
   const turnCount = (!chat.pending || chat.turns.length > 0) && (
     <small className="turnCount">{chat.turns.length} 轮</small>
   )
@@ -774,7 +754,7 @@ function App() {
           </>
         ) : topPicker ? (
           <>
-            {picker('header')}
+            {picker()}
             <ChevronRight />
           </>
         ) : null}
@@ -967,14 +947,13 @@ function App() {
                       </section>
                     </>
                   )}
-                  {compact && !hidden && picker('switch')}
+                  {compact && !hidden && picker(true)}
                   {!hidden && !compact && (
                     <WorkspacePicker
-                      temporaryLabel={temporaryLabel}
+                      temporaryLabel={chatEntry ? '不使用工作区' : '临时工作区'}
                       state={state}
                       busy={switching}
                       choose={choose}
-                      request={spaceRequest}
                     >
                       {persistent && (
                         <>
@@ -1449,11 +1428,11 @@ function App() {
                                 </button>
                               </div>
                             )}
-                          {welcome && !landing && (project || !persistent) && (
+                          {welcome && (
                             <div className="homeMeta">
-                              {!persistent && !hidden && picker('home')}
+                              {picker()}
                               <div className="grow" />
-                              {project && (
+                              {!landing && project && (
                                 <button
                                   aria-label="项目工作空间"
                                   onClick={() => chooseProvider(target)}
@@ -1466,9 +1445,9 @@ function App() {
                             </div>
                           )}
                           {composer}
-                          {welcome && !landing && state.temporary && (
+                          {welcome && !persistent && (
                             <p className="hint">
-                              临时对话 · 退出后清除。选择工作区可保留之后的对话。
+                              退出后清除当前对话。选择工作区可保存之后的对话。
                             </p>
                           )}
                         </div>

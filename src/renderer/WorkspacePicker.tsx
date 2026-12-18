@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useState, useRef, type ReactNode } from 'react'
 import {
   ChevronDown,
   ChevronRight,
@@ -8,6 +8,7 @@ import {
   Plus,
   Check,
   X,
+  Search,
   MessageSquare,
   Ellipsis,
   History,
@@ -120,51 +121,81 @@ export function WorkspaceMenu({
   )
 }
 
+type PickerProps = {
+  state: DesktopState
+  busy: boolean
+  choose: (dest: Destination) => void
+}
+
+function CreateWorkspace({ state, busy, choose, cancel }: PickerProps & { cancel: () => void }) {
+  const [name, setName] = useState('')
+  const issue = !name.trim()
+    ? ''
+    : /[\\/:\x00-\x1f]/.test(name) || name.trim().startsWith('.')
+      ? '请使用有效的目录名'
+      : state.recent.some((x) => nameOf(x) === name.trim())
+        ? '已有同名工作区'
+        : ''
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!busy && !issue && name.trim()) choose({ newName: name.trim() })
+      }}
+    >
+      <div className="line">
+        <input
+          autoFocus
+          aria-label="工作区名称"
+          maxLength={60}
+          placeholder="工作区名称"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              cancel()
+            }
+          }}
+        />
+        <button className="icon" aria-label="创建并切换" disabled={busy || !!issue || !name.trim()}>
+          <Check />
+        </button>
+        <button type="button" className="icon" aria-label="取消创建" onClick={cancel}>
+          <X />
+        </button>
+      </div>
+      <small>{issue || '保存到 ~/Taichu/Workspaces'}</small>
+      <button
+        type="button"
+        className="folderChoice"
+        disabled={busy}
+        aria-label="新建工作区…"
+        onClick={() => choose('create')}
+      >
+        <FolderPlus />
+        另选目录新建…
+      </button>
+    </form>
+  )
+}
+
 export function WorkspacePicker({
   state,
   temporaryLabel,
   busy,
   choose,
   children,
-  request,
-}: {
-  state: DesktopState
-  temporaryLabel: string
-  busy: boolean
-  choose: (dest: Destination) => void
-  children?: ReactNode
-  request: number
-}) {
+}: PickerProps & { temporaryLabel: string; children?: ReactNode }) {
   const section = useSection('taichu.spaces')
-  const [name, add] = useState<string>()
-  const newSpace = useRef<HTMLButtonElement>(null),
-    create = useRef<HTMLInputElement>(null)
+  const [creating, setCreating] = useState(false)
+  const newSpace = useRef<HTMLButtonElement>(null)
   const key = scope(state.snapshot)
   const other = state.recent.filter((x) => scope(x) !== key)
-  const issue =
-    name === undefined || !name.trim()
-      ? ''
-      : /[\\/:\x00-\x1f]/.test(name) || name.trim().startsWith('.')
-        ? '请使用有效的目录名'
-        : state.recent.some((x) => nameOf(x) === name.trim())
-          ? '已有同名工作区'
-          : ''
-  useEffect(() => {
-    add(undefined)
-  }, [key])
-  useEffect(() => {
-    if (request) {
-      section.change(false)
-      add(undefined)
-      requestAnimationFrame(() => newSpace.current?.focus())
-    }
-  }, [request])
-  useEffect(() => {
-    if (name !== undefined) create.current?.focus()
-  }, [name !== undefined, section.closed])
+  useEffect(() => setCreating(false), [key])
   function cancel() {
-    add(undefined)
-    requestAnimationFrame(() => newSpace.current?.focus())
+    setCreating(false)
+    newSpace.current?.focus()
   }
   return (
     <>
@@ -186,56 +217,14 @@ export function WorkspacePicker({
           aria-label="新建或打开工作区"
           onClick={() => {
             section.change(false)
-            add('')
+            setCreating(true)
           }}
         >
           <Plus />
         </button>
       </SectionTitle>
       <div className="workspaceList" id="workspaceList" hidden={section.closed}>
-        {name !== undefined && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!issue && name.trim()) choose({ newName: name.trim() })
-            }}
-          >
-            <div className="line">
-              <input
-                ref={create}
-                aria-label="工作区名称"
-                maxLength={60}
-                placeholder="工作区名称"
-                value={name}
-                onChange={(e) => add(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape' && !e.nativeEvent.isComposing) cancel()
-                }}
-              />
-              <button
-                className="icon"
-                aria-label="创建并切换"
-                disabled={busy || !!issue || !name.trim()}
-              >
-                <Check />
-              </button>
-              <button type="button" className="icon" aria-label="取消创建" onClick={cancel}>
-                <X />
-              </button>
-            </div>
-            <small>{issue || '保存到 ~/Taichu/Workspaces'}</small>
-            <button
-              type="button"
-              className="folderChoice"
-              disabled={busy}
-              aria-label="新建工作区…"
-              onClick={() => choose('create')}
-            >
-              <FolderPlus />
-              另选目录新建…
-            </button>
-          </form>
-        )}
+        {creating && <CreateWorkspace state={state} busy={busy} choose={choose} cancel={cancel} />}
         <div className="workspaceChoices">
           {children}
           {other.map((x) => (
@@ -252,6 +241,150 @@ export function WorkspacePicker({
           )}
         </div>
       </div>
+    </>
+  )
+}
+
+export function WorkspaceSwitcher({
+  state,
+  busy,
+  choose,
+  compact,
+}: PickerProps & { compact: boolean }) {
+  const id = useId()
+  const popup = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  const current = state.temporary ? undefined : state.snapshot
+  function select(dest: Destination) {
+    popup.current?.hidePopover()
+    if (dest === 'temporary' && !current) return
+    if (typeof dest === 'object' && 'directory' in dest && scope(dest) === scope(current)) return
+    choose(dest)
+  }
+  return (
+    <div className="where">
+      <button
+        className={compact ? 'icon' : 'workspace'}
+        title={current?.directory ?? '选择工作区'}
+        disabled={busy}
+        aria-label={compact ? '切换工作区' : '选择工作区'}
+        aria-description={current?.directory ?? '不使用工作区'}
+        aria-expanded={open}
+        popoverTarget={id}
+      >
+        <Folder />
+        {!compact && (
+          <>
+            <span className="cut">{current ? nameOf(current) : '选择工作区'}</span>
+            <ChevronDown />
+          </>
+        )}
+      </button>
+      <div
+        id={id}
+        ref={popup}
+        popover="auto"
+        role="group"
+        aria-label="工作区选择"
+        className={open ? 'popup picker spacePicker' : undefined}
+        onToggle={(e) => setOpen(e.newState === 'open')}
+        onBlur={(e) => {
+          if (e.relatedTarget && !e.currentTarget.parentElement?.contains(e.relatedTarget))
+            e.currentTarget.hidePopover()
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || !['ArrowDown', 'ArrowUp'].includes(e.key)) return
+          const rows = Array.from(
+            e.currentTarget.querySelectorAll<HTMLElement>('input,button:enabled'),
+          )
+          const index = rows.indexOf(e.target as HTMLElement)
+          e.preventDefault()
+          rows[(index + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]?.focus()
+        }}
+      >
+        {open && <WorkspaceOptions state={state} busy={busy} choose={select} />}
+      </div>
+    </div>
+  )
+}
+
+function WorkspaceOptions({ state, busy, choose }: PickerProps) {
+  const [search, find] = useState('')
+  const [creating, setCreating] = useState(false)
+  const query = search.trim().toLowerCase()
+  const matches = state.recent.filter((w) => w.directory.toLowerCase().includes(query))
+  const names = new Set<string>()
+  const duplicates = new Set<string>()
+  for (const w of state.recent) {
+    const name = nameOf(w)
+    if (names.has(name)) duplicates.add(name)
+    names.add(name)
+  }
+  if (creating)
+    return (
+      <CreateWorkspace
+        state={state}
+        busy={busy}
+        choose={choose}
+        cancel={() => setCreating(false)}
+      />
+    )
+  const temporary = !state.snapshot || !!state.temporary
+  return (
+    <>
+      <label className="line">
+        <Search />
+        <input
+          autoFocus
+          placeholder="搜索工作区"
+          aria-label="搜索工作区"
+          value={search}
+          onChange={(e) => find(e.target.value)}
+          onKeyDown={(e) => {
+            if (busy || e.nativeEvent.isComposing) return
+            if (e.key === 'Enter' && matches.length) choose(matches[0])
+          }}
+        />
+      </label>
+      <hr />
+      <div className="spaceResults">
+        {matches.map((w) => {
+          const name = nameOf(w)
+          const selected = scope(w) === scope(state.snapshot)
+          return (
+            <button
+              key={scope(w)}
+              title={w.directory}
+              aria-current={selected}
+              disabled={busy}
+              onClick={() => choose(w)}
+            >
+              <Folder />
+              <span className="cut">{name}</span>
+              {duplicates.has(name) && (
+                <small className="cut">{w.directory.split('/').at(-2) || '/'}</small>
+              )}
+              {selected && <Check />}
+            </button>
+          )
+        })}
+        {!matches.length && <small>{query ? '无匹配工作区' : '暂无最近工作区'}</small>}
+      </div>
+      <hr />
+      <button disabled={busy} onClick={() => setCreating(true)}>
+        <Plus />
+        新建工作区
+      </button>
+      <button disabled={busy} onClick={() => choose('open')}>
+        <FolderOpen />
+        打开工作区…
+      </button>
+      <hr />
+      <button aria-current={temporary} disabled={busy} onClick={() => choose('temporary')}>
+        <X />
+        不使用工作区
+        {temporary && <Check />}
+      </button>
     </>
   )
 }
