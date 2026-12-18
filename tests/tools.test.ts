@@ -335,7 +335,6 @@ test(
       assert.equal(f.manifest().turns.length, 7)
       // Stop after native approval but before the ordinary draw reply arrives.
       await hit('新对话')
-      await hit('展开侧栏')
       await hit('项目')
       await level.waitFor()
       const flag = join(f.home, 'hold-3')

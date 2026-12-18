@@ -551,9 +551,9 @@ function App() {
   }
   function openChat(id?: string) {
     if (busy) return
-    if (!id) setSidebar('auto')
     chat.select(id ?? crypto.randomUUID())
     focusInput()
+    if (!id && !hidden) setSidebar('open')
   }
   const canvas = s?.pi
     ? providers.find((p) => p.kind === 'canvas' && p.ready && p.enabled)

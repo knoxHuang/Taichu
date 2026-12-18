@@ -1103,7 +1103,6 @@ test('VideoPack desktop: declining a local job sends nothing, comparing and adop
     await page.getByLabel('生成尺寸').selectOption('288')
     const seed = await page.getByLabel('随机种子').inputValue()
     await hit('新对话')
-    await hit('展开侧栏')
     await page.getByLabel('对话消息').fill('讨论车站灯光')
     // Full access must still ask before sending a generation job to the video service.
     await dialogs(true)

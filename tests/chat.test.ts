@@ -12,7 +12,7 @@ import { chatPrompt } from '../src/core/chatPrompt.ts'
 import { workspace } from '../src/core/store.ts'
 import type { ChatTurn } from '../src/shared/protocol.ts'
 
-async function launch(f: ReturnType<typeof fixture>, mode: string) {
+async function launch(f: ReturnType<typeof fixture>, mode: string, expandSidebar = true) {
   const app = await _electron.launch({
     args: ['dist/desktop/main.js', f.dir, '--user-data-dir=' + join(f.home, mode)],
     env: f.env as Record<string, string>,
@@ -26,7 +26,7 @@ async function launch(f: ReturnType<typeof fixture>, mode: string) {
   const hit = (name: string) => page.getByRole('button', { name, exact: true }).click()
   try {
     await page.locator('.online').waitFor()
-    await hit('展开侧栏')
+    if (expandSidebar) await hit('展开侧栏')
   } catch (e) {
     await app.close()
     throw e
@@ -115,11 +115,10 @@ test(
     })
     const core = f.core()
     await core.ready
-    const { app, page, hit } = await launch(f, 'stream')
+    const { app, page, hit } = await launch(f, 'stream', false)
     try {
       const input = page.getByRole('textbox', { name: '对话消息' })
       await page.emulateMedia({ reducedMotion: 'no-preference' })
-      await hit('新对话')
       await page.locator('aside').waitFor({ state: 'hidden' })
       await input.fill('第一轮问题')
       const file = join(f.home, 'reference.txt')
@@ -241,6 +240,8 @@ test(
         })
       await hit('新对话')
       assert.equal(await page.locator('.answer').count(), 0)
+      assert(await page.getByRole('button', { name: '新对话', exact: true }).isVisible())
+      assert.equal(await page.locator('aside').getAttribute('aria-hidden'), 'false')
       await input.press('ArrowUp')
       assert.equal(await input.inputValue(), '')
       await input.fill('另一段对话')
