@@ -38,7 +38,7 @@ const models = modelManager(join(app.getPath('userData'), 'taichu-model.json'), 
   if (win && !win.isDestroyed()) emit()
 })
 let changingModel = false
-const modelCalls = new Set<AbortController>()
+const modelCalls = new Map<string, AbortController>()
 let win: BrowserWindow
 let dirty = false,
   choosing = false
@@ -62,7 +62,7 @@ const link = workspaceConnection({
     }
   },
   release: () => {
-    for (const request of modelCalls) request.abort()
+    for (const request of modelCalls.values()) request.abort()
     approvals.reset()
     views.release()
     revokeMedia?.()
@@ -335,9 +335,12 @@ app
         emit()
       }
     })
+    ipcMain.on('stop-library', (event, id) => {
+      if (trusted(event)) modelCalls.get(id)?.abort()
+    })
     ipcMain.handle(
       'library',
-      async (event, x: import('../shared/composition.ts').LibraryRequest) => {
+      async (event, x: import('../shared/composition.ts').LibraryRequest, callId?: string) => {
         const s = link.snapshot,
           generation = link.generation
         const valid = () =>
@@ -356,7 +359,13 @@ app
         )
           return { error: errors.PACK_CONFLICT }
         const controller = new AbortController()
-        if (x.action?.type === 'ask' || x.action?.type === 'plan') modelCalls.add(controller)
+        const model = x.action?.type === 'ask' || x.action?.type === 'plan'
+        if (model) {
+          callId ??= randomUUID()
+          if (typeof callId !== 'string' || !/^[a-f0-9-]{36}$/.test(callId) || modelCalls.has(callId))
+            return { error: errors.DENIED }
+          modelCalls.set(callId, controller)
+        }
         try {
           const a = x.action
           if (a.type === 'remove' || a.type === 'disableAll' || a.type === 'defaults') {
@@ -421,7 +430,7 @@ app
           await refresh()
           return { error: errors[codeOf(e)] }
         } finally {
-          modelCalls.delete(controller)
+          if (model && callId) modelCalls.delete(callId)
         }
       },
     )

@@ -1,12 +1,17 @@
 import { useId } from 'react'
-import { tokenCount, type Snapshot } from '../../shared/protocol.ts'
-import type { Chat } from './useChat.ts'
-import type { turnInfo } from './TurnInfo.tsx'
+import { tokenCount, type ContextUsage } from '../../shared/protocol.ts'
 
-type Info = ReturnType<typeof turnInfo>
+export type ComposerInfo = {
+  label: string
+  rule: string
+  details: string
+  local?: boolean
+  warn?: boolean
+  history?: boolean
+}
 const tokens = (n: number) => (n >= 1000 ? +(n / 1000).toFixed(1) + 'K' : String(n))
 
-type Meter = {
+export type Meter = {
   ratio?: number
   level: 'normal' | 'warning' | 'high' | 'unknown'
   label: string
@@ -16,25 +21,34 @@ type Meter = {
   source?: string
 }
 
-export function contextWindow(chat: Chat, info: Info, s?: Snapshot, modelLimit?: number): Meter {
+export function contextWindow({
+  reading,
+  modelLimit,
+  agent,
+  pending,
+  hasHistory,
+  blocked,
+}: {
+  reading?: ContextUsage
+  modelLimit?: number
+  agent?: string
+  pending: boolean
+  hasHistory: boolean
+  blocked?: Pick<ComposerInfo, 'rule' | 'details'>
+}): Meter {
   const unavailable = (label: string, amount: string): Meter => ({
     level: 'unknown',
     label,
     amount,
   })
-  if (info.local) return unavailable('不发模型', '本轮在本机处理，不请求模型。')
-  if (info.mode === 'blocked') return unavailable(info.rule, info.details)
-
-  const last = chat.turns.at(-1)
-  const reading = s?.contextUsage?.[chat.thread]
-  const matched = s?.agent && last && reading?.turn === last.id
-  const runtime = matched ? tokenCount(reading.limit) : undefined
+  if (blocked) return unavailable(blocked.rule, blocked.details)
+  const runtime = tokenCount(reading?.limit)
   const limit = runtime ?? tokenCount(modelLimit)
   const capacity = limit ? '窗口容量 ' + tokens(limit) + ' Token' : '窗口容量未提供'
   // Zero describes an empty conversation only. A missing receipt is never a zero reading.
-  const used = !last && !chat.pending ? 0 : matched ? tokenCount(reading.used) : undefined
+  const used = !hasHistory && !pending ? 0 : tokenCount(reading?.used)
   if (used === undefined)
-    return unavailable(chat.pending ? '等待模型返回用量' : '暂无用量记录', capacity)
+    return unavailable(pending ? '等待模型返回用量' : '暂无用量记录', capacity)
   if (!limit || used > limit)
     return used === 0
       ? unavailable('已用 0 Token', capacity)
@@ -53,8 +67,8 @@ export function contextWindow(chat: Chat, info: Info, s?: Snapshot, modelLimit?:
     amount: '已用 ' + tokens(used) + '，共 ' + tokens(limit) + ' Token',
     exact: used.toLocaleString('en-US') + ' / ' + limit.toLocaleString('en-US') + ' Token',
     source: runtime
-      ? '上次请求 · ' + s?.agent?.name + ' 报告的窗口'
-      : (last ? '上次请求' : '新对话') + ' · 模型标注容量',
+      ? '上次请求 · ' + agent + ' 报告的窗口'
+      : (hasHistory ? '上次请求' : '新对话') + ' · 模型标注容量',
   }
 }
 
@@ -65,7 +79,7 @@ export function ContextButton({
   show,
 }: {
   meter: Meter
-  info: Info
+  info: ComposerInfo
   active: boolean
   show: () => void
 }) {

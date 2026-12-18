@@ -65,16 +65,76 @@ test('create and recover a composition through the real desktop', async (t) => {
     await hit('创建并切换')
     await p.locator('.workspaceRow').getByText('剪辑').waitFor()
     await shot('home')
-    await wizard()
+    const bar = p.locator('.composer .controls')
+    const checkComposer = async (label: string, send: string) => {
+      await field(label).waitFor()
+      for (const name of ['添加', '批准策略', '查看上下文', send])
+        assert(await bar.getByRole('button', { name, exact: true }).isVisible(), name)
+      assert.equal(await btn(send).isDisabled(), true)
+      await field(label).fill('保留输入')
+      await field(label).press('Shift+Enter')
+      assert.equal(await field(label).inputValue(), '保留输入\n')
+      await hit('查看上下文')
+      await p.locator('.contextSummary').waitFor()
+      await p.keyboard.press('Escape')
+      await hit('批准策略')
+      await p.locator('.approvalPanel:popover-open').waitFor()
+      await p.keyboard.press('Escape')
+      await hit('添加')
+      await p.getByRole('group', { name: '添加菜单' }).waitFor()
+      const chosen = p.waitForEvent('filechooser')
+      await hit('插入文本文件')
+      await (
+        await chosen
+      ).setFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('补充内容') })
+      await p.waitForFunction(() =>
+        document
+          .querySelector<HTMLTextAreaElement>('.packComposer textarea')
+          ?.value.endsWith('补充内容'),
+      )
+      await bar.locator('.engine').click()
+      const picker = p.locator('.modelPicker')
+      await picker.waitFor()
+      assert(
+        await picker.evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          return r.x >= 0 && r.right <= innerWidth && r.top >= 34 && r.bottom <= innerHeight
+        }),
+      )
+      await p.keyboard.press('Escape')
+      if (!live) {
+        await field(label).press('Enter')
+        assert(await btn(send).isDisabled())
+      }
+      assert.match(await field(label).inputValue(), /保留输入/)
+      await field(label).fill('')
+      assert(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth))
+    }
+    await nav('创建能力包')
+    await field('需求描述').waitFor()
+    await shot('prompt')
+    await checkComposer('需求描述', '生成方案')
+    await hit('手动选择模板')
     await shot('wizard')
     await p.locator('.templateGrid button').filter({ hasText: '数据管理' }).click()
     await field('对话面板').check()
     await shot('configure')
     await hit('先试用')
+    await checkComposer('助手消息', '发送给助手')
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(775, 540),
+    )
+    await p.waitForFunction(() => innerWidth === 775)
+    await checkComposer('助手消息', '发送给助手')
+    await shot('narrow')
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(1280, 800),
+    )
     await hit('新增记录')
     await field('任务名称 1').fill('仅试用')
     await hit('返回配置')
     await create('我的清单', 'tasks-demo')
+    await checkComposer('助手消息', '发送给助手')
     assert.equal(await field('任务名称 1').count(), 0)
     const checkFilters = async (page: typeof p) => {
       const search = await page.locator('.packFilters .search').boundingBox()
@@ -98,6 +158,8 @@ test('create and recover a composition through the real desktop', async (t) => {
       await standalone.getByLabel('任务名称 1').fill('独立项目')
       assert.equal(await standalone.getByLabel('任务名称 1').inputValue(), '独立项目')
       assert(await standalone.evaluate(() => !('taichu' in window)))
+      assert(await standalone.getByLabel('发送给助手').isDisabled())
+      assert(await standalone.locator('.composer .contextButton').isVisible())
     } finally {
       await browser.close()
     }
@@ -151,7 +213,7 @@ test('create and recover a composition through the real desktop', async (t) => {
       await create('我的助手', 'study-agent')
       await field('助手消息').fill('只回答数字。二十三加上十九等于多少？')
       await hit('发送给助手')
-      await p.locator('.packTurn').waitFor({ timeout: 93000 })
+      await p.locator('.packTurn div:not([role])').waitFor({ timeout: 93000 })
       assert.match(await p.locator('.packTurn div').innerText(), /42|四十二/)
       await hit('保存内容')
       await p.getByText('已保存 · 1').waitFor()

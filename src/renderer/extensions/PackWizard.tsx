@@ -9,8 +9,10 @@ import {
   type Template,
   type Part,
 } from '../../shared/composition.ts'
-import type { Snapshot } from '../../shared/protocol.ts'
+import type { Snapshot, ContextUsage } from '../../shared/protocol.ts'
 import { libraryCall, packIcons } from './libraryClient.ts'
+import type { ModelControls } from '../ui/ComposerModels.tsx'
+import { PackComposer } from './PackComposer.tsx'
 import { PackEditor } from './PackEditor.tsx'
 
 import type { Draft } from './wizardDraft.ts'
@@ -83,6 +85,7 @@ function Preview({ pack }: { pack: Composition }) {
   )
 }
 export function PackWizard({
+  connection,
   s,
   draft,
   update,
@@ -90,6 +93,7 @@ export function PackWizard({
   created,
   temporary,
 }: {
+  connection: ModelControls
   s: Snapshot
   draft: Draft
   update: (d: Draft) => void
@@ -100,11 +104,14 @@ export function PackWizard({
   const [busy, wait] = useState(false),
     [error, warn] = useState(''),
     [preview, test] = useState(false)
+  const [lastPlan, record] = useState<{ generation?: string; usage?: ContextUsage }>()
+  const planning = useRef<AbortController | null>(null)
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
+      planning.current?.abort()
     }
   }, [])
   const { ai, step, text, plans, selected, enable } = draft
@@ -132,12 +139,19 @@ export function PackWizard({
     })
   }
   async function plan() {
+    if (busy || !s.nativeTools || !text.trim()) return
+    const controller = (planning.current = new AbortController())
     wait(true)
-    const r = await libraryCall(s, { type: 'plan', text })
+    warn('')
+    const r = await libraryCall(s, { type: 'plan', text }, controller.signal)
     if (!mounted.current) return
+    planning.current = null
     wait(false)
-    if (r.plan) choose(r.plan, 'ai:' + text)
-    else warn(r.error || '没有生成可用方案。')
+    if (controller.signal.aborted) return
+    if (r.plan) {
+      record({ generation: s.modelGeneration, usage: r.usage })
+      choose(r.plan, 'ai:' + text)
+    } else warn(r.error || '没有生成可用方案。')
   }
   async function create() {
     wait(true)
@@ -148,7 +162,8 @@ export function PackWizard({
     if (r.error) warn(r.error)
     else created(target, enable)
   }
-  if (preview) return <PackEditor preview s={s} pack={pack} back={() => test(false)} />
+  if (preview)
+    return <PackEditor preview connection={connection} s={s} pack={pack} back={() => test(false)} />
   const duplicate =
     !!pack && s.library?.entries.some((p) => p.id === pack.id || p.name === pack.name.trim())
   const tools = pack?.kind === 'tool'
@@ -205,31 +220,15 @@ export function PackWizard({
             </div>
             {ai ? (
               <>
-                <div className="packPrompt">
-                  <textarea
-                    disabled={busy}
-                    aria-label="需求描述"
-                    value={text}
-                    maxLength={1000}
-                    placeholder="例如，我想管理团队任务，按负责人搜索、按进度筛选。"
-                    onChange={(e) => change({ text: e.target.value })}
-                  />
-                  <div className="line">
-                    <small className="grow">
-                      {s.nativeTools
-                        ? s.agent?.model + ' · 本机推理'
-                        : '请先连接直连本机模型，或使用手动模板'}
-                    </small>
-                    <button
-                      disabled={busy || !text.trim() || !s.nativeTools}
-                      className="primary"
-                      onClick={plan}
-                    >
-                      {busy ? '正在生成…' : '生成方案'}
-                      <ArrowRight />
-                    </button>
-                  </div>
-                </div>
+                <PackComposer
+                  connection={connection}
+                  value={text}
+                  set={(text) => change({ text })}
+                  send={plan}
+                  usage={lastPlan?.generation === s.modelGeneration ? lastPlan?.usage : undefined}
+                  stop={busy ? () => planning.current?.abort() : undefined}
+                  details="仅将需求描述发送给本机模型。生成方案后，需确认才能创建。"
+                />
                 <h3>试试这些需求</h3>
                 <div className="templateGrid">
                   {samples.map(([name, body]) => (

@@ -1,27 +1,19 @@
-import { ContextButton, contextWindow, ContextSummary } from './ContextWindow.tsx'
+import { contextWindow, ContextSummary } from '../ui/ContextWindow.tsx'
+import { ComposerBar } from '../ui/ComposerBar.tsx'
+import type { ModelControls } from '../ui/ComposerModels.tsx'
+import { useComposerMenu } from '../ui/useComposerMenu.ts'
 import { ContextInfo, turnInfo } from './TurnInfo.tsx'
 import { compactPick, compactReason } from './shortcuts.ts'
-import { useShortcuts, type Menu } from './ShortcutMenu.tsx'
-import { useOverlay } from '../ui/motion.ts'
-import { ApprovalMenu } from '../ui/ApprovalMenu.tsx'
+import { useShortcuts } from './ShortcutMenu.tsx'
 import { useInputHistory } from '../ui/useInputHistory.ts'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { DesktopState } from '../../desktop/bridge.ts'
+import { useLayoutEffect, useRef } from 'react'
 import type { Provider } from '../../shared/protocol.ts'
 import {
-  ArrowUp,
-  Bot,
-  Search,
-  Square,
-  Check,
-  ChevronDown,
   ChevronLeft,
-  ChevronRight,
   FileText,
   Cpu,
   Lightbulb,
   Paperclip,
-  Plus,
   Sparkles,
   AtSign,
   ListCollapse,
@@ -29,45 +21,32 @@ import {
   Settings,
   X,
 } from 'lucide-react'
-import {
-  compatible,
-  agentNames,
-  inferenceLabel,
-  matchesModelQuery,
-  modelSource,
-  type ModelAction,
-} from '../../shared/models.ts'
-import { ModelIcon } from '../ui/Icons.tsx'
+import { inferenceLabel, modelSource } from '../../shared/models.ts'
 import type { Chat } from './useChat.ts'
 
 type Props = {
   chat: Chat
   editor: boolean
-  state: DesktopState
+  connection: ModelControls
   busy: boolean
   manage: () => void
   onProvider: (p: Provider) => void
-  models: (locate?: string) => void
-  agents: () => void
-  selectModel: (action: Extract<ModelAction, { op: 'use' }> | { op: 'check'; id: string }) => void
   newChat: () => void
   settings: () => void
   discard: () => void
 }
 export function Composer({
   chat,
-  state,
+  connection,
   busy,
   editor,
   manage,
   onProvider,
-  models,
-  agents,
-  selectModel,
   discard,
   newChat,
   settings,
 }: Props) {
+  const { state, models, agents } = connection
   const s = state.snapshot
   const current = state.models?.entries.find((m) => m.id === state.models?.active)
   const location = inferenceLabel(current, s?.agent?.remote)
@@ -75,15 +54,25 @@ export function Composer({
   const browse = useInputHistory(text, chat.edit, chat.previousInputs)
   const canChat = !!s?.chatEnabled && state.online && !chat.isArchived
   const info = turnInfo(chat, s, canChat)
-  const meter = contextWindow(chat, info, s, current && state.models?.contextWindow)
+  const reading = s?.contextUsage?.[chat.thread]
+  const meter = contextWindow({
+    reading: s?.agent && reading?.turn === chat.turns.at(-1)?.id ? reading : undefined,
+    modelLimit: current && state.models?.contextWindow,
+    agent: s?.agent?.name,
+    pending: !!chat.pending,
+    hasHistory: !!chat.turns.length,
+    blocked: info.local
+      ? { rule: '不发模型', details: '本轮在本机处理，不请求模型。' }
+      : info.mode === 'blocked'
+        ? info
+        : undefined,
+  })
   const compactDisabled = compactReason(chat)
   const native = picks.some((p) => p.item === '/tools')
   const compact = picks.some((p) => p.item === '/compact')
-  const popup = useOverlay<Menu>()
+  const controls = useComposerMenu(busy)
+  const { root, field, files, popup, run } = controls
   const { active: menu, show: setMenu } = popup
-  const root = useRef<HTMLDivElement>(null)
-  const field = useRef<HTMLTextAreaElement>(null)
-  const files = useRef<HTMLInputElement>(null)
   const shortcuts = useShortcuts(chat, s, canChat, field, popup, (row) => {
     if (row.provider) return onProvider(row.provider)
     switch (row.action) {
@@ -123,60 +112,12 @@ export function Composer({
       field.current?.focus({ preventScroll: true })
     wasPending.current = !!chat.pending
   }, [chat.pending, chat.input.retry])
-  function run(action: () => void) {
-    setMenu(null)
-    action()
-  }
-  useEffect(() => {
-    function outside(e: Event) {
-      if (!menu) return
-      const target = e.target as HTMLElement
-      if (!root.current?.contains(target) || !target.closest('.popup,[aria-expanded]'))
-        setMenu(null)
-    }
-    function keys(e: KeyboardEvent) {
-      if (e.isComposing || document.querySelector('dialog[open]')) return
-      if (
-        menu &&
-        menu !== 'choices' &&
-        (e.key === 'ArrowDown' || e.key === 'ArrowUp') &&
-        root.current?.querySelector('.popup')?.contains(e.target as Node)
-      ) {
-        e.preventDefault()
-        const options = Array.from(
-          root.current.querySelectorAll<HTMLButtonElement>('.popup button:enabled'),
-        )
-        const i = options.indexOf(e.target as HTMLButtonElement)
-        const next = e.key === 'ArrowDown' ? i + 1 : i < 0 ? options.length - 1 : i - 1
-        options[(next + options.length) % options.length]?.focus()
-      }
-      if (e.key === 'Escape' && menu) {
-        e.preventDefault()
-        setMenu(null)
-        field.current?.focus()
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'u' && !busy) {
-        e.preventDefault()
-        setMenu(null)
-        files.current?.click()
-      }
-    }
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('focusin', outside)
-    window.addEventListener('keydown', keys)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('focusin', outside)
-      window.removeEventListener('keydown', keys)
-    }
-  }, [menu, busy, setMenu])
   function add(input: HTMLInputElement) {
     if (!input.files?.length) return
     chat.add(Array.from(input.files))
     input.value = ''
     field.current?.focus()
   }
-  const more = menu === 'choices' || menu === 'files'
   function remove(i: number) {
     chat.setPicks(
       text,
@@ -228,7 +169,33 @@ export function Composer({
       )}
       <ChatError chat={chat} online={canChat} models={models} agents={agents} />
       <div className="composeBlock">
-        <div className="composer">
+        <ComposerBar
+          controls={controls}
+          connection={connection}
+          info={info}
+          meter={meter}
+          busy={busy}
+          locked={busy || chat.inFlight}
+          add={() => shortcuts.open('+')}
+          sendLabel="发送消息"
+          send={() => chat.send()}
+          canSend={canSend}
+          stop={chat.pending ? chat.stop : undefined}
+          stopping={chat.pending?.stopping}
+          extra={
+            chat.input.plan && (
+              <button
+                aria-label="关闭计划模式"
+                title="关闭计划模式"
+                className="icon planning"
+                disabled={busy}
+                onClick={() => chat.togglePlan()}
+              >
+                <Lightbulb />
+              </button>
+            )
+          }
+        >
           {!!picks.length && (
             <div className="pickChips">
               {picks.map(({ item, label, description }, i) => {
@@ -305,7 +272,9 @@ export function Composer({
                   : chat.pending
                     ? chat.pending.stopping
                       ? '正在停止…'
-                      : '继续输入，回车引导 · ⌥ 回车排队'
+                      : s?.steering
+                        ? '继续输入，回车引导 · ⌥ 回车排队'
+                        : '继续输入，回车排队…'
                     : canChat
                       ? editor
                         ? '继续讨论这幅作品…'
@@ -358,120 +327,7 @@ export function Composer({
               }
             }}
           />
-          <div className="line controls">
-            <button
-              className="icon"
-              title="添加 · / 命令 · $ 技能 · @ 引用"
-              aria-label="添加"
-              disabled={busy}
-              aria-expanded={more}
-              onClick={() => (more ? setMenu(null) : shortcuts.open('+'))}
-            >
-              <Plus />
-            </button>
-            <ApprovalMenu rule={info.rule} details={info.details} onOpen={() => setMenu(null)} />
-            {chat.input.plan && (
-              <button
-                aria-label="关闭计划模式"
-                title="关闭计划模式"
-                className="icon planning"
-                disabled={busy}
-                onClick={() => chat.togglePlan()}
-              >
-                <Lightbulb />
-              </button>
-            )}
-            <div className="grow" />
-            <ContextButton
-              meter={meter}
-              info={info}
-              active={menu === 'context'}
-              show={() => setMenu(menu === 'context' ? null : 'context')}
-            />
-            {s && (!state.temporary||s.agent) ? (
-              <div className="model">
-                <button
-                  className="engine"
-                  title={
-                    [
-                      s.agent?.name,
-                      current && modelSource(current),
-                      s.agent?.model,
-                      s.agent && location,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ') || '切换模型'
-                  }
-                  aria-expanded={menu === 'models'}
-                  disabled={busy || chat.inFlight}
-                  onClick={() => setMenu(menu === 'models' ? null : 'models')}
-                >
-                  <span
-                    className="light"
-                    data-state={
-                      !state.online || state.models?.health === 'offline'
-                        ? 'offline'
-                        : s.agent && !info.local && location !== '本机推理'
-                          ? 'remote'
-                          : s.agent
-                            ? 'local'
-                            : 'unset'
-                    }
-                  />
-                  {s.agent && (
-                    <small className={info.local || location === '本机推理' ? '' : 'remoteLabel'}>
-                      {info.local ? '本机处理' : location}
-                    </small>
-                  )}
-                  <span className="cut">
-                    {!state.online
-                      ? '重新连接中'
-                      : s.agent
-                        ? (s.agent.name === 'Codex' ? 'Codex' : 'Pi') +
-                          ' · ' +
-                          (current?.provider === 'Magpie' ? 'Magpie · ' : '') +
-                          s.agent.model
-                        : '选择模型'}
-                  </span>
-                  <ChevronDown />
-                </button>
-              </div>
-            ) : (
-              <button onClick={() => models()} disabled={busy}>
-                <Cpu />
-                选择模型
-              </button>
-            )}
-            {chat.pending && (
-              <button
-                className="icon send"
-                aria-label="停止回复"
-                title="停止回复（Esc）"
-                disabled={chat.pending.stopping}
-                onClick={chat.stop}
-              >
-                <Square size={15} fill="currentColor" />
-              </button>
-            )}
-            {(!chat.pending || canSend) && (
-              <button
-                className="icon send"
-                aria-label="发送消息"
-                title={
-                  chat.pending
-                    ? s?.steering
-                      ? '发送引导（Enter） · 排队（⌥ Enter）'
-                      : '排队（Enter）'
-                    : '发送消息（Enter）'
-                }
-                disabled={!canSend}
-                onClick={() => void chat.send()}
-              >
-                <ArrowUp />
-              </button>
-            )}
-          </div>
-        </div>
+        </ComposerBar>
         <input
           type="file"
           accept=".txt,.md,.csv,.srt,.json"
@@ -551,38 +407,6 @@ export function Composer({
             </div>
           </div>
         )}
-        {popup.value === 'models' && (
-          <div {...popup.props} className="popup modelPicker" role="group" aria-label="选择模型">
-            <ModelChoices
-              state={state}
-              disabled={busy || chat.inFlight || !state.online}
-              choose={(action) =>
-                run(() => {
-                  if (action) selectModel(action)
-                })
-              }
-            />
-            <hr />
-            {state.models?.health === 'offline' && state.models.active && (
-              <button
-                onClick={() => run(() => selectModel({ op: 'check', id: state.models!.active! }))}
-              >
-                <RotateCcw />
-                重新连接
-              </button>
-            )}
-            <button onClick={() => run(models)}>
-              <Settings />
-              管理模型
-              <ChevronRight />
-            </button>
-            <button onClick={() => run(agents)}>
-              <Bot />
-              管理 Agent
-              <ChevronRight />
-            </button>
-          </div>
-        )}
         {popup.value === 'files' && (
           <div {...popup.props} className="popup">
             <button onClick={() => shortcuts.open('+')}>
@@ -610,7 +434,7 @@ function ChatError({
   online,
   models,
   agents,
-}: Pick<Props, 'chat' | 'models' | 'agents'> & { online: boolean }) {
+}: Pick<Props, 'chat'> & Pick<ModelControls, 'models' | 'agents'> & { online: boolean }) {
   if (!chat.input.error || chat.pending) return null
   const stopped = chat.input.error === '已停止回复'
   const target = chat.input.settings
@@ -630,120 +454,5 @@ function ChatError({
         </button>
       )}
     </div>
-  )
-}
-
-function ModelChoices({
-  state,
-  disabled,
-  choose,
-}: {
-  state: DesktopState
-  disabled: boolean
-  choose: (action?: Parameters<Props['selectModel']>[0]) => void
-}) {
-  const [query, search] = useState('')
-  const settings = state.models
-  const active = settings?.active
-  const runner = state.snapshot?.agent?.name === 'Codex' ? 'codex' : 'pi'
-  const choices = (['pi', 'codex'] as const).flatMap((agent) => {
-    const installed = settings?.agents.find((a) => a.id === agent)
-    if (!installed?.installed || installed.issue) return []
-    return (settings?.entries ?? [])
-      .filter((m) => compatible(agent, m))
-      .map((item) => ({ agent, item }))
-  })
-  const priority = (row: (typeof choices)[number]) =>
-    row.item.id !== active ? 0 : row.agent === runner ? 1 : 2
-  // An exact runner token selects the runner, not the 'pi' inside Magpie
-  // or the codex/ prefix of a model available through both runners.
-  const tokens = query.trim().toLowerCase().split(/\s+/)
-  const byRunner = tokens.find((word) => word === 'pi' || word === 'codex')
-  const terms = tokens.filter((word) => word !== byRunner).join(' ')
-  const rows = choices
-    .filter(
-      ({ item, agent }) =>
-        (!byRunner || agent === byRunner) &&
-        matchesModelQuery(
-          terms,
-          agentNames[agent],
-          item.name,
-          item.modelId,
-          modelSource(item),
-          item.provider,
-          inferenceLabel(item),
-        ),
-    )
-    .sort((a, b) => priority(b) - priority(a))
-  return (
-    <>
-      {choices.length > 0 && (
-        <label className="shortcutSearch">
-          <Search />
-          <input
-            autoFocus
-            type="search"
-            value={query}
-            aria-label="搜索模型或 Agent"
-            placeholder="搜索模型、来源或 Agent"
-            onChange={(e) => search(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.repeat) {
-                e.preventDefault()
-                e.currentTarget
-                  .closest('.modelPicker')
-                  ?.querySelector<HTMLButtonElement>('.modelOptions button:enabled')
-                  ?.click()
-              }
-            }}
-          />
-        </label>
-      )}
-      <div className="modelOptions" key={query}>
-        {!rows.length && (
-          <small>{choices.length ? '未找到匹配的组合。' : '请先添加模型并检查 Agent。'}</small>
-        )}
-        {rows.map(({ item, agent }) => {
-          const selected = item.id === active && agent === runner
-          const same = item.id === active && !selected
-          const scope = !state.snapshot?.agent
-            ? '开始对话'
-            : agent !== runner
-              ? '新对话 · 保留草稿'
-              : '沿用本对话'
-          const source = modelSource(item)
-          return (
-            <button
-              key={agent + item.id}
-              disabled={disabled}
-              aria-pressed={selected}
-              aria-label={[
-                agentNames[agent],
-                item.name,
-                source,
-                inferenceLabel(item),
-                selected ? '使用中' : scope,
-              ].join(' · ')}
-              title={item.modelId + ' · ' + source + ' · ' + scope}
-              onClick={() => choose(selected ? undefined : { op: 'use', id: item.id, agent })}
-            >
-              <ModelIcon item={item} />
-              <span className="grow comboText">
-                <span className="comboName">{item.name}</span>
-                <small>
-                  {source} · {inferenceLabel(item)}
-                </small>
-              </span>
-              <span className="comboAgent">
-                {agentNames[agent]}
-                {same ? ' · 同模型' : ''}
-                <small>{selected ? '使用中' : scope}</small>
-              </span>
-              {selected && <Check />}
-            </button>
-          )
-        })}
-      </div>
-    </>
   )
 }

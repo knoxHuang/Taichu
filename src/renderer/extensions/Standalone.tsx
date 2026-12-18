@@ -4,6 +4,8 @@ import { validComposition } from '../../shared/composition.ts'
 import { PackEditor } from './PackEditor.tsx'
 import '../ui/tokens.css'
 import '../ui/base.css'
+import '../ui/composer.css'
+import '../ui/menus.css'
 import './composition.css'
 
 const root = createRoot(document.getElementById('project')!)

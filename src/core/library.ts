@@ -322,10 +322,14 @@ export function library(
       }
       const ctrl = (pending = new AbortController())
       try {
+        let usage: LibraryResult['usage']
         const answer = await askModel(input, AbortSignal.any([signal, ctrl.signal]), {
           kind: 'chat',
           system,
           onText: () => {},
+          onUsage: (value) => {
+            usage = value
+          },
         })
         current(x)
         if (
@@ -336,7 +340,7 @@ export function library(
           fail('CHANGED')
         if (a.type === 'ask') {
           if (!a.preview && document(a.id).base !== a.base) fail('PACK_CONFLICT')
-          return { output: answer }
+          return { output: answer, usage }
         }
         try {
           const p = JSON.parse(
@@ -346,7 +350,7 @@ export function library(
               .replace(/\s*\x60{3}$/, ''),
           )
           if (validPlan(p))
-            return { plan: { name: p.name.trim(), kind: p.kind, parts: p.parts, todo: p.todo } }
+            return { plan: { name: p.name.trim(), kind: p.kind, parts: p.parts, todo: p.todo }, usage }
         } catch {}
         fail('PACK_INVALID')
       } finally {

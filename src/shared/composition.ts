@@ -169,7 +169,8 @@ export type LibraryRequest = {
   action: LibraryAction
 }
 export type LibraryResult = {
-  cancelled?:boolean
+  cancelled?: boolean
+  usage?: { used: number; limit?: number }
   error?: string
   plan?: Plan
   output?: string

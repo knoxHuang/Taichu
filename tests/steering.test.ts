@@ -71,10 +71,15 @@ test(
         await input.press(key)
       }
       const trace = () => fs.readFileSync(join(f.home, 'rpc.log'), 'utf8')
+      const action = p.locator('.controls .send')
+      const original = await action.elementHandle()
       await send('先写一个故事')
       await p.locator('.answer').getByText('正在写1').waitFor()
       assert(await input.isEditable())
-      await send('换成海边')
+      await input.fill('换成海边')
+      assert.equal(await action.count(), 1)
+      assert.equal(await original.evaluate((el) => el.getAttribute('aria-label')), '停止回复')
+      await input.press('Enter')
       for (let n = 0; n < 100 && !trace().includes('steer queued'); n++) await sleep(20)
       assert.match(trace(), /steer queued/)
       await send('补一句结尾', 'Alt+Enter')
@@ -84,6 +89,7 @@ test(
       release()
       await p.locator('.answer').getByText('回复3').waitFor()
       await p.getByText('3 轮', { exact: true }).waitFor()
+      assert.equal(await original.evaluate((el) => el.getAttribute('aria-label')), '发送消息')
       assert.equal(await input.inputValue(), '未发送的新草稿')
       assert.deepEqual(
         f.manifest().turns.map((v: { text: string; reply: string }) => [v.text, v.reply]),

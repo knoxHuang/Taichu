@@ -1,5 +1,5 @@
-import { useEffect, useState, useRef } from 'react'
-import { ArrowUp, Check, Plus, Search, Sparkles, Trash2 } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react'
+import { Check, Plus, Search, Sparkles, Trash2 } from 'lucide-react'
 import {
   components,
   initialSheet,
@@ -7,8 +7,9 @@ import {
   type Composition,
   type Sheet,
 } from '../../shared/composition.ts'
-import type { Snapshot } from '../../shared/protocol.ts'
-import { useInputHistory } from '../ui/useInputHistory.ts'
+import type { Snapshot, ContextUsage } from '../../shared/protocol.ts'
+import type { ModelControls } from '../ui/ComposerModels.tsx'
+import { PackComposer } from './PackComposer.tsx'
 import { libraryCall } from './libraryClient.ts'
 
 type PanelProps = { pack: Composition; sheet: Sheet; edit: (patch: Partial<Sheet>) => void }
@@ -302,6 +303,7 @@ function TextTool({ pack, s, preview }: { pack: Composition; s?: Snapshot; previ
 }
 
 function Assistant({
+  connection,
   pack,
   edit,
   sheet,
@@ -310,55 +312,104 @@ function Assistant({
   side,
   preview,
   context,
-}: PanelProps & { context: string; s?: Snapshot; base: number; side: boolean; preview: boolean }) {
+}: PanelProps & {
+  connection?: ModelControls
+  context: string
+  s?: Snapshot
+  base: number
+  side: boolean
+  preview: boolean
+}) {
   const [index, select] = useState(0),
     [value, set] = useState(''),
-    [busy, wait] = useState(false),
+    [queue, updateQueue] = useState<string[]>([]),
+    [held, hold] = useState<string[]>([]),
     [error, warn] = useState('')
   const thread = sheet.chats[index] || []
-  const history = useInputHistory(value, set, () => thread.map((t) => t.ask).reverse())
-  const request = useRef(0),
-    scroll = useRef<HTMLDivElement>(null)
+  const active = useRef<AbortController | null>(null)
+  const scroll = useRef<HTMLDivElement>(null)
+  const readings = useMemo(
+    () => new WeakMap<typeof thread, ContextUsage>(),
+    [s?.epoch, s?.modelGeneration],
+  )
+  const drafts = useRef(new Map<number, { value: string; held: string[] }>())
+  function switchThread(next: number) {
+    drafts.current.set(index, { value, held })
+    const draft = drafts.current.get(next)
+    set(draft?.value ?? '')
+    hold(draft?.held ?? [])
+    warn('')
+    select(next)
+  }
+  const busy = !!queue.length
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
-  }, [thread.length, index])
-  useEffect(
-    () => () => {
-      request.current++
-    },
-    [sheet, index, context, base, s?.epoch, s?.library?.version, s?.modelGeneration],
-  )
-  useEffect(
-    () => wait(false),
-    [sheet, index, context, base, s?.epoch, s?.modelGeneration, s?.library?.version],
-  )
+  }, [thread.length, index, busy])
 
-  async function send(text: string) {
-    const ask = text.trim()
-    if (!s || !ask || busy) return
-    const seq = ++request.current
-    wait(true)
-    warn('')
-    const r = await libraryCall(s, {
-      type: 'ask',
-      id: pack.id,
-      base,
-      text: ask,
-      context,
-      history: thread.slice(-3),
-      ...(preview ? { preview: pack } : {}),
-    })
-    if (seq !== request.current) return
-    wait(false)
-    if (!r.output) {
-      warn(r.error ?? '没有收到回复。')
-      return
-    }
-    const chats = sheet.chats.slice()
-    chats[index] = [...thread, { ask, answer: r.output }]
-    edit({ chats })
-    set('')
+  function stop() {
+    active.current?.abort()
+    active.current = null
+    if (!busy) return
+    updateQueue([])
+    if (!value) set(queue[0])
+    hold((old) => [...old, ...queue.slice(value ? 0 : 1)])
   }
+  // Never carry queued messages across a change to their source material or model.
+  useLayoutEffect(() => {
+    stop()
+    return () => active.current?.abort()
+  }, [
+    sheet.rows,
+    sheet.notes,
+    index,
+    context,
+    base,
+    s?.epoch,
+    s?.library?.version,
+    s?.modelGeneration,
+  ])
+
+  function send(text: string) {
+    const ask = text.trim()
+    if (!s?.nativeTools || !connection?.state.online || !ask) return
+    warn('')
+    updateQueue((old) => [...old, ask])
+    if (text === value) set('')
+  }
+  // Only the head runs. A successful reply becomes history for the next request.
+  useEffect(() => {
+    const ask = queue[0]
+    if (!s || !ask || active.current) return
+    const controller = (active.current = new AbortController())
+    void libraryCall(
+      s,
+      {
+        type: 'ask',
+        id: pack.id,
+        base,
+        text: ask,
+        context,
+        history: thread.slice(-3),
+        ...(preview ? { preview: pack } : {}),
+      },
+      controller.signal,
+    ).then((r) => {
+      if (controller.signal.aborted) return
+      active.current = null
+      if (!r.output) {
+        warn(r.error ?? '没有收到回复。')
+        return
+      }
+      const chats = sheet.chats.slice()
+      chats[index] = [...thread, { ask, answer: r.output }]
+      if (r.usage) readings.set(chats[index], r.usage)
+      edit({ chats })
+      updateQueue((old) => old.slice(1))
+    })
+  }, [queue, thread])
+  useLayoutEffect(() => {
+    if (error) stop()
+  }, [error])
   return (
     <>
       {pack.parts.includes('history') && (
@@ -366,9 +417,8 @@ function Assistant({
           <button
             disabled={busy || !thread.length}
             onClick={() => {
-              select(sheet.chats.length)
+              switchThread(sheet.chats.length)
               edit({ chats: [...sheet.chats, []] })
-              set('')
             }}
           >
             <Plus />
@@ -379,10 +429,7 @@ function Assistant({
               key={i}
               disabled={busy}
               aria-pressed={i === index}
-              onClick={() => {
-                select(i)
-                set('')
-              }}
+              onClick={() => switchThread(i)}
             >
               <span className="cut">{t[0]?.ask || '未命名对话'}</span>
             </button>
@@ -391,7 +438,7 @@ function Assistant({
       )}
       <div className={'packAssistant' + (side ? ' secondary' : '')}>
         <div className="packMessages" ref={scroll}>
-          {!thread.length && (
+          {!thread.length && !busy && (
             <div className="empty">
               <Sparkles />
               <h2>{side ? '讨论当前内容' : '有什么可以帮你？'}</h2>
@@ -417,47 +464,59 @@ function Assistant({
               <div>{answer}</div>
             </div>
           ))}
-          {busy && <p role="status">正在生成…</p>}
+          {busy && (
+            <div className="packTurn">
+              <p>{queue[0]}</p>
+              <div role="status">正在生成…</div>
+            </div>
+          )}
         </div>
         {error && <p role="alert">{error}</p>}
-        <small>
-          {!s
-            ? '独立预览不连接模型'
-            : s.nativeTools
-              ? '本机对话 · 最近三轮' + (side ? '和当前内容前 4000 字' : '')
-              : '请先在设置中连接直连本机模型'}
-        </small>
-        <div className="line">
-          <textarea
-            value={value}
-            disabled={busy}
-            aria-label="助手消息"
-            placeholder="输入消息…"
-            maxLength={2000}
-            onChange={(e) => set(e.target.value)}
-            onKeyDown={(e) => {
-              history(e)
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                void send(value)
-              }
-            }}
-          />
-          <button
-            className="primary"
-            aria-label="发送给助手"
-            disabled={!s?.nativeTools || busy || !value.trim()}
-            onClick={() => send(value)}
-          >
-            <ArrowUp />
-          </button>
-        </div>
+        {(queue.length > 1 || held.length > 0) && (
+          <div className="followUps">
+            {queue.slice(1).map((text, i) => (
+              <div className="line" key={i}>
+                <small>等待发送</small>
+                <span className="cut grow">{text}</span>
+              </div>
+            ))}
+            {held.map((text, i) => (
+              <div className="line" key={i}>
+                <small>未发送</small>
+                <span className="cut grow">{text}</span>
+                <button
+                  onClick={() => {
+                    hold(held.flatMap((t, j) => (i !== j ? [t] : value ? [value] : [])))
+                    set(text)
+                  }}
+                >
+                  恢复草稿
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <PackComposer
+          key={index}
+          connection={connection}
+          value={value}
+          set={set}
+          send={() => send(value)}
+          stop={busy ? stop : undefined}
+          history={thread.map((t) => t.ask).reverse()}
+          usage={readings.get(thread)}
+          details={
+            '只向本机模型发送当前问题、助手说明和最近三轮对话' +
+            (side ? '，以及当前内容的前 4000 字。' : '。')
+          }
+        />
       </div>
     </>
   )
 }
 
 export function PackEditor({
+  connection,
   s,
   pack,
   preview = false,
@@ -466,6 +525,7 @@ export function PackEditor({
   allowPublish,
 }: {
   allowPublish?: boolean
+  connection?: ModelControls
   s?: Snapshot
   pack: Composition
   preview?: boolean
@@ -586,7 +646,10 @@ export function PackEditor({
                   <Notes context={setContext} {...{ sheet, pack, edit }} />
                 ))}
               {assistant && (
-                <Assistant {...{ pack, s, sheet, edit, preview, base, context }} side={panel} />
+                <Assistant
+                  {...{ connection, pack, s, sheet, edit, preview, base, context }}
+                  side={panel}
+                />
               )}
               {!panel && !assistant && (
                 <p className="empty">空白项目已就绪。可在独立项目中继续开发。</p>

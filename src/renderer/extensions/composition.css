@@ -295,7 +295,7 @@
   margin-top: 8px;
 }
 .wizardStart {
-  width: min(100%, 790px);
+  width: min(100%, var(--reading));
   margin: 3vh auto 0;
   text-align: center;
 }
@@ -327,30 +327,48 @@
   background: var(--raised);
   color: var(--ink);
 }
-.packPrompt {
-  background: var(--raised);
-  box-shadow: var(--shadow);
-  border: 1px solid var(--rim);
-  border-radius: 16px;
-  padding: 15px;
-}
-.packPrompt:focus-within {
-  border-color: var(--tint);
-}
-.packPrompt textarea,
-.packAssistant textarea {
-  width: 100%;
-  min-height: 88px;
-  padding: 0;
-  font-size: 15px;
-  line-height: 1.7;
-  resize: none;
-}
-.packPrompt textarea:focus-visible {
-  outline: none;
-}
-.packPrompt small {
+.packComposer {
+  flex: none;
+  min-width: 0;
   text-align: left;
+}
+.packComposer .packHint {
+  display: block;
+  margin: 6px 3px 0;
+}
+.wizardStart .packComposer .popup {
+  position-area: bottom span-right;
+  align-self: start;
+  margin: 6px 0 0;
+  max-height: min(400px, 100% - 16px);
+}
+.wizardStart .packComposer :is(.modelPicker, .contextPanel) {
+  position-area: bottom span-left;
+}
+.wizardStart .packComposer .shortcutSearch {
+  display: flex;
+  margin: 0;
+}
+.secondary .packAdd {
+  position-area: top span-left;
+  justify-self: end;
+}
+.packAssistant .popup {
+  width: min(336px, 100vw - 24px);
+}
+@container (width >= 260px) {
+  .packComposer .controls .ruleButton span {
+    display: inline;
+  }
+}
+@container (width < 335px) {
+  .packComposer .engine small {
+    display: none;
+  }
+  .packComposer .model {
+    flex: auto;
+    justify-content: end;
+  }
 }
 .templateGrid {
   display: grid;
@@ -498,20 +516,6 @@
   width: 25px;
   height: 25px;
   color: var(--accent);
-}
-.packAssistant > small {
-  margin: 6px 0;
-  color: var(--sub);
-}
-.packAssistant > .line {
-  padding: 12px;
-  align-items: flex-end;
-  background: var(--raised);
-  border-radius: 13px;
-}
-.packAssistant textarea {
-  min-height: 56px;
-  font-size: 14px;
 }
 .packTurn {
   white-space: pre-wrap;

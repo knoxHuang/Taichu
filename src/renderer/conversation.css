@@ -63,12 +63,6 @@
   width: 100%;
   position: relative;
 }
-.homeinput .composer {
-  padding: 12px 12px 10px;
-  box-shadow: var(--edge), var(--shadow);
-  background: linear-gradient(165deg, #ffffff0c, transparent 42%), var(--raised);
-  border-radius: 16px;
-}
 .homeMeta {
   margin-bottom: 6px;
   --icon: 14px;
@@ -235,93 +229,6 @@ article:not(:hover, :focus-within) .retry {
   max-height: 45vh;
   flex: none;
 }
-.composer {
-  container-type: inline-size;
-  border: 1px solid var(--rim);
-  background: linear-gradient(150deg, #ffffff05, transparent), var(--raised);
-  border-radius: var(--radius);
-  padding: 9px 10px;
-  box-shadow:
-    var(--edge),
-    0 2px 5px #0002;
-  transition: border-color var(--speed);
-}
-.composer:has(textarea:focus) {
-  border-color: color-mix(in srgb, var(--sub) 40%, var(--rim));
-}
-.composer textarea {
-  width: 100%;
-  display: block;
-  resize: none;
-  padding: 0 3px;
-  min-height: 25px;
-  max-height: round(down, 95px, 1lh);
-  field-sizing: content;
-  outline: none;
-  line-height: 1.6;
-  caret-color: var(--accent);
-}
-.standalone textarea,
-.homeinput textarea {
-  min-height: 34px;
-  font-size: var(--body);
-}
-.controls {
-  gap: 4px;
-  margin-top: 6px;
-  --icon: 15px;
-}
-.controls .icon {
-  --button: 27px;
-}
-.controls .send {
-  border-radius: var(--cap);
-  background-color: var(--accent);
-  color: var(--field);
-  box-shadow:
-    inset 0 1px #ffffff66,
-    0 1px 3px #0003;
-}
-.controls .send:hover:enabled {
-  background: color-mix(in srgb, var(--accent), white 17%);
-  color: #141912;
-}
-.send svg {
-  stroke-width: 2;
-}
-.controls .send:disabled {
-  opacity: 0.56;
-  color: var(--text);
-  background-color: #ffffff1a;
-  box-shadow: none;
-}
-.controls .planning {
-  color: var(--accent);
-}
-.model {
-  min-width: 0;
-  max-width: min(50%, 272px);
-  display: flex;
-}
-.model button {
-  font-size: var(--caption);
-  color: var(--sub);
-  max-width: 100%;
-  padding-inline: 6px;
-  --icon: 13px;
-}
-.engine:is(:focus-visible, [aria-expanded='true']) {
-  outline: none;
-  background-color: var(--hover);
-  color: var(--ink);
-}
-.editing .model button {
-  gap: 5px;
-  padding-inline: 3px;
-}
-.remoteLabel {
-  color: var(--warning);
-}
 .references {
   margin: 0 2px 8px;
 }
@@ -371,10 +278,6 @@ article:not(:hover, :focus-within) .retry {
   padding: 5px 14px;
   background: #c7ef810e;
   color: var(--accent);
-}
-/* Keep the draft unobstructed, even when the conversation is centered. */
-.composeBlock {
-  anchor-name: --composer;
 }
 @media (max-height: 614px) {
   .welcome:has(.references, .pickChips, .resumePreview) .intro {
@@ -588,40 +491,4 @@ article:not(:hover, :focus-within) .retry {
 
 .entry:has(.shortcutInfo:not([inert])) .historyNotice {
   visibility: hidden;
-}
-.controls .turnButton {
-  padding-inline: 6px;
-  gap: 5px;
-  color: var(--sub);
-  font-size: var(--caption);
-}
-.controls .turnButton[aria-expanded='true'] {
-  color: var(--ink);
-  background: var(--hover);
-}
-.engine small {
-  flex: none;
-}
-@container (width < 430px) {
-  .controls .turnButton {
-    padding-inline: 5px;
-  }
-}
-@container (width < 335px) {
-  .controls .ruleButton span {
-    display: none;
-  }
-  .controls {
-    gap: 2px;
-  }
-  .controls .engine {
-    gap: 4px;
-    padding-inline: 2px;
-  }
-  .engine .lucide-chevron-down {
-    display: none;
-  }
-  .controls:has(.planning, .send + .send) .engine .cut {
-    display: none;
-  }
 }

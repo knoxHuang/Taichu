@@ -8,7 +8,7 @@
 
 [Core 验证](framework/composition/core.ts)检查两个独立项目、拒绝非法声明、工具授权、原号回读、跨工作区撤权和冷启动。 [桌面验证](framework/composition/desktop.ts)从侧栏新建工作区，试用、创建、移走项目副本并在独立浏览器打开，核对保存、发布、回收站和只保留管理器。模型分支再验证向导推荐及助手实际答复，不代表其他模型或其他指令的准确率。
 
-[长列表](framework/composition/lists.ts)检查 40 个工作区、100 条对话、60 个测试能力和 57 个组合项目。要独立验证工具回传，运行 `TAICHU_PI_DIR="$HOME/.taichu/local-ai/pi" node --test experiments/framework/composition/pi.ts`。[工具实验](framework/composition/pi.ts)使用真实 Pi 与受控回环服务，观察工具名、下一条请求中的去重结果和撤权后的目录。它不测试模型自主选工具的准确率。
+[长列表](framework/composition/lists.ts)检查 40 个工作区、100 条对话、60 个测试能力和 57 个组合项目。运行 `TAICHU_PI_DIR="$HOME/.taichu/local-ai/pi" node --test experiments/framework/composition/composer.ts`，用真实 Pi 和本机模拟回复核对生成方案、排队、用量与停止。要独立验证工具回传，运行 `TAICHU_PI_DIR="$HOME/.taichu/local-ai/pi" node --test experiments/framework/composition/pi.ts`。[工具实验](framework/composition/pi.ts)使用真实 Pi 与受控回环服务，观察工具名、下一条请求中的去重结果和撤权后的目录。它不测试模型自主选工具的准确率。
 
 ## 当前基座
 

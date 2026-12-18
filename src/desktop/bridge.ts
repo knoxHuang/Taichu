@@ -113,7 +113,9 @@ export type ChatResult = {
 export interface Desktop {
   library(
     request: import('../shared/composition.ts').LibraryRequest,
+    callId?: string,
   ): Promise<import('../shared/composition.ts').LibraryResult>
+  stopLibrary(callId: string): void
   setApproval(version: string, mode: ApprovalMode): Promise<{ error?: string; cancelled?: true }>
   studio(
     scope: import('../shared/studio.ts').StudioScope,

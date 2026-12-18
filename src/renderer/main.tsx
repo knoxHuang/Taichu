@@ -9,6 +9,7 @@ import { SidebarSearch } from './SidebarSearch.tsx'
 import { Records } from './Records.tsx'
 import { overlayOpen, rearrangeCards, useOverlay } from './ui/motion.ts'
 import { ConversationSurface } from './chat/ConversationSurface.tsx'
+import type { ModelControls } from './ui/ComposerModels.tsx'
 import { ApprovalContext } from './ui/ApprovalMenu.tsx'
 import { EditorBinding, type ActiveEditor } from './ui/activeEditor.ts'
 import { Discuss } from './ui/DiscussionSurface.tsx'
@@ -70,6 +71,7 @@ import { useInstructions } from './settings/useInstructions.ts'
 import './ui/tokens.css'
 import './ui/base.css'
 import './style.css'
+import './ui/composer.css'
 import './conversation.css'
 import './ui/menus.css'
 import './ui/dialog.css'
@@ -626,29 +628,33 @@ function App() {
       }
     />
   )
+  const connection: ModelControls = {
+    state,
+    busy: switching,
+    models: (id) => {
+      locateModel(id)
+      settings('models')
+    },
+    agents: () => settings('agents'),
+    selectModel: (action) =>
+      run(async () => {
+        const result = await api.model(action)
+        if (result.error) warn(result.error)
+        else if (tab === 'home' || tab === 'project') focusInput()
+        else document.querySelector<HTMLTextAreaElement>('.packComposer textarea')?.focus()
+      }),
+  }
   const composer = (
     <Composer
       chat={chat}
       key={key + chat.thread}
-      state={state}
+      connection={connection}
       busy={busy}
       editor={editor}
       newChat={() => openChat()}
       settings={() => settings('general')}
       manage={manage}
       onProvider={(p) => chooseProvider(p.id)}
-      models={(id) => {
-        locateModel(id)
-        settings('models')
-      }}
-      agents={() => settings('agents')}
-      selectModel={(action) =>
-        run(async () => {
-          const result = await api.model(action)
-          if (result.error) warn(result.error)
-          else focusInput()
-        })
-      }
       discard={() => show('放弃草稿')}
     />
   )
@@ -1143,6 +1149,7 @@ function App() {
               <PageBoundary key={tab} back={manage}>
                 {tab === 'createPack' && s?.library && (
                   <Wizard
+                    connection={connection}
                     key={key}
                     s={s}
                     temporary={!!state.temporary}
@@ -1162,6 +1169,7 @@ function App() {
                 )}
                 {tab === 'localPack' && s && local && (
                   <LocalEditor
+                    connection={connection}
                     key={key + local.id}
                     s={s}
                     pack={local}
