@@ -86,6 +86,7 @@ test(
     const payloads: string[] = []
     let failing = true
     let gatewayUp = true
+    let gatewayLimit: number | undefined
     let omitSecond = false
     const seen: string[] = []
     const token = 'mock-key-' + crypto.randomUUID()
@@ -105,6 +106,7 @@ test(
             data: ids.map((id) => ({
               id,
               context_window: id === 'custom-model' ? 10000 : undefined,
+              context_length: id === 'codex/two' ? gatewayLimit : undefined,
             })),
           }),
         )
@@ -177,6 +179,8 @@ test(
       await hit('保存并试用')
       await page.locator('.engine').getByText(/分镜/).waitFor()
       assert.equal(await field.inputValue(), '保留离线草稿')
+      await page.getByRole('button', { name: '查看上下文' }).hover()
+      assert.match(await page.getByRole('tooltip').innerText(), /已用 0 Token/)
       assert.equal(payloads.slice().length, 0)
       await field.fill('')
       await page.locator('.engine').click()
@@ -229,6 +233,9 @@ test(
           const chat = page.getByRole('textbox', { name: '对话消息' })
           await chat.fill('/context')
           await chat.press('Enter')
+          const summary = await page.locator('.contextSummary').innerText()
+          assert.match(summary, /0% 已用[\s\S]*已用 0，共 10K Token[\s\S]*剩余 100%/)
+          assert.doesNotMatch(summary, /上次请求|用量未知/)
           await hit('查看上下文详情')
           await page
             .locator('.shortcutInfo')
@@ -395,12 +402,16 @@ test(
           assert.equal(await chat.inputValue(), question)
           assert.equal(payloads.length, before)
           gatewayUp = true
+          gatewayLimit = 20000
           await hit('重试')
           await page.getByText('2 轮', { exact: true }).waitFor()
           assert.equal(payloads.length, before + 1)
           assert.equal(JSON.parse(payloads.at(-1)!).model, 'codex/two')
           assert.match(payloads.at(-1)!, /网关恢复后重试/)
           assert.equal(await page.locator('.chatError').count(), 0)
+          await ring.hover()
+          await tip.getByText('已用 3.7K，共 20K Token').waitFor()
+          assert.match(await tip.innerText(), /18% 已用/)
 
           // The Codex CLI sometimes precedes its first message with tool metadata.
           // Only the original instructions and the final user message may cross the relay.

@@ -223,15 +223,32 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
     if (!selected) return
     try {
       const chosen = library.runner ?? 'pi'
-      running = await start(selected, chosen)
-      runner = chosen
-      selectModel(running.endpoint)
-      active = selected
+      activate(selected, await start(selected, chosen))
+      void recoverWindow()
     } catch {
       warning = '未能启动已保存的模型。请选择其他模型或检查配置。'
     }
   }
 
+  // Older Magpie profiles lack capacity. Read local metadata without delaying activation.
+  async function recoverWindow() {
+    const connection = running
+    const profile = library.profiles.find((p) => p.id === active)
+    if (
+      !connection ||
+      connection.contextWindow ||
+      profile?.provider !== 'Magpie' ||
+      tokenCount(profile.contextWindow)
+    )
+      return
+    if (!(await magpieAvailable(profile.baseUrl)) || running !== connection) return
+    const list = await listModels(profile.baseUrl, 'magpie-taichu').catch(() => undefined)
+    const limit = list?.windows?.get(profile.modelId)
+    if (limit && running === connection && library.profiles.includes(profile)) {
+      connection.contextWindow = limit
+      changed()
+    }
+  }
   function activate(id: string, connection: Connection) {
     selectModel(connection.endpoint)
     if (running !== connection) running?.stop()
@@ -455,6 +472,7 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
       if (candidate.alive?.() === false) fail('MODEL_FAILED')
       if (x.op === 'use' || repair) {
         activate(x.id, candidate)
+        void recoverWindow()
         if (!override)
           try {
             persist({ ...library, selected: active, runner })
@@ -482,11 +500,12 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
   return {
     get settings(): ModelSettings {
       const profile = library.profiles.find((p) => p.id === active)
-      const contextWindow = running?.contextWindow ?? tokenCount(profile?.contextWindow)
+      const contextWindow = tokenCount(profile?.contextWindow) ?? running?.contextWindow
       return { entries: entries(), active, error: warning, health, agents, runner, contextWindow }
     },
     watchFailure: () => running?.watchFailure?.(),
     connection(ok: boolean) {
+      if (ok && health !== 'online') void recoverWindow()
       health = ok ? 'online' : 'offline'
       changed()
     },

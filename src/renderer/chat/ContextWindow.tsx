@@ -6,38 +6,45 @@ import type { turnInfo } from './TurnInfo.tsx'
 type Info = ReturnType<typeof turnInfo>
 const tokens = (n: number) => (n >= 1000 ? +(n / 1000).toFixed(1) + 'K' : String(n))
 
-export function contextWindow(chat: Chat, info: Info, s?: Snapshot, modelLimit?: number) {
+type Meter = {
+  ratio?: number
+  level: 'normal' | 'warning' | 'high' | 'unknown'
+  label: string
+  amount: string
+  remaining?: string
+  exact?: string
+  source?: string
+}
+
+export function contextWindow(chat: Chat, info: Info, s?: Snapshot, modelLimit?: number): Meter {
+  const unavailable = (label: string, amount: string): Meter => ({
+    level: 'unknown',
+    label,
+    amount,
+  })
+  if (info.local) return unavailable('不发模型', '本轮在本机处理，不请求模型。')
+  if (info.mode === 'blocked') return unavailable(info.rule, info.details)
+
   const last = chat.turns.at(-1)
   const reading = s?.contextUsage?.[chat.thread]
-  const matched =
-    s?.agent && last && reading?.turn === last.id && !info.local && info.mode !== 'blocked'
-  const used = matched ? tokenCount(reading.used) : undefined
+  const matched = s?.agent && last && reading?.turn === last.id
   const runtime = matched ? tokenCount(reading.limit) : undefined
   const limit = runtime ?? tokenCount(modelLimit)
-  if (!used || !limit || used > limit) {
-    const reason = info.local
-      ? '本轮在本机处理，不请求模型。'
-      : info.mode === 'blocked'
-        ? info.details
-        : chat.pending
-          ? '正在等待模型返回用量。'
-          : used
-            ? '上次请求使用 ' + tokens(used) + ' Token，窗口容量未知。'
-            : !last
-              ? '发送消息后，根据模型返回的用量显示。'
-              : '暂无上次请求的用量记录。'
-    return {
-      ratio: undefined,
-      level: 'unknown',
-      label: info.local ? '不发模型' : used ? '容量未知' : '用量未知',
-      amount: reason,
-    }
-  }
+  const capacity = limit ? '窗口容量 ' + tokens(limit) + ' Token' : '窗口容量未提供'
+  // Zero describes an empty conversation only. A missing receipt is never a zero reading.
+  const used = !last && !chat.pending ? 0 : matched ? tokenCount(reading.used) : undefined
+  if (used === undefined)
+    return unavailable(chat.pending ? '等待模型返回用量' : '暂无用量记录', capacity)
+  if (!limit || used > limit)
+    return used === 0
+      ? unavailable('已用 0 Token', capacity)
+      : unavailable('容量未知', '上次请求使用 ' + tokens(used) + ' Token，窗口容量未知。')
   const ratio = used / limit
   const percent = Math.floor((100 * used) / limit)
+  const tiny = ratio > 0 && ratio < 0.01
   const nearFull = ratio > 0.99 && ratio < 1
-  const taken = percent === 0 ? '<1%' : nearFull ? '>99%' : percent + '%'
-  const left = percent === 0 ? '>99%' : nearFull ? '<1%' : 100 - percent + '%'
+  const taken = tiny ? '<1%' : nearFull ? '>99%' : percent + '%'
+  const left = tiny ? '>99%' : nearFull ? '<1%' : 100 - percent + '%'
   return {
     ratio,
     level: ratio >= 0.9 ? 'high' : ratio >= 0.7 ? 'warning' : 'normal',
@@ -45,10 +52,11 @@ export function contextWindow(chat: Chat, info: Info, s?: Snapshot, modelLimit?:
     remaining: '剩余 ' + left,
     amount: '已用 ' + tokens(used) + '，共 ' + tokens(limit) + ' Token',
     exact: used.toLocaleString('en-US') + ' / ' + limit.toLocaleString('en-US') + ' Token',
-    source: runtime ? '上次请求 · ' + s?.agent?.name + ' 报告的窗口' : '上次请求 · 模型标注容量',
+    source: runtime
+      ? '上次请求 · ' + s?.agent?.name + ' 报告的窗口'
+      : (last ? '上次请求' : '新对话') + ' · 模型标注容量',
   }
 }
-type Meter = ReturnType<typeof contextWindow>
 
 export function ContextButton({
   meter,
@@ -80,9 +88,9 @@ export function ContextButton({
             cy="10"
             r="7.8"
             stroke="currentColor"
-            opacity={meter.ratio === undefined ? 0.8 : 0.25}
+            opacity={meter.ratio ? 0.25 : 0.8}
           />
-          {meter.ratio !== undefined && (
+          {meter.ratio !== undefined && meter.ratio > 0 && (
             <circle
               cx="10"
               cy="10"
@@ -97,7 +105,7 @@ export function ContextButton({
         {info.warn && info.history && <i />}
       </button>
       <div id={id} className="contextTip" role="tooltip">
-        <small>{meter.ratio === undefined ? '上下文窗口' : '上下文窗口 · 上次请求'}</small>
+        <small>{meter.ratio ? '上下文窗口 · 上次请求' : '上下文窗口'}</small>
         <b>
           {meter.label}
           {meter.remaining && '（' + meter.remaining + '）'}
