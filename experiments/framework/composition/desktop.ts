@@ -49,10 +49,13 @@ test('create and recover a composition through the real desktop', async (t) => {
       await p.locator('.packEditor').waitFor()
     }
     await p.locator('.online').waitFor({ timeout: 40000 })
+    await nav('搜索')
     const searchHeight = await p
-      .locator('.workspaceList .search')
+      .locator('.sidebarField')
       .evaluate((el) => el.getBoundingClientRect().height)
     assert.equal(searchHeight, 28)
+    await shot('search-empty')
+    await hit('退出搜索')
     await nav('新建或打开工作区')
     assert.equal(
       await field('工作区名称').evaluate((el) => el.getBoundingClientRect().height),
@@ -175,8 +178,9 @@ test('create and recover a composition through the real desktop', async (t) => {
     await hit('创建并切换')
     await p.locator('.workspaceRow').getByText('第二个').waitFor()
     assert.equal(await p.locator('.nav').getByText('清理文本').count(), 0)
-    await field('搜索工作区').fill('剪辑')
-    await p.locator('.workspaceChoices').getByText('剪辑').click()
+    await nav('搜索')
+    await field('侧栏搜索').fill('剪辑')
+    await p.getByRole('option', { name: '剪辑' }).click()
     await nav('清理文本')
     assert.deepEqual(errors, [])
   } catch (e) {

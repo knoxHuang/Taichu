@@ -55,7 +55,7 @@
 | 工作 | 从哪里开始 | 相关回归 |
 |---|---|---|
 | 首页、输入、消息、草稿 | renderer/chat/ 下的 Welcome、Composer、Chat、useChat | chat、desktop |
-| 搜索、导航、标签页、素材 | renderer/SearchDialog.tsx、main.tsx 的 pages、ui/EditorTab.tsx | polish、workbench |
+| 搜索、导航、标签页、素材 | renderer/SidebarSearch.tsx、main.tsx 的 pages、ui/EditorTab.tsx | polish、workbench |
 | 会话列表、重命名、置顶、归档 | renderer/chat/ 下的 ThreadList、useThreadActions，renderer/settings/ArchivePage.tsx、desktop/archives.ts、shared/threads.ts | polish、chat、contracts |
 | 设置、工作区指令 | renderer/settings/ 下的 GeneralPage、useInstructions，desktop/bridge.ts | desktop、chat |
 | 模型配置与连接 | desktop/modelManager.ts、mlx.ts、modelService.ts、core/modelSession.ts、shared/piRuntime.ts | models、pi |

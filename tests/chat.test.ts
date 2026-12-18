@@ -268,8 +268,8 @@ test(
       assert.equal(f.manifest().turns.length, before.length + 1)
       for (const body of bodies) assert.equal(JSON.parse(body).tools?.length ?? 0, 0)
       await hit('搜索')
-      await page.locator('dialog input').fill('第一轮问题')
-      await page.locator('dialog .result').click()
+      await page.getByRole('combobox', { name: '侧栏搜索' }).fill('第一轮问题')
+      await page.getByRole('group', { name: '对话' }).getByRole('option').click()
       assert.deepEqual(
         await page.locator('.answer').allTextContents(),
         turns.map((t) => t.reply),

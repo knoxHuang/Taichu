@@ -5,7 +5,7 @@ import { packIcons, libraryCall } from './extensions/libraryClient.ts'
 import { emptyDraft } from './extensions/wizardDraft.ts'
 import type { Entrance } from '../shared/composition.ts'
 import { Catalog } from './extensions/Catalog.tsx'
-import { SearchDialog } from './SearchDialog.tsx'
+import { SidebarSearch } from './SidebarSearch.tsx'
 import { Records } from './Records.tsx'
 import { overlayOpen, rearrangeCards, useOverlay } from './ui/motion.ts'
 import { ConversationSurface } from './chat/ConversationSurface.tsx'
@@ -89,7 +89,7 @@ declare global {
 }
 const api = window.taichu
 const narrowStudio = window.matchMedia('(width < 980px)')
-type Modal = ThreadModal | '搜索' | '工作区记录' | '清空工作区指令'
+type Modal = ThreadModal | '工作区记录' | '清空工作区指令'
 const pages = {
   home: '首页',
   project: '项目工作空间',
@@ -171,9 +171,24 @@ function App() {
   function go(next: Page) {
     if (tab !== next && packDirty && !window.confirm('离开将丢弃未保存的能力包内容，继续吗？'))
       return
+    setSearching(false)
     setTab(next)
   }
-  const [search, find] = useState('')
+  const [searching, setSearching] = useState(false)
+  const searchInput = useRef<HTMLInputElement>(null)
+  const beforeSearch = useRef<HTMLElement | null>(null)
+  function startSearch() {
+    if (searchInput.current) return searchInput.current.select()
+    beforeSearch.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setSearching(true)
+  }
+  function exitSearch() {
+    setSearching(false)
+    const previous = beforeSearch.current
+    if (document.activeElement?.closest('.searchNav'))
+      requestAnimationFrame(() => previous?.focus({ preventScroll: true }))
+  }
   const previousTab = useRef<Page>('home')
   const [modelTarget, locateModel] = useState<string>()
   useEffect(() => {
@@ -349,15 +364,17 @@ function App() {
     void api.refresh()
     const keys = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return
-      if (e.key === 'Escape' && !overlayOpen()) setFocused(false)
+      if (e.key === 'Escape' && !overlayOpen()) {
+        if (searchInput.current) exitSearch()
+        else setFocused(false)
+      }
       if (
         (e.metaKey || e.ctrlKey) &&
         e.key.toLowerCase() === 'k' &&
         !document.querySelector('dialog[open]')
       ) {
         e.preventDefault()
-        find('')
-        show('搜索')
+        startSearch()
       }
     }
     window.addEventListener('keydown', keys)
@@ -368,6 +385,7 @@ function App() {
   }, [])
   useLayoutEffect(() => {
     setTab(activePage('home') ? 'home' : 'catalog')
+    setSearching(false)
     setLastPreview(undefined)
     show(null)
     previousTab.current = 'home'
@@ -424,6 +442,7 @@ function App() {
   }
   function choose(dest: Destination) {
     if (switching) return
+    setSearching(false)
     show(null)
     if (typeof dest === 'object' && 'directory' in dest && scope(dest) === key) return home()
     if (packDirty && !window.confirm('切换工作区将丢弃未保存的能力包内容，继续吗？')) return
@@ -525,6 +544,7 @@ function App() {
     ? providers.find((p) => p.kind === 'canvas' && p.ready && p.enabled)
     : undefined
   function revealSpaces() {
+    setSearching(false)
     setFocused(false)
     collapse(false)
     setCompact(false)
@@ -632,15 +652,13 @@ function App() {
       discard={() => show('放弃草稿')}
     />
   )
-  const searchButton = (label = '搜索') => (
+  const searchButton = (
     <button
       className="icon"
       title="搜索 ⌘ K"
-      aria-label={label}
-      onClick={() => {
-        find('')
-        show('搜索')
-      }}
+      aria-label="搜索"
+      aria-pressed={searching}
+      onClick={searching ? exitSearch : startSearch}
     >
       <Search />
     </button>
@@ -674,20 +692,25 @@ function App() {
       </button>
     )
   }
+  const expand = compact && !searching
   const collapseButton = (
     <button
       className="icon collapse"
-      title={compact ? '展开侧栏' : '收起侧栏'}
-      aria-label={compact ? '展开侧栏' : '收起侧栏'}
-      onClick={() => (inStudio ? setCompact(!compact) : collapse(true))}
+      title={expand ? '展开侧栏' : '收起侧栏'}
+      aria-label={expand ? '展开侧栏' : '收起侧栏'}
+      onClick={() => {
+        setSearching(false)
+        if (inStudio) setCompact(!expand)
+        else collapse(true)
+      }}
     >
-      {compact ? <PanelLeftOpen /> : <PanelLeftClose />}
+      {expand ? <PanelLeftOpen /> : <PanelLeftClose />}
     </button>
   )
   const agent = s?.agent
   const connected = state.online && state.models?.health !== 'offline'
   const hidden = !inSettings && (inStudio ? focused : collapsed || (editor && focused))
-  const toolbar = collapsed && !inSettings && !focused && !inStudio
+  const toolbar = !searching && collapsed && !inSettings && !focused && !inStudio
   const topPicker = !inSettings && !inStudio && (hidden || (!persistent && !welcome))
   const turnCount = (!chat.pending || chat.turns.length > 0) && (
     <small className="turnCount">{chat.turns.length} 轮</small>
@@ -699,7 +722,7 @@ function App() {
         (editor ? ' editing' : '') +
         (inStudio ? ' inStudio' : '') +
         (editor && focused ? ' focused' : '') +
-        (hidden ? ' collapsed' : '')
+        (hidden && !searching ? ' collapsed' : '')
       }
     >
       <header className="top">
@@ -751,7 +774,7 @@ function App() {
                 <Mark />
               </button>
             )}
-            {searchButton()}
+            {searchButton}
             <button
               hidden={!activePage('home')}
               className="icon"
@@ -806,7 +829,7 @@ function App() {
       </header>
       <div className="layout">
         {inSettings ? (
-          <aside className="nav preferences">
+          <aside hidden={searching} className="nav preferences">
             <button onClick={() => go(previousTab.current)}>
               <ArrowLeft />
               返回工作台
@@ -835,14 +858,14 @@ function App() {
             </div>
           </aside>
         ) : (
-          <aside inert={hidden} className={compact ? 'nav compactNav' : 'nav'}>
+          <aside hidden={searching} inert={hidden} className={compact ? 'nav compactNav' : 'nav'}>
             {compact ? (
               collapseButton
             ) : (
               <div className="brandrow">
                 {brand}
                 <div className="grow" />
-                {searchButton()}
+                {searchButton}
                 {collapseButton}
               </div>
             )}
@@ -855,11 +878,9 @@ function App() {
                 '新对话',
                 busy,
               )}
+            {compact && searchButton}
             {compact && activePage('home') && (
-              <>
-                {searchButton()}
-                <ThreadPicker chat={chat} busy={busy} open={openChat} />
-              </>
+              <ThreadPicker chat={chat} busy={busy} open={openChat} />
             )}
             {project &&
               navigation('项目', <Monitor />, () => chooseProvider(target), tab === 'project')}
@@ -1050,6 +1071,33 @@ function App() {
             )}
             {navigation('能力包管理器', <Puzzle />, manage, tab === 'catalog', '能力')}
             {activePage('settings') && navigation('设置', <Settings />, () => settings('general'))}
+          </aside>
+        )}
+        {searching && (
+          <aside className="nav searchNav">
+            <div className="brandrow">
+              {brand}
+              <div className="grow" />
+              {searchButton}
+              {!inSettings && collapseButton}
+            </div>
+            <SidebarSearch
+              input={searchInput}
+              close={exitSearch}
+              state={state}
+              threads={activePage('home') ? chat.threads : []}
+              capabilities={[
+                ...localEntries.map((p) => ({ title: p.name, activate: () => viewPack(p.id) })),
+                ...capabilities.filter(canOpen).map((p) => ({
+                  title: capabilityTitle(p, capabilities),
+                  activate: () => openCapability(p),
+                })),
+              ]}
+              items={items}
+              choose={choose}
+              openChat={openChat}
+              inspect={inspect}
+            />
           </aside>
         )}
         <ApprovalContext.Provider value={approvalControls}>
@@ -1364,11 +1412,9 @@ function App() {
         className={
           modal === '会话选项'
             ? 'threadDialog'
-            : modal === '搜索'
-              ? 'searchDialog'
-              : modal === '工作区记录'
-                ? 'recordsDialog'
-                : undefined
+            : modal === '工作区记录'
+              ? 'recordsDialog'
+              : undefined
         }
         aria-label={modal ?? ''}
         onCancel={(e) => {
@@ -1389,25 +1435,6 @@ function App() {
           </div>
           {error && modal && <div role="alert">{error}</div>}
           {threads.dialog}
-          {modal === '搜索' && (
-            <SearchDialog
-              search={search}
-              find={find}
-              state={state}
-              threads={activePage('home') ? chat.threads : []}
-              capabilities={[
-                ...localEntries.map((p) => ({ title: p.name, activate: () => viewPack(p.id) })),
-                ...capabilities.filter(canOpen).map((p) => ({
-                  title: capabilityTitle(p, capabilities),
-                  activate: () => openCapability(p),
-                })),
-              ]}
-              items={items}
-              choose={choose}
-              openChat={openChat}
-              inspect={inspect}
-            />
-          )}
           {modal === '清空工作区指令' && s && (
             <>
               <p>清空后不再附加这些指令，已有对话将保留。</p>

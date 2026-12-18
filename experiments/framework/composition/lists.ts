@@ -110,8 +110,34 @@ test('real workspace lists, pinned controls and groups', async (t) => {
       assert.equal(await page.locator('dialog[open],.popup').count(), 0)
       await nav(name)
     }
-    await page.getByLabel('搜索工作区', { exact: true }).fill('工作区40')
-    await page.locator('.workspaceChoices').getByText('工作区40', { exact: true }).click()
+    const positions = () =>
+      page
+        .locator('.workspaceChoices,.capLinks,.sessions')
+        .evaluateAll((els) => els.map((el) => el.scrollTop))
+    const offsets = await positions()
+    assert(offsets.every((offset) => offset > 0))
+    await nav('搜索')
+    const search = page.getByRole('combobox', { name: '侧栏搜索' })
+    const results = page.getByRole('listbox', { name: '搜索结果' })
+    const selected = results.getByRole('option', { selected: true })
+    await search.fill('工作')
+    assert.deepEqual(
+      await results
+        .getByRole('group')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label'))),
+      ['能力', '工作区'],
+    )
+    await page.screenshot({ path: join(out, 'search.png'), scale: 'css', animations: 'disabled' })
+    await search.press('ArrowUp')
+    assert.equal(await selected.innerText(), '工作区40')
+    assert(await results.evaluate((el) => el.scrollTop > 0 && el.scrollWidth === el.clientWidth))
+    await search.press('ArrowDown')
+    assert.match(await selected.innerText(), /工作笔记/)
+    await search.press('Escape')
+    assert.deepEqual(await positions(), offsets)
+    await page.keyboard.press('Meta+k')
+    await search.fill('工作区40')
+    await search.press('Enter')
     await page.locator('.workspaceRow').getByText('工作区40').waitFor()
     assert.equal(await page.locator('.capLinks button').count(), 1)
   } finally {

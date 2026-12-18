@@ -33,30 +33,8 @@ dialog::backdrop {
 dialog.threadDialog {
   width: 304px;
 }
-dialog.threadDialog .dialogBody,
-dialog.searchDialog .dialogBody {
+dialog.threadDialog .dialogBody {
   gap: 3px;
-}
-dialog.searchDialog {
-  width: min(520px, 90vw);
-}
-dialog.searchDialog .dialogBody {
-  overflow: hidden;
-  grid-template-rows: auto auto minmax(0, 1fr);
-}
-.searchResults {
-  min-height: 0;
-  max-height: min(56vh, 410px);
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.searchResults p {
-  text-align: center;
-  color: var(--sub);
-  padding: 18px 0;
-}
-.searchResults .result {
-  width: 100%;
 }
 dialog.threadDialog .cut {
   color: var(--sub);
@@ -64,23 +42,6 @@ dialog.threadDialog .cut {
   padding-bottom: 9px;
   margin-bottom: 4px;
   border-bottom: 1px solid var(--line);
-}
-.result {
-  min-height: 31px;
-  gap: 10px;
-  --icon: 15px;
-  justify-content: start;
-  padding-inline: 8px;
-}
-.result .lucide {
-  color: var(--sub);
-}
-.result .cut + .lucide {
-  margin-left: auto;
-  opacity: 0.6;
-}
-dialog.searchDialog input {
-  margin: 6px 0;
 }
 dialog.recordsDialog {
   width: min(560px, 92vw);

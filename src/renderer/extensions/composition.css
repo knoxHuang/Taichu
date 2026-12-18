@@ -1,5 +1,6 @@
 /* A long list should never scroll the manager or creation entry off screen. */
 .nav:not(.preferences) {
+  --workspace-field: 28px;
   overflow: hidden;
 }
 .sideScroll,
@@ -17,6 +18,7 @@
   flex: 1;
 }
 .sideScroll,
+.searchResults,
 .workspaceChoices,
 .libraryScroll,
 .packSide,
@@ -50,20 +52,42 @@
 }
 .workspaceList {
   flex: 0 1 auto;
-  --workspace-field: 28px;
-  min-height: calc(var(--workspace-field) + 4px + 33px);
+  min-height: 33px;
 }
 .workspaceList:has(.workspaceChoices:empty) {
-  min-height: calc(var(--workspace-field) + 4px);
+  min-height: 0;
 }
 .workspaceChoices:empty {
   display: none;
 }
-.workspaceList .search {
+.searchNav .sidebarField {
   margin: 0 4px 4px;
+  padding-right: 1px;
   min-height: var(--workspace-field);
   --icon: 13px;
   font-size: var(--caption);
+}
+.sidebarField .icon {
+  min-height: 24px;
+  width: 24px;
+}
+.searchNav > small {
+  text-align: center;
+  margin-top: 18px;
+}
+.searchResults .workspaceBar {
+  font-size: var(--caption);
+  color: var(--sub);
+  gap: 5px;
+}
+.searchResults .result {
+  width: 100%;
+  --icon: 14px;
+  font-size: var(--caption);
+}
+.searchResults .result[aria-selected='true'] {
+  color: var(--accent);
+  background: var(--chosen);
 }
 .workspaceList form {
   padding: 2px 5px;
@@ -76,8 +100,7 @@
   font-size: var(--caption);
   padding: 3px 5px;
 }
-.workspaceList form small,
-.workspaceChoices > small {
+.workspaceList form small {
   display: block;
   font-size: 11px;
   color: var(--sub);

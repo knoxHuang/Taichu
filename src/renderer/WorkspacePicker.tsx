@@ -8,7 +8,6 @@ import {
   Plus,
   Check,
   X,
-  Search,
   MessageSquare,
   Ellipsis,
   History,
@@ -135,13 +134,11 @@ export function WorkspacePicker({
   request: number
 }) {
   const section = useSection('taichu.spaces')
-  const [q, set] = useState(''),
-    [name, add] = useState<string>()
-  const search = useRef<HTMLInputElement>(null),
+  const [name, add] = useState<string>()
+  const newSpace = useRef<HTMLButtonElement>(null),
     create = useRef<HTMLInputElement>(null)
   const key = scope(state.snapshot)
   const other = state.recent.filter((x) => scope(x) !== key)
-  const matches = other.filter((x) => x.directory.toLowerCase().includes(q.trim().toLowerCase()))
   const issue =
     name === undefined || !name.trim()
       ? ''
@@ -151,14 +148,13 @@ export function WorkspacePicker({
           ? '已有同名工作区'
           : ''
   useEffect(() => {
-    set('')
     add(undefined)
   }, [key])
   useEffect(() => {
     if (request) {
       section.change(false)
       add(undefined)
-      requestAnimationFrame(() => search.current?.focus())
+      requestAnimationFrame(() => newSpace.current?.focus())
     }
   }, [request])
   useEffect(() => {
@@ -166,7 +162,7 @@ export function WorkspacePicker({
   }, [name !== undefined, section.closed])
   function cancel() {
     add(undefined)
-    requestAnimationFrame(() => search.current?.focus())
+    requestAnimationFrame(() => newSpace.current?.focus())
   }
   return (
     <>
@@ -183,34 +179,19 @@ export function WorkspacePicker({
         <button
           className="icon"
           disabled={busy}
+          ref={newSpace}
           title="新建工作区"
           aria-label="新建或打开工作区"
           onClick={() => {
             section.change(false)
-            add(q.trim())
+            add('')
           }}
         >
           <Plus />
         </button>
       </SectionTitle>
       <div className="workspaceList" id="workspaceList" hidden={section.closed}>
-        {name === undefined ? (
-          <label className="search">
-            <Search />
-            <input
-              aria-label="搜索工作区"
-              placeholder="搜索工作区"
-              ref={search}
-              value={q}
-              onChange={(e) => set(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return
-                if (e.key === 'Escape') set('')
-                if (e.key === 'Enter' && matches[0]) choose(matches[0])
-              }}
-            />
-          </label>
-        ) : (
+        {name !== undefined && (
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -254,15 +235,14 @@ export function WorkspacePicker({
           </form>
         )}
         <div className="workspaceChoices">
-          {!q && children}
-          {matches.map((x) => (
+          {children}
+          {other.map((x) => (
             <button key={scope(x)} title={x.directory} disabled={busy} onClick={() => choose(x)}>
               <Folder />
               <span className="cut">{nameOf(x)}</span>
             </button>
           ))}
-          {!matches.length && q && <small>没有匹配的工作区</small>}
-          {state.snapshot && !state.temporary && !q && (
+          {state.snapshot && !state.temporary && (
             <button disabled={busy} onClick={() => choose('temporary')}>
               <MessageSquare />
               临时对话
