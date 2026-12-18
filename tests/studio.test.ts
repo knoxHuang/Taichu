@@ -1103,6 +1103,12 @@ test('VideoPack desktop: declining a local job sends nothing, comparing and adop
     const seed = await page.getByLabel('随机种子').inputValue()
     await hit('新对话')
     await page.getByLabel('对话消息').fill('讨论车站灯光')
+    // Full access must still ask before sending a generation job to the video service.
+    await dialogs(true)
+    await hit('批准策略')
+    await page.getByRole('menuitemradio', { name: /^完全访问权限/ }).click()
+    await page.locator('.composer .ruleButton[data-mode=full]').waitFor()
+    await dialogs(false)
     await projectLink.click()
     await hit('专注模式')
     assert.equal(await back.count(), 0)

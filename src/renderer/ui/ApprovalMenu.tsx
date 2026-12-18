@@ -9,23 +9,16 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ShieldCheck, ShieldAlert } from 'lucide-react'
-import {
-  approvalModes,
-  autoPreview,
-  type Approval,
-  type ApprovalMode,
-} from '../../shared/protocol.ts'
+import { approvalModes, type Approval, type ApprovalMode } from '../../shared/protocol.ts'
 
 type Settings = {
   approval?: Approval
   ready: boolean
-  automatic: boolean
   busy: boolean
   select: (mode: ApprovalMode) => Promise<void>
 }
 export const ApprovalContext = createContext<Settings>({
   ready: false,
-  automatic: false,
   busy: false,
   select: async () => {},
 })
@@ -51,7 +44,7 @@ export function ApprovalMenu({
   disabled?: boolean
   onOpen?: () => void
 }) {
-  const { approval, ready, automatic, busy, select } = useContext(ApprovalContext)
+  const { approval, ready, busy, select } = useContext(ApprovalContext)
   const mode = approval?.mode ?? 'ask'
   const id = useId()
   const keyboard = useRef(false)
@@ -161,34 +154,31 @@ export function ApprovalMenu({
           {more && (
             <p>
               本窗口的 AI
-              对话共用本次选择。切换工作区后恢复请求批准，换模型会清除自动授权。完全访问限于已授权能力，不开放任意文件或网络访问。素材外发、付费、覆盖、发布和成片采纳仍需单独授权。
+              对话共用本次选择。执行时会检查模型能力和工作区权限。切换工作区后恢复请求批准，换模型会清除自动授权。完全访问不开放任意文件或网络访问。素材外发、付费、覆盖、发布和成片采纳仍需单独授权。
             </p>
           )}
           <div role="menu" aria-label="批准策略选项">
-            {approvalModes.map((key) => {
-              const off = !ready || blocked || (!automatic && autoPreview(key))
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="menuitemradio"
-                  data-mode={key}
-                  aria-checked={key === mode}
-                  disabled={off}
-                  onClick={() => {
-                    panel.current?.hidePopover()
-                    button.current?.focus({ preventScroll: true })
-                    if (key !== mode) void select(key)
-                  }}
-                >
-                  <span>
-                    <b>{choices[key][0]}</b>
-                    <small>{choices[key][1]}</small>
-                  </span>
-                  {mode === key && <Check />}
-                </button>
-              )
-            })}
+            {approvalModes.map((key) => (
+              <button
+                key={key}
+                type="button"
+                role="menuitemradio"
+                data-mode={key}
+                aria-checked={key === mode}
+                disabled={!ready || blocked}
+                onClick={() => {
+                  panel.current?.hidePopover()
+                  button.current?.focus({ preventScroll: true })
+                  if (key !== mode) void select(key)
+                }}
+              >
+                <span>
+                  <b>{choices[key][0]}</b>
+                  <small>{choices[key][1]}</small>
+                </span>
+                {mode === key && <Check />}
+              </button>
+            ))}
           </div>
           <div className="approvalNote">
             <b>本轮 · {rule}</b>
@@ -199,7 +189,6 @@ export function ApprovalMenu({
                   ? '请等待当前操作结束再切换。'
                   : details}
             </p>
-            {ready && !automatic && <p>当前组合没有可自动批准的工具或画布操作。</p>}
           </div>
         </div>,
         document.body,

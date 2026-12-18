@@ -41,7 +41,6 @@ export function approvalSession() {
     )
       return { error: errors.CHANGED }
     if (mode === active.mode) return {}
-    if (autoPreview(mode) && !s.nativeTools && !s.pi) return { error: errors.APPROVAL }
     if (autoPreview(mode) && active.mode !== 'full') {
       selecting = true
       try {
@@ -52,7 +51,7 @@ export function approvalSession() {
           detail: [
             '仅限当前工作区的本次连接，所有 AI 对话共用。',
             s.directory,
-            '允许自动应用当前画布的可撤销预览，以及本机导演拟案。',
+            '执行时会检查模型能力和工作区权限。允许自动应用可撤销的画布预览和本机导演拟案。',
             full
               ? '还允许本机制作候选，并自动应用导演助手在指定单镜上的文字修改。'
               : '制作候选与改稿仍需确认。',
@@ -64,7 +63,12 @@ export function approvalSession() {
         })
         if (choice.response !== 1) return { cancelled: true as const }
         const latest = live()
-        if (!latest || current(latest).version !== version || latest.epoch !== s.epoch)
+        if (
+          !latest?.approvalSupported ||
+          current(latest).version !== version ||
+          latest.epoch !== s.epoch ||
+          latest.workspaceId !== s.workspaceId
+        )
           return { error: errors.CHANGED }
       } catch {
         return { error: errors.APPROVAL }

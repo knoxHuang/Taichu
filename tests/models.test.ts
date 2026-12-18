@@ -226,8 +226,7 @@ test(
           assert.match(await page.locator('.engine').innerText(), /上游未知/)
           assert.equal(activeState.nativeTools, undefined)
           await hit('批准策略')
-          assert(await page.getByRole('menuitemradio', { name: /^帮我批准/ }).isDisabled())
-          assert(await page.getByRole('menuitemradio', { name: /^完全访问权限/ }).isDisabled())
+          assert.equal(await page.getByRole('menuitemradio', { disabled: false }).count(), 4)
           await page.keyboard.press('Escape')
           assert.ok(seen.includes('/v1/chat/completions'))
           const chat = page.getByRole('textbox', { name: '对话消息' })
@@ -368,6 +367,73 @@ test(
           assert.equal(switched.nativeTools, undefined)
           await shot('gateway-settings')
           await hit('返回工作台')
+          // Policy is selectable even when this gateway has neither native tools nor a canvas.
+          await app.evaluate(({ dialog }) => {
+            const prompts: string[] = []
+            Object.assign(globalThis, { prompts })
+            const previous = dialog.showMessageBox
+            dialog.showMessageBox = async (
+              _win: unknown,
+              options?: import('electron').MessageBoxOptions,
+            ) => {
+              if (options?.defaultId !== 0 || options.cancelId !== 0) throw Error('unsafe defaults')
+              prompts.push(options.message)
+              if (prompts.length === 3) dialog.showMessageBox = previous
+              return { response: prompts.length === 1 ? 0 : 1, checkboxChecked: false }
+            }
+          })
+          const choose = async (mode: string) => {
+            await hit('批准策略')
+            await page.getByRole('menuitemradio', { name: new RegExp('^' + mode) }).click()
+          }
+          await choose('仅对话')
+          await page.locator('.ruleButton[data-mode=chat]').waitFor()
+          await choose('请求批准')
+          await page.locator('.ruleButton[data-mode=ask]').waitFor()
+          await choose('帮我批准')
+          await page.evaluate(() => window.taichu.refresh())
+          assert(await page.locator('.ruleButton[data-mode=ask]').isVisible())
+          await choose('帮我批准')
+          await page.locator('.ruleButton[data-mode=auto]').waitFor()
+          await choose('完全访问权限')
+          await page.locator('.ruleButton[data-mode=full]').waitFor()
+          assert.deepEqual(await app.evaluate(() => Reflect.get(globalThis, 'prompts')), [
+            '允许太初自动批准低风险操作？',
+            '允许太初自动批准低风险操作？',
+            '启用完全访问权限？',
+          ])
+          const rejected = await page.evaluate(async () => {
+            const state = new Promise<import('../src/desktop/bridge.ts').DesktopState>(
+              (resolve) => {
+                const off = window.taichu.listen((s) => {
+                  off()
+                  resolve(s)
+                })
+              },
+            )
+            await window.taichu.refresh()
+            const { snapshot, approval } = await state
+            const { directory, workspaceId, epoch, modelGeneration } = snapshot!
+            return window.taichu.chat(
+              { directory, workspaceId },
+              {
+                op: 'chat',
+                id: 'restricted',
+                thread: 'restricted',
+                parent: null,
+                workspaceId,
+                epoch,
+                modelGeneration: modelGeneration!,
+                approvalVersion: approval!.version,
+                text: '查询工作区',
+                files: [],
+                picks: ['/tools'],
+              },
+              () => {},
+            )
+          })
+          assert.match(rejected.error ?? '', /本轮工具仅限本机模型/)
+          assert.equal(payloads.length, before)
           await page.locator('.engine').click()
           const filter = page.getByLabel('搜索模型或 Agent')
           await filter.fill('Pi magpie two')
@@ -384,6 +450,7 @@ test(
             .waitFor()
           assert.equal(payloads.length, before)
           assert.equal(await ring.getAttribute('data-level'), 'unknown')
+          assert(await page.locator('.ruleButton[data-mode=ask]').isVisible())
           const question = '网关恢复后重试'
           await chat.fill(question)
           await chat.press('Enter')

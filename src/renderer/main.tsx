@@ -275,7 +275,6 @@ function App() {
   const approvalControls = {
     approval: state.approval,
     ready: !!(state.online && state.approval && s?.approvalSupported),
-    automatic: !!(s?.nativeTools || s?.pi),
     busy: switching,
     async select(mode: ApprovalMode) {
       if (!state.approval) return
