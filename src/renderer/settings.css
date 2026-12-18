@@ -239,7 +239,7 @@ dialog pre {
 }
 @media (max-width: 890px) {
   .preferences {
-    width: 158px;
+    width: clamp(158px, var(--nav-width, 158px), 100vw - 566px);
   }
 }
 @media (max-height: 614px) {

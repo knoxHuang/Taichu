@@ -475,8 +475,18 @@
   min-width: 0;
   overflow: auto;
 }
+.packArea:has(.packSide) {
+  --list-size: clamp(
+    118px,
+    var(--pack-list-width, clamp(138px, 16vw, 210px)),
+    min(340px, 100% - var(--pack-reserve, 300px))
+  );
+}
+.packArea:has(.packSide):has(.secondary) {
+  --pack-reserve: 408px;
+}
 .packSide {
-  width: clamp(138px, 16vw, 210px);
+  width: var(--list-size);
   background: var(--side);
   border-right: 1px solid var(--line);
   padding: 13px;
@@ -497,8 +507,15 @@
   padding: 0 24px 24px;
   margin-inline: auto;
 }
+.packArea:has(.packTasks) {
+  --center-min: 324px;
+}
 .packAssistant.secondary {
-  width: clamp(234px, 26vw, 350px);
+  width: clamp(
+    220px,
+    var(--pack-chat-width, clamp(234px, 26vw, 350px)),
+    min(640px, 100% - var(--list-size, 0px) - var(--center-min, 188px))
+  );
   padding: 0 12px 12px;
   flex: none;
   background: var(--side);

@@ -252,6 +252,30 @@ test('Workbench: stable navigation, reversible chat, split sizing and local disc
     await settle()
     assert.deepEqual(await page.locator('aside').boundingBox(), nav)
     assert.equal(await input.inputValue(), '原有草稿')
+    const left = page.getByRole('separator', { name: '调整左侧栏宽度' })
+    assert(await left.isVisible())
+    const leftWidth = () =>
+      page.locator('aside').evaluate((el) => el.getBoundingClientRect().width)
+    const original = await leftWidth()
+    const grip = (await left.boundingBox())!
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + 100)
+    await page.mouse.down()
+    await page.mouse.move(grip.x + grip.width / 2 + 85, grip.y + 110, { steps: 4 })
+    await page.mouse.up()
+    assert.equal(await leftWidth(), original + 85)
+    await left.press('ArrowLeft')
+    assert.equal(await leftWidth(), original + 61)
+    await button('搜索').click()
+    assert.equal(await leftWidth(), original + 61)
+    await page.keyboard.press('Escape')
+    await button('收起侧栏').click()
+    await settle()
+    assert(await left.isHidden())
+    await button('展开侧栏').click()
+    await settle()
+    assert.equal(await leftWidth(), original + 61)
+    await left.dblclick()
+    assert.equal(await leftWidth(), original)
     const split = page.getByRole('separator', { name: '调整画布与对话宽度' })
     const width = () => page.locator('.assistant').evaluate((el) => el.clientWidth)
     const initial = await width()
@@ -303,6 +327,8 @@ test('Workbench: stable navigation, reversible chat, split sizing and local disc
         [w, h],
       )
       await page.waitForFunction((w) => innerWidth === w, w)
+      await left.press('ArrowRight')
+      await split.press('ArrowLeft')
       const layout = await page.evaluate(() => {
         const box = (s: string) => document.querySelector(s)!.getBoundingClientRect()
         const chat = box('.assistant'),
@@ -316,6 +342,8 @@ test('Workbench: stable navigation, reversible chat, split sizing and local disc
         }
       })
       assert.deepEqual(layout, { full: true, separate: true, fits: true })
+      await left.press('Enter')
+      await split.press('Enter')
     }
     await button('展开对话').click()
     assert.equal(await page.evaluate(() => document.getAnimations().length), 0)

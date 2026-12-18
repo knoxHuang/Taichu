@@ -9,6 +9,7 @@ import {
 } from '../../shared/composition.ts'
 import type { Snapshot, ContextUsage } from '../../shared/protocol.ts'
 import type { ModelControls } from '../ui/ComposerModels.tsx'
+import { PaneDivider } from '../ui/PaneDivider.tsx'
 import { PackComposer } from './PackComposer.tsx'
 import { libraryCall } from './libraryClient.ts'
 
@@ -237,6 +238,9 @@ function Notes({ sheet, edit, pack, context }: PanelProps & { context: (text: st
           ))}
         </div>
       )}
+      {pack.parts.includes('outline') && (
+        <PaneDivider side="left" variable="--pack-list-width" label="调整文档目录宽度" />
+      )}
       <textarea
         className="packPaper"
         aria-label="编辑文档"
@@ -436,6 +440,10 @@ function Assistant({
           ))}
         </div>
       )}
+      {pack.parts.includes('history') && (
+        <PaneDivider side="left" variable="--pack-list-width" label="调整会话列表宽度" />
+      )}
+      {side && <PaneDivider side="right" variable="--pack-chat-width" label="调整对话面板宽度" />}
       <div className={'packAssistant' + (side ? ' secondary' : '')}>
         <div className="packMessages" ref={scroll}>
           {!thread.length && !busy && (

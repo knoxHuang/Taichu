@@ -113,6 +113,7 @@ async function main() {
     'renderer/ui/motion',
     'renderer/ui/useInputHistory',
     'renderer/ui/ApprovalMenu',
+    'renderer/ui/PaneDivider',
     ...['studio', 'protocol', 'models', 'controls', 'capabilities', 'composition'].map(
       (p) => 'shared/' + p,
     ),

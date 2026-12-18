@@ -1115,6 +1115,12 @@ function App() {
             {activePage('settings') && navigation('设置', <Settings />, () => settings('general'))}
           </aside>
         )}
+        <PaneDivider
+          side="left"
+          label="调整左侧栏宽度"
+          variable="--nav-width"
+          shown={!expand && (!hidden || searching)}
+        />
         <ApprovalContext.Provider value={approvalControls}>
           <main>
             {waitingOffer && (

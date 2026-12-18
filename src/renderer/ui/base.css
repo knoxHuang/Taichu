@@ -300,3 +300,25 @@ input[type='range']::-webkit-slider-thumb {
 input[type='range']:hover::-webkit-slider-thumb {
   box-shadow: 0 0 0 4px #ffffff16;
 }
+
+/* Straddle an existing border without taking space from either pane. */
+.edgeDivider {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  width: 10px;
+  margin-inline: -5px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.edgeDivider:is(:hover, :focus-visible, [data-dragging='true'])::before {
+  content: '';
+  position: absolute;
+  inset: 0 4px;
+  background: var(--tint);
+}
+body:has(.edgeDivider[data-dragging='true']) {
+  cursor: col-resize;
+  user-select: none;
+}

@@ -179,9 +179,29 @@
   font-size: 14px;
   padding: 11px;
 }
+.vp :is(.dd, .vp-work, .vp-review) {
+  position: relative;
+}
+.vp .edgeDivider {
+  position: absolute;
+  inset-block: 0;
+}
+.vp-work > .edgeDivider {
+  grid-row: -2 / -1;
+}
+.vp .edgeDivider[data-side='left'] {
+  grid-column: 1 / 2;
+  right: 0;
+}
+.vp .edgeDivider[data-side='right'] {
+  grid-column: -2 / -1;
+  left: 0;
+}
 .vp-work {
   display: grid;
-  grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--ins-width);
+  --shot-list: clamp(154px, var(--shot-list-width, var(--rail-width)), min(380px, 100% - 240px));
+  --shot-panel: clamp(205px, var(--shot-panel-width, var(--ins-width)), min(500px, 100% - 210px));
+  grid-template-columns: var(--shot-list) minmax(0, 1fr) var(--shot-panel);
   flex: 1;
   min-height: 0;
   grid-template-rows: minmax(0, 1fr);
@@ -697,7 +717,8 @@
 }
 .vp-review {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--ins-width);
+  --review-panel: clamp(225px, var(--review-width, var(--ins-width)), min(500px, 100% - 260px));
+  grid-template-columns: minmax(0, 1fr) var(--review-panel);
 }
 .vp-review > .vp-pad {
   padding: 20px 16px;
@@ -1009,4 +1030,4 @@
 }
 .vp .vp-frame-note details { margin-top: 8px }
 .vp .vp-frame-note textarea, .vp .vp-export textarea { width: 100%; margin-block: 6px }
-.vp .vp-frame-note p { margin: 6px 0 }\n
+.vp .vp-frame-note p { margin: 6px 0 }

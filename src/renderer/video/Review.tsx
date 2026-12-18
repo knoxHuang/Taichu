@@ -1,3 +1,4 @@
+import { PaneDivider } from '../ui/PaneDivider.tsx'
 import { Ballot } from './Preparation.tsx'
 import { createContext, useContext, useState, useRef, useEffect } from 'react'
 import { Check, Download, Film, ChevronLeft, ChevronRight } from 'lucide-react'
@@ -455,6 +456,7 @@ export function Review({ studio, open }: { studio: Studio; open: (s: Shot) => vo
           </div>
         )}
       </div>
+      <PaneDivider side="right" variable="--review-width" label="调整审片面板宽度" />
       <div className="vp-pad">
         <div className="vp-export">
           <h3>整集审看</h3>

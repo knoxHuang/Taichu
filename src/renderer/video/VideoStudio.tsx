@@ -1,3 +1,4 @@
+import { PaneDivider } from '../ui/PaneDivider.tsx'
 import { Plot } from './Preparation.tsx'
 import { overlayOpen } from '../ui/motion.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -392,9 +393,11 @@ export function VideoStudio(props: StudioProps) {
                   </>
                 )}
               </div>
+              <PaneDivider side="left" variable="--shot-list-width" label="调整镜头列表宽度" />
               {view === '分镜' ? (
                 <>
                   <Monitor studio={st} compare={compare} clear={() => show(undefined)} />
+                  <PaneDivider side="right" variable="--shot-panel-width" label="调整分镜面板宽度" />
                   <Inspector
                     studio={st}
                     generate={

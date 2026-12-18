@@ -135,6 +135,20 @@ test('create and recover a composition through the real desktop', async (t) => {
     await hit('返回配置')
     await create('我的清单', 'tasks-demo')
     await checkComposer('助手消息', '发送给助手')
+    const grip = p.getByRole('separator', { name: '调整对话面板宽度' })
+    const right = p.locator('.packAssistant')
+    const initial = (await right.boundingBox())!
+    const edge = (await grip.boundingBox())!
+    const x = edge.x + edge.width / 2
+    assert(Math.abs(x - initial.x) < 1)
+    await p.mouse.move(x, edge.y + 50)
+    await p.mouse.down()
+    await p.mouse.move(x - 100, edge.y + 50, { steps: 5 })
+    await p.mouse.up()
+    assert(Math.abs((await right.boundingBox())!.width - initial.width - 100) < 1)
+    await shot('wide-chat')
+    await grip.dblclick()
+    assert.equal((await right.boundingBox())!.width, initial.width)
     assert.equal(await field('任务名称 1').count(), 0)
     const checkFilters = async (page: typeof p) => {
       const search = await page.locator('.packFilters .search').boundingBox()
@@ -160,6 +174,11 @@ test('create and recover a composition through the real desktop', async (t) => {
       assert(await standalone.evaluate(() => !('taichu' in window)))
       assert(await standalone.getByLabel('发送给助手').isDisabled())
       assert(await standalone.locator('.composer .contextButton').isVisible())
+      const split = standalone.getByRole('separator', { name: '调整对话面板宽度' })
+      const panel = standalone.locator('.packAssistant')
+      const before = (await panel.boundingBox())!
+      await split.press('ArrowLeft')
+      assert(Math.abs((await panel.boundingBox())!.width - before.width - 24) < 1)
     } finally {
       await browser.close()
     }
@@ -244,6 +263,34 @@ test('create and recover a composition through the real desktop', async (t) => {
     await field('侧栏搜索').fill('剪辑')
     await p.getByRole('option', { name: '剪辑' }).click()
     await nav('清理文本')
+    await wizard()
+    await p.locator('.templateGrid button').filter({ hasText: '文档工作台' }).click()
+    await hit('先试用')
+    const outline = p.getByRole('separator', { name: '调整文档目录宽度' })
+    const width = (selector: string) =>
+      p.locator(selector).evaluate((el) => el.getBoundingClientRect().width)
+    const list = await width('.packSide')
+    await outline.press('ArrowRight')
+    assert(Math.abs((await width('.packSide')) - list - 24) < 1)
+    await grip.press('ArrowLeft')
+    await shot('both-sides')
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(775, 540),
+    )
+    await p.waitForFunction(() => innerWidth === 775)
+    assert((await width('.packPaper')) >= 188)
+    assert((await width('.packAssistant')) >= 220)
+    assert(await p.locator('.packArea').evaluate((el) => el.scrollWidth === el.clientWidth))
+    await shot('both-narrow')
+    await hit('返回配置')
+    await hit('返回')
+    await hit('手动选择模板')
+    await p.locator('.templateGrid button').filter({ hasText: '对话助手' }).click()
+    await hit('先试用')
+    const history = p.getByRole('separator', { name: '调整会话列表宽度' })
+    const before = await width('.packSide')
+    await history.press('ArrowLeft')
+    assert.equal(await width('.packSide'), before - 24)
     assert.deepEqual(errors, [])
   } catch (e) {
     const p = (await app.windows())[0]

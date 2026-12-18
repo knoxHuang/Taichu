@@ -1,3 +1,4 @@
+import { PaneDivider } from '../ui/PaneDivider.tsx'
 import { SourceText, PlotEvidence } from './Preparation.tsx'
 import { ApprovalMenu } from '../ui/ApprovalMenu.tsx'
 import { useInputHistory } from '../ui/useInputHistory.ts'
@@ -1468,6 +1469,7 @@ export function DirectorDesk({ studio: st, open, view, children }: DeskProps) {
           <span>导演对话</span>
         </button>
       )}
+      <PaneDivider side="right" variable="--director-width" label="调整导演对话宽度" shown={!collapsed} />
       <section className="dd-chat" aria-label="导演对话" hidden={collapsed}>
         <div className="dd-bar">
           <strong>

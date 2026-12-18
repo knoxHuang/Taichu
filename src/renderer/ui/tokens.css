@@ -47,5 +47,9 @@
   --caption: 12px;
   --danger: #ffaba0;
   --warning: #efc28c;
-  --sidebar: round(nearest, clamp(184px, 16.5vw, 238px), 1px);
+  --sidebar: clamp(
+    164px,
+    var(--nav-width, round(nearest, clamp(184px, 16.5vw, 238px), 1px)),
+    min(420px, 100vw - 566px)
+  );
 }

@@ -1049,6 +1049,32 @@ test('VideoPack desktop: declining a local job sends nothing, comparing and adop
     await page.locator('.vp-top').getByText('雨后的车站').waitFor()
     assert.equal(await top.locator('strong:first-child').innerText(), '雨后的车站')
     assert.equal(await top.locator('i, [title="返回工作台"]').count(), 0)
+    const drag = async (name: string, selector: string, delta: number) => {
+      const bar = page.getByRole('separator', { name })
+      const pane = page.locator(selector)
+      const box = (await pane.boundingBox())!
+      const grip = (await bar.boundingBox())!
+      assert(grip && grip.height > 80, name)
+      const x = grip.x + grip.width / 2
+      const edge = delta > 0 ? box.x + box.width : box.x
+      assert(Math.abs(x - edge) < 1, name)
+      await page.mouse.move(x, grip.y + grip.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(x + delta, grip.y + 60, { steps: 3 })
+      await page.mouse.up()
+      assert(Math.abs((await pane.boundingBox())!.width - box.width - Math.abs(delta)) < 1, name)
+      await bar.press('Enter')
+      assert.equal((await pane.boundingBox())!.width, box.width)
+    }
+    await drag('调整分镜面板宽度', '.vp-inspector', -52)
+    const tab = (name: string) => top.getByRole('button', { name, exact: true }).click()
+    await tab('剧本')
+    await drag('调整镜头列表宽度', '.vp-left', 64)
+    await tab('导演台')
+    await drag('调整导演对话宽度', '.dd-chat', -68)
+    await tab('审片')
+    await drag('调整审片面板宽度', '.vp-review > .vp-pad', -55)
+    await tab('分镜')
     await hit('首页')
     const projectLink = page.locator('.workspaceItem').getByText('雨后的车站')
     await projectLink.waitFor()
