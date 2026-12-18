@@ -141,7 +141,7 @@ export function library(
           if (
             notAllowed.has(p.id) ||
             reserved.has(p.id) ||
-            [...Object.values(entrances), '创建能力包', '能力包管理器', '新对话', '项目'].includes(
+            [...Object.values(entrances), '创建能力包', '能力管理器', '新对话', '项目'].includes(
               p.name,
             ) ||
             all.some((v) => v.id === p.id || v.name === p.name)

@@ -42,6 +42,7 @@ test('composition: reviewed actions, independent projects, stale writes and cold
     call({ ...create, pack: { ...create.pack, parts: ['form'] } }),
     /PACK_INVALID/,
   )
+  await assert.rejects(call({ ...create, pack: { ...create.pack, name: '能力管理器' } }), /PACK_EXISTS/)
   await call(create)
   await assert.rejects(call(create), /PACK_EXISTS/)
   const cwd = join(root, 'clean')

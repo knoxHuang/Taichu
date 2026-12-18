@@ -165,7 +165,7 @@ export function PackWizard({
           }
         >
           <ArrowLeft />
-          {step === 'start' ? '能力包管理器' : '返回'}
+          {step === 'start' ? '能力管理器' : '返回'}
         </button>
         <div className="grow" />
         {['选择方式', '组合配置', '确认创建'].map((label, i) => (

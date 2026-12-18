@@ -541,7 +541,7 @@ export function PackEditor({
     <div className="packEditor">
       <div className="bar">
         <button className="outline" onClick={back}>
-          {!s ? '重新预览' : preview ? '返回配置' : '能力包管理器'}
+          {!s ? '重新预览' : preview ? '返回配置' : '能力管理器'}
         </button>
         <b className="cut">
           {preview ? '试用 · ' : ''}

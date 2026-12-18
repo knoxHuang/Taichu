@@ -95,7 +95,7 @@ const pages = {
   project: '项目工作空间',
   studio: '专业工程',
   assets: '素材',
-  catalog: '能力包管理器',
+  catalog: '能力管理器',
   createPack: '创建能力包',
   localPack: '我的能力包',
   general: '通用设置',
@@ -132,7 +132,7 @@ class PageBoundary extends Component<
   render() {
     return this.state.failed ? (
       <div className="empty" role="alert">
-        页面加载失败。<button onClick={this.props.back}>返回能力包管理器</button>
+        页面加载失败。<button onClick={this.props.back}>返回能力管理器</button>
       </div>
     ) : (
       <Suspense fallback={<div role="status">正在打开…</div>}>{this.props.children}</Suspense>
@@ -1069,7 +1069,7 @@ function App() {
               '创建能力包',
               !s?.library || !state.online,
             )}
-            {navigation('能力包管理器', <Puzzle />, manage, tab === 'catalog', '能力')}
+            {navigation('能力管理器', <Puzzle />, manage, tab === 'catalog', '能力')}
             {activePage('settings') && navigation('设置', <Settings />, () => settings('general'))}
           </aside>
         )}

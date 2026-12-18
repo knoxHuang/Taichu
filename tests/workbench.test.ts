@@ -84,6 +84,13 @@ test('Workbench: saved workspace data and independent artifact tiles survive nav
     await button('能力').click()
     const catalog = page.locator('.catalog')
     await catalog.getByText('已接入 2 项').waitFor()
+    const builtins = catalog.locator('section').filter({ hasText: '所有工作区' })
+    const edge = await builtins.locator('h3 small').evaluate((el) => el.getBoundingClientRect().right)
+    const gaps = await builtins
+      .getByRole('switch')
+      .evaluateAll((els, right) => els.map((el) => right - el.getBoundingClientRect().right), edge)
+    assert.deepEqual(gaps, [1, 1, 1])
+    assert.equal(await catalog.locator('h1').innerText(), '能力管理器')
     assert.equal(
       await catalog.locator('.viewer,.inspector,.desk,textarea,input[type=range]').count(),
       0,

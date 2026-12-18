@@ -218,6 +218,9 @@
   font-size: 12px;
 }
 .libraryScroll .managed {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.libraryScroll .managed:has(details) {
   grid-template-columns: auto minmax(0, 1fr) auto 38px;
 }
 .libraryScroll .managed .ready {

@@ -57,7 +57,7 @@ export function GeneralPage({
             项能力已启用
           </span>
           <button className="outline" onClick={manage}>
-            能力包管理器
+            能力管理器
           </button>
         </div>
         {s && !state.temporary && (

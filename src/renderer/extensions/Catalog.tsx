@@ -273,10 +273,10 @@ export function Catalog({
     )
   }
   return (
-    <section className="catalog" aria-label="能力包管理器">
+    <section className="catalog" aria-label="能力管理器">
       <div className="catalogHeading">
         <div className="line">
-          <h1>能力包管理器</h1>
+          <h1>能力管理器</h1>
           <div className="grow" />
           <button className="primary" disabled={!lib} onClick={create}>
             <Plus />
