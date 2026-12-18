@@ -101,7 +101,8 @@
   flex-direction: column;
   overflow: hidden;
   gap: 4px;
-  max-height: min(390px, 100% - var(--band) - 10px);
+  height: 390px;
+  max-height: calc(100% - var(--band) - 10px);
   --icon: 15px;
 }
 .editing .shortcutMenu,
@@ -159,6 +160,7 @@
   color: var(--ink);
 }
 .shortcutRows {
+  flex: 1;
   overflow: auto;
   min-height: 0;
   overscroll-behavior: contain;

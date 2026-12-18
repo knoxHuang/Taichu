@@ -394,8 +394,21 @@ test('shortcuts: narrow viewport, search, cursor insertion, menus', async (t) =>
     await field.press('Backspace')
     assert.equal(await page.locator('.pickChip').count(), 0)
     await b('添加').click()
-    await b('技能列表').click()
+    const menuBounds = async () => ({
+      panel: await menu.boundingBox(),
+      tabs: await menu.locator('.shortcutTabs').boundingBox(),
+      hint: await menu.locator('.shortcutHint').boundingBox(),
+    })
+    const initial = await menuBounds()
+    for (const name of ['命令', '引用', '添加', '技能']) {
+      await b(name + '列表').click()
+      assert.deepEqual(await menuBounds(), initial, name)
+    }
+    await page.getByLabel('搜索快捷项').fill('找不到这个技能')
+    await menu.getByText('没有匹配的技能').waitFor()
+    assert.deepEqual(await menuBounds(), initial)
     await page.getByLabel('搜索快捷项').fill('palette')
+    assert.deepEqual(await menuBounds(), initial)
     await menu.getByText('配色建议').click()
     await b('移除 $配色建议').click()
     await field.fill('/model')
