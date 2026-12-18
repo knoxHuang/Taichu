@@ -106,6 +106,28 @@ main {
   overflow: auto;
   gap: 2px;
 }
+/* Keep both views in the same space so returning to the links retains their scroll positions. */
+.navBody {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  position: relative;
+  gap: inherit;
+}
+.navLinks,
+.searchNav {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+.navLinks[inert] {
+  visibility: hidden;
+}
+.searchNav {
+  position: absolute;
+  inset: 0;
+}
 .nav :where(button:not(.popup button)) {
   justify-content: start;
   min-height: 30px;
@@ -296,6 +318,7 @@ main {
     gap: 1px;
   }
   .nav > button,
+  .navLinks > button,
   .workspaceRow .workspaceName {
     min-height: 28px;
   }
@@ -329,7 +352,11 @@ main {
   padding: 0;
   color: var(--sub);
 }
+.compactNav .navLinks {
+  align-items: center;
+}
 .compactNav > button > span,
+.compactNav .navLinks > button > span,
 .compactNav .capLinks :is(span, small) {
   display: none;
 }

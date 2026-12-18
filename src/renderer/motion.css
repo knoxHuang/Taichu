@@ -203,7 +203,7 @@
     }
   }
   .tabs .projectTab[data-current='true'] > button:first-child svg,
-  .nav button[aria-pressed='true'] > svg {
+  .nav button[aria-pressed='true']:not(.searchToggle) > svg {
     animation: select-icon var(--slide) var(--ease-out);
   }
   @keyframes select-icon {

@@ -189,7 +189,10 @@ function App() {
     setSearching(false)
     const previous = beforeSearch.current
     if (document.activeElement?.closest('.searchNav'))
-      requestAnimationFrame(() => previous?.focus({ preventScroll: true }))
+      requestAnimationFrame(() => {
+        if (!searchInput.current && document.activeElement === document.body)
+          previous?.focus({ preventScroll: true })
+      })
   }
   const previousTab = useRef<Page>('home')
   const [modelTarget, locateModel] = useState<string>()
@@ -660,7 +663,7 @@ function App() {
   )
   const searchButton = (
     <button
-      className="icon"
+      className="icon searchToggle"
       title="搜索 ⌘ K"
       aria-label="搜索"
       aria-pressed={searching}
@@ -834,8 +837,8 @@ function App() {
         </button>
       </header>
       <div className="layout">
-        {inSettings ? (
-          <aside hidden={searching} className="nav preferences">
+        {inSettings && !searching ? (
+          <aside className="nav preferences">
             <button onClick={() => go(previousTab.current)}>
               <ArrowLeft />
               返回工作台
@@ -864,207 +867,240 @@ function App() {
             </div>
           </aside>
         ) : (
-          <aside hidden={searching} inert={hidden} className={compact ? 'nav compactNav' : 'nav'}>
-            {compact ? (
+          <aside inert={hidden && !searching} className={expand ? 'nav compactNav' : 'nav'}>
+            {expand ? (
               collapseButton
             ) : (
               <div className="brandrow">
                 {brand}
                 <div className="grow" />
                 {searchButton}
-                {collapseButton}
+                {!inSettings && collapseButton}
               </div>
             )}
-            {activePage('home') &&
-              navigation(
-                '新对话',
-                <SquarePen />,
-                () => openChat(),
-                tab === 'home' && !hasMessages,
-                '新对话',
-                busy,
-              )}
-            {compact && searchButton}
-            {compact && activePage('home') && (
-              <ThreadPicker chat={chat} busy={busy} open={openChat} />
-            )}
-            {project &&
-              navigation('项目', <Monitor />, () => chooseProvider(target), tab === 'project')}
-            {activePage('assets') &&
-              s &&
-              navigation('素材', <Layers />, () => go('assets'), tab === 'assets')}
-            <div className="sideScroll">
-              {(studios.some(({ provider }) => provider.enabled) || localEntries.length > 0) && (
-                <>
-                  {!compact && (
-                    <SectionTitle
-                      label="能力"
-                      count={studios.filter((p) => p.provider.enabled).length + localEntries.length}
-                      section={capSection}
-                      id="capLinks"
-                    />
+            <div className="navBody">
+              <div className="navLinks" inert={searching}>
+                {activePage('home') &&
+                  navigation(
+                    '新对话',
+                    <SquarePen />,
+                    () => openChat(),
+                    tab === 'home' && !hasMessages,
+                    '新对话',
+                    busy,
                   )}
-                  <section
-                    id="capLinks"
-                    className="capLinks"
-                    aria-label="能力"
-                    hidden={!compact && capSection.closed}
-                  >
-                    {studios.map(
-                      ({ provider, view: { Icon }, title }) =>
-                        provider.enabled &&
-                        navigation(
-                          provider.title,
-                          <Icon />,
-                          () => openCapability(provider),
-                          inStudio && provider.id === studioId && (compact || !title || !expanded),
-                          capabilityTitle(provider, capabilities),
-                          !canOpen(provider),
-                          provider.id,
-                        ),
-                    )}
-                    {localEntries.map((p) => {
-                      const Icon = packIcons[p.kind]
-                      return navigation(
-                        p.name,
-                        <Icon />,
-                        () => viewPack(p.id),
-                        tab === 'localPack' && packId === p.id,
-                        p.name,
-                        !state.online,
-                        p.id,
-                      )
-                    })}
-                  </section>
-                </>
-              )}
-              {compact && !hidden && picker('switch')}
-              {!hidden && !compact && (
-                <WorkspacePicker
-                  state={state}
-                  busy={switching}
-                  choose={choose}
-                  request={spaceRequest}
-                >
-                  {persistent && (
+                {compact && searchButton}
+                {compact && activePage('home') && (
+                  <ThreadPicker chat={chat} busy={busy} open={openChat} />
+                )}
+                {project &&
+                  navigation('项目', <Monitor />, () => chooseProvider(target), tab === 'project')}
+                {activePage('assets') &&
+                  s &&
+                  navigation('素材', <Layers />, () => go('assets'), tab === 'assets')}
+                <div className="sideScroll">
+                  {(studios.some(({ provider }) => provider.enabled) ||
+                    localEntries.length > 0) && (
                     <>
-                      <div className="line workspaceRow">
-                        {hasContent ? (
-                          <button
-                            className="workspaceName"
-                            title={s.directory}
-                            aria-expanded={expanded}
-                            aria-controls="workspaceContents"
-                            onClick={toggleContents}
-                          >
-                            {expanded ? <ChevronDown /> : <ChevronRight />}
-                            <Folder />
-                            <span className="cut">{name}</span>
-                          </button>
-                        ) : (
-                          <strong className="workspaceName cut" title={s.directory}>
-                            {name}
-                          </strong>
-                        )}
-                        <WorkspaceMenu
-                          records={() => show('工作区记录')}
-                          instructions={
-                            activePage('settings')
-                              ? () => {
-                                  settings('general')
-                                  requestAnimationFrame(() =>
-                                    document.getElementById('workspaceInstructions')?.focus(),
-                                  )
-                                }
-                              : undefined
+                      {!compact && (
+                        <SectionTitle
+                          label="能力"
+                          count={
+                            studios.filter((p) => p.provider.enabled).length + localEntries.length
                           }
+                          section={capSection}
+                          id="capLinks"
                         />
-                      </div>
-                      {!expanded && hasContent && (
-                        <small className="workspaceHint cut" title={summary}>
-                          {summary}
-                        </small>
                       )}
-                      {notices.map(({ provider, status }) => (
-                        <small key={provider.id} className="workspaceHint" role="status">
-                          {status}
-                        </small>
-                      ))}
-                      {!hasContent && !notices.length && (
-                        <small className="workspaceHint">
-                          {state.online ? '暂无对话或工程' : '正在重新连接工作区'}
-                        </small>
-                      )}
+                      <section
+                        id="capLinks"
+                        className="capLinks"
+                        aria-label="能力"
+                        hidden={!compact && capSection.closed}
+                      >
+                        {studios.map(
+                          ({ provider, view: { Icon }, title }) =>
+                            provider.enabled &&
+                            navigation(
+                              provider.title,
+                              <Icon />,
+                              () => openCapability(provider),
+                              inStudio &&
+                                provider.id === studioId &&
+                                (compact || !title || !expanded),
+                              capabilityTitle(provider, capabilities),
+                              !canOpen(provider),
+                              provider.id,
+                            ),
+                        )}
+                        {localEntries.map((p) => {
+                          const Icon = packIcons[p.kind]
+                          return navigation(
+                            p.name,
+                            <Icon />,
+                            () => viewPack(p.id),
+                            tab === 'localPack' && packId === p.id,
+                            p.name,
+                            !state.online,
+                            p.id,
+                          )
+                        })}
+                      </section>
                     </>
                   )}
-                </WorkspacePicker>
-              )}
-              {!compact && activePage('home') && (
-                <SectionTitle
-                  label="最近对话"
-                  id="workspaceContents"
-                  count={chat.threads.length}
-                  section={threadSection}
-                >
-                  {activePage('settings') && (
-                    <button
-                      className="icon"
-                      aria-label="归档对话"
-                      onClick={() => {
-                        previousTab.current = tab
-                        go('archive')
-                      }}
+                  {compact && !hidden && picker('switch')}
+                  {!hidden && !compact && (
+                    <WorkspacePicker
+                      state={state}
+                      busy={switching}
+                      choose={choose}
+                      request={spaceRequest}
                     >
-                      <Archive />
-                    </button>
+                      {persistent && (
+                        <>
+                          <div className="line workspaceRow">
+                            {hasContent ? (
+                              <button
+                                className="workspaceName"
+                                title={s.directory}
+                                aria-expanded={expanded}
+                                aria-controls="workspaceContents"
+                                onClick={toggleContents}
+                              >
+                                {expanded ? <ChevronDown /> : <ChevronRight />}
+                                <Folder />
+                                <span className="cut">{name}</span>
+                              </button>
+                            ) : (
+                              <strong className="workspaceName cut" title={s.directory}>
+                                {name}
+                              </strong>
+                            )}
+                            <WorkspaceMenu
+                              records={() => show('工作区记录')}
+                              instructions={
+                                activePage('settings')
+                                  ? () => {
+                                      settings('general')
+                                      requestAnimationFrame(() =>
+                                        document.getElementById('workspaceInstructions')?.focus(),
+                                      )
+                                    }
+                                  : undefined
+                              }
+                            />
+                          </div>
+                          {!expanded && hasContent && (
+                            <small className="workspaceHint cut" title={summary}>
+                              {summary}
+                            </small>
+                          )}
+                          {notices.map(({ provider, status }) => (
+                            <small key={provider.id} className="workspaceHint" role="status">
+                              {status}
+                            </small>
+                          ))}
+                          {!hasContent && !notices.length && (
+                            <small className="workspaceHint">
+                              {state.online ? '暂无对话或工程' : '正在重新连接工作区'}
+                            </small>
+                          )}
+                        </>
+                      )}
+                    </WorkspacePicker>
                   )}
-                </SectionTitle>
-              )}
-              <div
-                id="workspaceContents"
-                className="sessions"
-                hidden={
-                  compact ||
-                  !expanded ||
-                  !hasContent ||
-                  (threadSection.closed && activePage('home'))
-                }
-                key={key}
-              >
-                {!persistent && !!chat.threads.length && <small>临时对话</small>}
-                {persistent &&
-                  saved.map(({ provider, title, view }) => (
-                    <button
-                      key={provider.id}
-                      className="workspaceItem"
-                      aria-pressed={inStudio && studioId === provider.id}
-                      title={title}
-                      disabled={!canOpen(provider)}
-                      onClick={() => openCapability(provider)}
+                  {!compact && activePage('home') && (
+                    <SectionTitle
+                      label="最近对话"
+                      id="workspaceContents"
+                      count={chat.threads.length}
+                      section={threadSection}
                     >
-                      <FileText />
-                      <span className="cut">{title}</span>
-                      <small>{view.label}</small>
-                    </button>
-                  ))}
-                {persistent && items.length > 0 && (
-                  <button className="workspaceItem" onClick={() => go('assets')}>
-                    <Layers />
-                    已发布产物<small>{items.length}</small>
-                  </button>
-                )}
-                {activePage('home') && (
-                  <ThreadList
-                    chat={chat}
-                    busy={busy}
-                    online={state.online}
-                    home={tab === 'home'}
-                    collapsed={hidden || compact || !expanded}
-                    open={openChat}
-                    actions={threads}
-                  />
-                )}
+                      {activePage('settings') && (
+                        <button
+                          className="icon"
+                          aria-label="归档对话"
+                          onClick={() => {
+                            previousTab.current = tab
+                            go('archive')
+                          }}
+                        >
+                          <Archive />
+                        </button>
+                      )}
+                    </SectionTitle>
+                  )}
+                  <div
+                    id="workspaceContents"
+                    className="sessions"
+                    hidden={
+                      compact ||
+                      !expanded ||
+                      !hasContent ||
+                      (threadSection.closed && activePage('home'))
+                    }
+                    key={key}
+                  >
+                    {!persistent && !!chat.threads.length && <small>临时对话</small>}
+                    {persistent &&
+                      saved.map(({ provider, title, view }) => (
+                        <button
+                          key={provider.id}
+                          className="workspaceItem"
+                          aria-pressed={inStudio && studioId === provider.id}
+                          title={title}
+                          disabled={!canOpen(provider)}
+                          onClick={() => openCapability(provider)}
+                        >
+                          <FileText />
+                          <span className="cut">{title}</span>
+                          <small>{view.label}</small>
+                        </button>
+                      ))}
+                    {persistent && items.length > 0 && (
+                      <button className="workspaceItem" onClick={() => go('assets')}>
+                        <Layers />
+                        已发布产物<small>{items.length}</small>
+                      </button>
+                    )}
+                    {activePage('home') && (
+                      <ThreadList
+                        chat={chat}
+                        busy={busy}
+                        online={state.online}
+                        home={tab === 'home'}
+                        collapsed={hidden || compact || !expanded}
+                        open={openChat}
+                        actions={threads}
+                      />
+                    )}
+                  </div>
+                </div>
               </div>
+              {searching && (
+                <div className="searchNav">
+                  <SidebarSearch
+                    input={searchInput}
+                    close={exitSearch}
+                    state={state}
+                    threads={activePage('home') ? chat.threads : []}
+                    capabilities={[
+                      ...localEntries.map((p) => ({
+                        title: p.name,
+                        activate: () => viewPack(p.id),
+                      })),
+                      ...capabilities.filter(canOpen).map((p) => ({
+                        title: capabilityTitle(p, capabilities),
+                        activate: () => openCapability(p),
+                      })),
+                    ]}
+                    items={items}
+                    choose={choose}
+                    openChat={openChat}
+                    inspect={inspect}
+                  />
+                </div>
+              )}
             </div>
             <div className="navsep" />
             {navigation(
@@ -1077,33 +1113,6 @@ function App() {
             )}
             {navigation('能力管理器', <Puzzle />, manage, tab === 'catalog', '能力')}
             {activePage('settings') && navigation('设置', <Settings />, () => settings('general'))}
-          </aside>
-        )}
-        {searching && (
-          <aside className="nav searchNav">
-            <div className="brandrow">
-              {brand}
-              <div className="grow" />
-              {searchButton}
-              {!inSettings && collapseButton}
-            </div>
-            <SidebarSearch
-              input={searchInput}
-              close={exitSearch}
-              state={state}
-              threads={activePage('home') ? chat.threads : []}
-              capabilities={[
-                ...localEntries.map((p) => ({ title: p.name, activate: () => viewPack(p.id) })),
-                ...capabilities.filter(canOpen).map((p) => ({
-                  title: capabilityTitle(p, capabilities),
-                  activate: () => openCapability(p),
-                })),
-              ]}
-              items={items}
-              choose={choose}
-              openChat={openChat}
-              inspect={inspect}
-            />
           </aside>
         )}
         <ApprovalContext.Provider value={approvalControls}>

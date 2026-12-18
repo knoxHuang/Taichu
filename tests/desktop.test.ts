@@ -494,6 +494,40 @@ test('Workbench: reversible motion, inert exits and reduced motion', async (t) =
     await page.locator('.popup').waitFor({ state: 'detached' })
     assert.equal(await input.inputValue(), '保留草稿')
     assert.equal(await input.evaluate((e) => e === document.activeElement), true)
+    // Inspect the opening frame. Waiting for transitions would miss a remounted, faded header.
+    await settle()
+    const frames = await page.evaluate(async () => {
+      const trigger = document.querySelector<HTMLButtonElement>('.brandrow [aria-label="搜索"]')!
+      const header = trigger.parentElement!
+      const message = document.querySelector('.composer textarea')!
+      const origin = trigger.getBoundingClientRect()
+      const frames = []
+      for (const open of [true, false, true, false]) {
+        document
+          .querySelector<HTMLButtonElement>('aside:not([hidden]) .brandrow [aria-label="搜索"]')!
+          .click()
+        await Promise.resolve()
+        const button = document.querySelector('aside:not([hidden]) .brandrow [aria-label="搜索"]')!
+        const rect = button.getBoundingClientRect()
+        const nav = button.closest('aside')!
+        frames.push({
+          toggled: !!nav.querySelector('.sidebarField') === open,
+          stable:
+            button === trigger &&
+            button.parentElement === header &&
+            origin.x === rect.x &&
+            origin.y === rect.y &&
+            message === document.querySelector('.composer textarea'),
+          animations: nav
+            .getAnimations({ subtree: true })
+            .filter((a): a is CSSAnimation => a instanceof CSSAnimation)
+            .map((a) => a.animationName),
+        })
+      }
+      return frames
+    })
+    for (const frame of frames)
+      assert.deepEqual(frame, { toggled: true, stable: true, animations: [] })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     assert.equal(await page.locator('.workspaceList input').count(), 0)
     await hit('工作区列表')
