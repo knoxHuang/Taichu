@@ -274,7 +274,8 @@
       translate var(--dismiss) ease-out,
       scale var(--dismiss) ease-out;
   }
-  .editing .shortcutInfo {
+  .editing .shortcutInfo,
+  .contextPanel {
     transform-origin: bottom right;
   }
   .shortcutInfo[inert] {

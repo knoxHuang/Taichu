@@ -369,6 +369,7 @@ export function Composer({
             >
               <Plus />
             </button>
+            <ApprovalMenu rule={info.rule} details={info.details} onOpen={() => setMenu(null)} />
             {chat.input.plan && (
               <button
                 aria-label="关闭计划模式"
@@ -380,6 +381,7 @@ export function Composer({
                 <Lightbulb />
               </button>
             )}
+            <div className="grow" />
             <ContextButton
               meter={meter}
               info={info}
@@ -440,8 +442,6 @@ export function Composer({
                 选择模型
               </button>
             )}
-            <div className="grow" />
-            <ApprovalMenu rule={info.rule} details={info.details} onOpen={() => setMenu(null)} />
             {chat.pending && (
               <button
                 className="icon send"
@@ -484,7 +484,9 @@ export function Composer({
         {(popup.value === 'help' || popup.value === 'context') && (
           <div
             {...popup.props}
-            className="popup shortcutInfo"
+            className={
+              popup.value === 'context' ? 'popup shortcutInfo contextPanel' : 'popup shortcutInfo'
+            }
             role="group"
             aria-label={popup.value === 'help' ? '快捷输入帮助' : '本轮上下文'}
           >

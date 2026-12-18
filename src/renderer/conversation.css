@@ -300,6 +300,7 @@ article:not(:hover, :focus-within) .retry {
 }
 .model {
   min-width: 0;
+  max-width: min(50%, 272px);
   display: flex;
 }
 .model button {

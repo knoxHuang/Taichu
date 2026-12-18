@@ -77,7 +77,7 @@ export function ApprovalMenu({
         10,
         Math.min(
           innerWidth - popup.offsetWidth - 10,
-          owner ? area.right - popup.offsetWidth : rect.left,
+          owner?.matches('.dd-input') ? area.right - popup.offsetWidth : area.left,
         ),
       ) + 'px'
     popup.style.top =

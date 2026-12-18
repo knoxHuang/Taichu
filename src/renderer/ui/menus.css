@@ -105,10 +105,15 @@
   max-height: calc(100% - var(--band) - 10px);
   --icon: 15px;
 }
+.modelPicker,
+.contextPanel,
 .editing .shortcutMenu,
 .editing .shortcutInfo {
   position-area: top span-left;
   justify-self: end;
+}
+.editing .shortcutMenu,
+.editing .shortcutInfo {
   width: min(336px, anchor-size(width));
 }
 .shortcutTabs {
@@ -254,7 +259,7 @@
 }
 
 .modelPicker {
-  width: min(384px, 100% - 8px);
+  width: min(384px, anchor-size(width));
   display: flex;
   flex-direction: column;
   overflow: hidden;
