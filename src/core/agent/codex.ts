@@ -2,7 +2,13 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import fs from 'node:fs'
 import { codexBinary } from '../../shared/agentInstall.ts'
-import { validEndpoint, fail, type ModelEndpoint } from '../../shared/protocol.ts'
+import {
+  validEndpoint,
+  fail,
+  contextUsage,
+  type ModelEndpoint,
+  type UsageListener,
+} from '../../shared/protocol.ts'
 import { nodeProfile } from '../sandbox.ts'
 
 // One ephemeral thread per request. The signed CLI sees only its temporary home
@@ -11,7 +17,7 @@ export async function askCodex(
   endpoint: ModelEndpoint,
   message: string,
   signal: AbortSignal,
-  chat?: { system: string; onText: (delta: string) => void },
+  chat?: { system: string; onText: (delta: string) => void; onUsage?: UsageListener },
 ) {
   if (!validEndpoint(endpoint) || endpoint.agent !== 'codex') fail('DENIED')
   const bin = await codexBinary()
@@ -127,7 +133,12 @@ export async function askCodex(
               thread = result.thread.id
               send('turn/start', { threadId: thread, input: [{ type: 'text', text: message }] }, 3)
             } else if (id === 3) turn = result.turn.id
-            else if (method === 'item/agentMessage/delta') {
+            else if (method === 'thread/tokenUsage/updated') {
+              if (turn && p?.threadId === thread && p.turnId === turn) {
+                const usage = p.tokenUsage
+                chat?.onUsage?.(contextUsage(usage?.last?.totalTokens, usage?.modelContextWindow))
+              }
+            } else if (method === 'item/agentMessage/delta') {
               if (
                 !turn ||
                 p.turnId !== turn ||

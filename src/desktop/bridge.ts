@@ -31,6 +31,7 @@ export type ArchiveGroup = Workspace & {
   entries: ArchiveEntry[]
 }
 export type ModelSettings = {
+  contextWindow?: number
   entries: ModelEntry[]
   agents: AgentInstall[]
   runner: Runner

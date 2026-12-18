@@ -1,3 +1,4 @@
+import { ContextButton, contextWindow, ContextSummary } from './ContextWindow.tsx'
 import { ContextInfo, turnInfo } from './TurnInfo.tsx'
 import { compactPick, compactReason } from './shortcuts.ts'
 import { useShortcuts, type Menu } from './ShortcutMenu.tsx'
@@ -8,7 +9,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DesktopState } from '../../desktop/bridge.ts'
 import type { Provider } from '../../shared/protocol.ts'
 import {
-  Layers,
   ArrowUp,
   Bot,
   Search,
@@ -75,6 +75,7 @@ export function Composer({
   const browse = useInputHistory(text, chat.edit, chat.previousInputs)
   const canChat = !!s?.chatEnabled && state.online && !chat.isArchived
   const info = turnInfo(chat, s, canChat)
+  const meter = contextWindow(chat, info, s, current && state.models?.contextWindow)
   const compactDisabled = compactReason(chat)
   const native = picks.some((p) => p.item === '/tools')
   const compact = picks.some((p) => p.item === '/compact')
@@ -379,18 +380,12 @@ export function Composer({
                 <Lightbulb />
               </button>
             )}
-            <button
-              className="turnButton contextButton"
-              data-warn={info.warn && info.history}
-              aria-label="查看上下文"
-              aria-description={info.label}
-              aria-expanded={menu === 'context'}
-              title={'查看上下文 · ' + info.label}
-              onClick={() => setMenu(menu === 'context' ? null : 'context')}
-            >
-              <Layers />
-              <span>{info.label}</span>
-            </button>
+            <ContextButton
+              meter={meter}
+              info={info}
+              active={menu === 'context'}
+              show={() => setMenu(menu === 'context' ? null : 'context')}
+            />
             {s ? (
               <div className="model">
                 <button
@@ -507,26 +502,45 @@ export function Composer({
                 </small>
               </>
             ) : (
-              <ContextInfo chat={chat} s={s} info={info} location={location} />
+              <>
+                <ContextSummary meter={meter} />
+                {meter.level === 'high' && info.history && !compactDisabled && !chat.pending && (
+                  <small className="contextWarning">上次请求已接近窗口上限，建议压缩对话。</small>
+                )}
+                {info.history && chat.history.truncated && (
+                  <small className="contextWarning">
+                    {chat.history.recent.length
+                      ? '部分历史过长，未带入本轮。'
+                      : '上轮过长，请补充要点。'}
+                  </small>
+                )}
+                <ContextInfo chat={chat} s={s} info={info} location={location} />
+              </>
             )}
             <div className="line turnActions">
-              <button onClick={() => run(() => field.current?.focus())}>返回输入</button>
+              {popup.value === 'help' && (
+                <button onClick={() => run(() => field.current?.focus())}>返回输入</button>
+              )}
               {popup.value === 'context' && (
                 <>
-                  {info.history && s?.shortcuts?.commands.includes('compact') && !compact && (
-                    <button
-                      title={compactDisabled ?? compactPick.description}
-                      disabled={busy || !!chat.pending || !!compactDisabled}
-                      onClick={() =>
-                        run(() => {
-                          chat.setPicks(text, [compactPick])
-                          field.current?.focus()
-                        })
-                      }
-                    >
-                      压缩对话
-                    </button>
-                  )}
+                  <button
+                    title={compactDisabled ?? compactPick.description}
+                    disabled={
+                      !info.history ||
+                      !s?.shortcuts?.commands.includes('compact') ||
+                      busy ||
+                      !!chat.pending ||
+                      !!compactDisabled
+                    }
+                    onClick={() =>
+                      run(() => {
+                        chat.setPicks(text, [compactPick])
+                        field.current?.focus()
+                      })
+                    }
+                  >
+                    压缩对话
+                  </button>
                   <button disabled={busy} onClick={() => run(newChat)}>
                     新建对话
                   </button>

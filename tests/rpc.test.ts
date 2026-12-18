@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { contextUsage } from '../src/shared/protocol.ts'
 import { piResponse } from '../src/core/agent/pi/response.ts'
 
 const start = {
@@ -19,6 +20,12 @@ function session() {
   return { events, send: (event: unknown) => receive(JSON.stringify(event)) }
 }
 test('G6 RPC: no completion without acceptance, matching text and settlement', () => {
+  assert.deepEqual(contextUsage(3700, 10000), { used: 3700, limit: 10000 })
+  assert.deepEqual(contextUsage(10001, 10000), { used: 10001 })
+  for (const invalid of [undefined, null, '10', 0, -1, 0.1, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(contextUsage(invalid, 10000), undefined)
+    assert.deepEqual(contextUsage(50, invalid), { used: 50 })
+  }
   const { events, send } = session()
   for (const e of [start, delta, end, { type: 'agent_end' }]) assert.equal(send(e), undefined)
   assert.deepEqual(events, ['ok'])

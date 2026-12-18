@@ -598,17 +598,10 @@ article:not(:hover, :focus-within) .retry {
   color: var(--ink);
   background: var(--hover);
 }
-.controls .turnButton[data-warn='true'] {
-  color: var(--warning);
-  background: color-mix(in srgb, var(--warning) 9%, transparent);
-}
 .engine small {
   flex: none;
 }
 @container (width < 430px) {
-  .controls .contextButton span {
-    display: none;
-  }
   .controls .turnButton {
     padding-inline: 5px;
   }

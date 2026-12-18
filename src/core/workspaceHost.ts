@@ -79,6 +79,7 @@ export function workspaceHost(
       steering: info?.name === 'Codex' ? undefined : true,
       shortcuts: shortcuts(!!info, catalog),
       modelGeneration,
+      contextUsage: chat.usage.size ? Object.fromEntries(chat.usage) : undefined,
       nativeTools: config?.nativeTools ? true : undefined,
       pi: !!config?.pkg && providers.some((p) => p.kind === 'canvas'),
       sequence,
@@ -112,6 +113,7 @@ export function workspaceHost(
   const suggestions = recordSuggestion(operations)
   const busy = () => suggestions.busy() || agent.busy() || chat.busy()
   const model = modelSession(snapshot, busy, () => {
+    chat.usage.clear()
     modelGeneration = randomUUID()
     publishSnapshot()
   })

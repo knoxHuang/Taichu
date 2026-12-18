@@ -110,6 +110,13 @@ async function model(t: TestContext, choose: (previous: Frame[], tools: string[]
         object: 'chat.completion.chunk',
         id: 'model',
         model: 'default_model',
+        usage: finish_reason
+          ? {
+              prompt_tokens: finish_reason === 'stop' ? 500 : 70,
+              completion_tokens: 10,
+              total_tokens: finish_reason === 'stop' ? 510 : 80,
+            }
+          : undefined,
         choices: [{ index: 0, delta, finish_reason }],
       }) +
       '\n\n'
@@ -205,6 +212,8 @@ test(
     await assert.rejects(request(f.dir, { ...chat, modelGeneration: 'stale' }), /CHAT_CHANGED/)
     const result = await request(f.dir, chat)
     assert.match(result.snapshot.turns![0].reply, /结果 aaaa/)
+    // A tool loop can contain several model calls. Only the final window counts.
+    assert.deepEqual(result.snapshot.contextUsage?.one, { turn: 'first', used: 510 })
     const read = await f.cli(
       'call',
       f.dir,

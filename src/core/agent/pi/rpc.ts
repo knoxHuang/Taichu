@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { bridgeSource, nativeResponse, type PiTools } from './tools.ts'
 import { dirname, join } from 'node:path'
-import { fail, type ModelEndpoint } from '../../../shared/protocol.ts'
+import { fail, type ModelEndpoint, type UsageListener } from '../../../shared/protocol.ts'
 import { runtime } from '../../../shared/piRuntime.ts'
 
 // Each process gets only the context explicitly assembled for this turn.
@@ -26,10 +26,13 @@ export async function askPi(
         kind: 'chat'
         system: string
         onText: (delta: string) => void
+        onUsage?: UsageListener
         steer?: SteeringPort
         endpoint?: ModelEndpoint
       }
-    | { kind: 'tools'; system: string; tools: PiTools } = { kind: 'structured' },
+    | { kind: 'tools'; system: string; tools: PiTools; onUsage?: UsageListener } = {
+    kind: 'structured',
+  },
 ): Promise<string> {
   if (signal.aborted) fail('CANCELLED')
   const config = runtime(mode.kind === 'tools' ? undefined : mode.endpoint)
@@ -144,7 +147,8 @@ export async function askPi(
     child.stderr.resume()
     return await new Promise<string>((resolve, reject) => {
       const id = randomUUID()
-      const plain = piResponse(id, onText)
+      const onUsage = mode.kind === 'structured' ? undefined : mode.onUsage
+      const plain = piResponse(id, onText, onUsage)
       const receive = tools
         ? nativeResponse(
             id,
@@ -156,6 +160,7 @@ export async function askPi(
                 )
             },
             () => finish('PI_FAILED'),
+            onUsage,
           )
         : plain
       let done = false

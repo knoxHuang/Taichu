@@ -416,3 +416,113 @@
 .approvalNote p {
   margin-top: 3px;
 }
+
+.contextButton,
+.contextSummary {
+  --meter: var(--text);
+}
+:is(.contextButton, .contextSummary)[data-level='warning'],
+.shortcutInfo .contextWarning {
+  --meter: var(--warning);
+  color: var(--warning);
+}
+:is(.contextButton, .contextSummary)[data-level='high'] {
+  --meter: var(--danger);
+}
+.controls .contextButton {
+  position: relative;
+  anchor-name: --context-ring;
+  --icon: 18px;
+}
+.contextButton svg {
+  stroke-width: 2.5;
+  color: var(--meter);
+}
+.contextButton[data-level='unknown'] svg {
+  stroke-width: 2;
+  color: var(--sub);
+}
+.contextButton[aria-expanded='true'] {
+  background: var(--hover);
+}
+.contextButton i {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+  box-shadow: 0 0 0 1px var(--raised);
+}
+.contextTip {
+  display: none;
+  position: fixed;
+  position-anchor: --context-ring;
+  left: clamp(132px, anchor(center), 100% - 132px);
+  translate: -50% 0;
+  bottom: calc(anchor(--composer top) + 6px);
+  width: max-content;
+  max-width: 245px;
+  padding: 9px 14px;
+  border: 1px solid var(--rim);
+  border-radius: 11px;
+  background: #0e0f11;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.65;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: var(--floating);
+  z-index: 31;
+}
+.entry:has(.contextButton[aria-expanded='false']:is(:hover, :focus-visible)) .historyNotice {
+  visibility: hidden;
+}
+.contextTip > * {
+  display: block;
+}
+.contextButton[aria-expanded='false']:is(:hover, :focus-visible) + .contextTip {
+  display: block;
+}
+.contextSummary,
+.contextBody {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.contextSummary strong {
+  color: var(--meter);
+  font-size: var(--caption);
+}
+.contextSummary .line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.contextTrack {
+  height: 5px;
+  border-radius: 4px;
+  background: var(--rim);
+  overflow: hidden;
+  margin-block: 3px;
+}
+.contextTrack div {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--meter);
+}
+.shortcutInfo .contextDetails {
+  justify-content: space-between;
+  color: var(--sub);
+  font-size: var(--caption);
+  padding-inline: 0;
+  background: none;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.contextDetails[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.contextBody {
+  padding-bottom: 5px;
+}

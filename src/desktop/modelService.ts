@@ -1,3 +1,4 @@
+import { tokenCount } from '../shared/protocol.ts'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
@@ -19,11 +20,21 @@ export async function listModels(base: string, key: string) {
   })
   if (response.status === 404) return { error: '未找到模型列表接口，请核对 Base URL。' }
   if (!response.ok) return { error: serviceFailure(response.status) }
-  const data = (await response.json()) as { data?: { id?: unknown }[] }
-  const ids = Array.isArray(data?.data)
-    ? [...new Set(data.data.map((x) => x?.id).filter(validModelId))].sort()
-    : []
-  return ids.length ? { ids } : { error: '未取得可选模型，请检查地址和权限后重试。' }
+  const body = (await response.json()) as { data?: unknown }
+  const data = body?.data
+  const windows = new Map<string, number | undefined>()
+  if (Array.isArray(data))
+    for (const entry of data) {
+      if (!validModelId(entry?.id)) continue
+      const limit = tokenCount(entry.context_window) ?? tokenCount(entry.context_length)
+      windows.set(
+        entry.id,
+        windows.has(entry.id) && windows.get(entry.id) !== limit ? undefined : limit,
+      )
+    }
+  return windows.size
+    ? { ids: [...windows.keys()].sort(), windows }
+    : { error: '未取得可选模型，请检查地址和权限后重试。' }
 }
 
 export async function magpieAvailable(base: string) {

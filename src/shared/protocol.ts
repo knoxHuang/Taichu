@@ -188,7 +188,21 @@ export function requestTimeout(op: Request['op'], side: 'client' | 'server') {
 }
 export const editorReplyTimeout = 6000
 
+// One completed model request, never the cumulative conversation or billing total.
+export type ContextUsage = { used: number; limit?: number }
+export type UsageListener = (usage: ContextUsage | undefined) => void
+export function tokenCount(n: unknown): number | undefined {
+  return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : undefined
+}
+export function contextUsage(total: unknown, capacity?: unknown): ContextUsage | undefined {
+  const used = tokenCount(total)
+  if (!used) return
+  const limit = tokenCount(capacity)
+  return limit && limit >= used ? { used, limit } : { used }
+}
+
 export type Snapshot = Manifest & {
+  contextUsage?: Record<string, ContextUsage & { turn: string }>
   studios?: StudioProvider[]
   protocolVersion?: number
   pi?: boolean

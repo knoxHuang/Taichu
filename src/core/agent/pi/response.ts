@@ -1,4 +1,4 @@
-import { fail } from '../../../shared/protocol.ts'
+import { contextUsage, fail, type UsageListener } from '../../../shared/protocol.ts'
 
 // A queued receipt alone never completes a turn. Only a matching user
 // message after a complete assistant response switches the stream.
@@ -8,7 +8,7 @@ type Steering = {
   begin: (reply: string) => void
   stream: (delta: string) => void
 }
-export function piResponse(id: string, onText?: (delta: string) => void) {
+export function piResponse(id: string, onText?: (delta: string) => void, onUsage?: UsageListener) {
   let started = false,
     settled = false,
     result: string | undefined
@@ -76,6 +76,7 @@ export function piResponse(id: string, onText?: (delta: string) => void) {
       )
         fail('PI_FAILED')
       result = m.content[0].text
+      onUsage?.(contextUsage(m.usage?.totalTokens))
     } else if (e.type === 'agent_settled') {
       if (e.aborted !== false || typeof result !== 'string' || !result.trim()) fail('PI_FAILED')
       settled = true

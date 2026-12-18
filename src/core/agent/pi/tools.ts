@@ -1,5 +1,10 @@
 import { isDeepStrictEqual } from 'node:util'
-import { fail, type OperationSpec } from '../../../shared/protocol.ts'
+import {
+  fail,
+  contextUsage,
+  type UsageListener,
+  type OperationSpec,
+} from '../../../shared/protocol.ts'
 
 // This constant is the only extension loaded into the restricted Pi child. The tool
 // definitions are data, not generated source. Pi owns the multi-turn tool loop.
@@ -33,6 +38,7 @@ export function nativeResponse(
   tools: PiTools,
   respond: (id: string, text: string) => void,
   abort: () => void,
+  onUsage?: UsageListener,
 ) {
   const allowed = new Set(tools.specs.map((t) => t.name))
   const seen = new Set<string>()
@@ -88,6 +94,7 @@ export function nativeResponse(
       if (!queue.length) {
         if (m.stopReason !== 'stop' || !reply.trim() || reply.length > 12000) fail('PI_FAILED')
         final = reply
+        onUsage?.(contextUsage(m.usage?.totalTokens))
       }
     } else if (e.type === 'tool_execution_start') {
       if (current) fail('PI_FAILED')

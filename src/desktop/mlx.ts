@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:net'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import { validName } from '../shared/models.ts'
-import { fail } from '../shared/protocol.ts'
+import { fail, tokenCount } from '../shared/protocol.ts'
 export const root = join(homedir(), '.taichu/local-ai')
 export const pi = join(root, 'pi')
 export const models = ['Qwen3-4B-Instruct-2507-4bit', 'Qwen3-0.6B-4bit']
@@ -85,5 +85,16 @@ export async function launch(model: string, folder = join(root, model)) {
     service.kill()
     throw Error('本地 MLX 模型启动失败，请检查本机环境。')
   }
-  return { service, endpoint: { port: Number(port), modelId: 'default_model', name: model } }
+  let contextWindow: number | undefined
+  try {
+    const config = JSON.parse(readFileSync(join(folder, 'config.json'), 'utf8'))
+    contextWindow = tokenCount(config?.max_position_embeddings)
+  } catch {
+    // Optional model metadata must not prevent an otherwise healthy launch.
+  }
+  return {
+    service,
+    contextWindow,
+    endpoint: { port: Number(port), modelId: 'default_model', name: model },
+  }
 }

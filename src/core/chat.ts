@@ -7,6 +7,8 @@ import { resolveContext } from './chatContext.ts'
 import { fail, validId, validApproval } from '../shared/protocol.ts'
 import type {
   ChatRequest,
+  ContextUsage,
+  UsageListener,
   StopChat,
   ThreadChange,
   Snapshot,
@@ -35,6 +37,7 @@ export function conversations(
     next?: {
       request: ChatRequest
       save: (reply: string) => void
+      onUsage: UsageListener
       resolve: () => void
       reject: (e: unknown) => void
       cleanup: () => void
@@ -42,11 +45,17 @@ export function conversations(
     saved: boolean
   }
   const running = new Map<string, Run>()
+  // Keep readings only for this Core and model generation, outside workspace files.
+  const usage = new Map<string, ContextUsage & { turn: string }>()
   function output(x: ChatRequest, stream: (delta: string) => void) {
     const question = /[?？]\s*$/u.test(x.text) ? questionKey(x.text) : ''
+    let reading: ContextUsage | undefined
     let prefix = ''
     let checking = !!question
     return {
+      onUsage(value: ContextUsage | undefined) {
+        reading = value
+      },
       append(delta: string) {
         if (!checking) return stream(delta)
         prefix += delta
@@ -72,6 +81,8 @@ export function conversations(
           ...(x.plan ? { plan: true as const } : {}),
           ...(tags.length ? { tags } : {}),
         })
+        if (reading) usage.set(x.thread, { ...reading, turn: x.id })
+        else usage.delete(x.thread)
         published()
       },
     }
@@ -177,6 +188,7 @@ export function conversations(
           resolve: () => resolve(undefined),
           reject,
           save: follow.save,
+          onUsage: follow.onUsage,
           cleanup: () => signal.removeEventListener('abort', abort),
         }
       })
@@ -213,9 +225,18 @@ export function conversations(
     try {
       if (context.native) {
         let responded = false
-        const reply = await agentTurn(operations, s, x, context, view, attempt, () => {
-          responded = true
-        })
+        const reply = await agentTurn(
+          operations,
+          s,
+          x,
+          context,
+          view,
+          attempt,
+          () => {
+            responded = true
+          },
+          run.first.onUsage,
+        )
         if (attempt.aborted) fail('CANCELLED')
         run.first.save(reply, context.tags)
         return { modelResponded: responded || undefined }
@@ -275,6 +296,7 @@ export function conversations(
             kind: 'chat',
             system: chatSystem(s.agent),
             onText: run.first.append,
+            onUsage: (value) => (run.saved ? run.next : run.first)?.onUsage(value),
             steer: plain(x) ? run.port : undefined,
           },
         ))
@@ -300,11 +322,13 @@ export function conversations(
   function change(x: ThreadChange) {
     if (running.has(x.thread)) fail('CHAT_BUSY')
     store.changeThread(x)
+    if (x.action === 'delete') usage.delete(x.thread)
     published()
   }
   return {
     handle,
     change,
+    usage,
     busy: () => running.size > 0,
     stop: () => running.forEach((run) => run.controller.abort()),
   }

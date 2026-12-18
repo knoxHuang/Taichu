@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { autoPreview, type Snapshot } from '../../shared/protocol.ts'
 import { allowsProposal, plainMessage } from '../../shared/chatContext.ts'
 import { editorCommand, readOnlyTools, route } from '../../shared/editorCommand.ts'
@@ -124,6 +126,7 @@ export function ContextInfo({
   info: ReturnType<typeof turnInfo>
   location: string
 }) {
+  const [expanded, setExpanded] = useState(false)
   const { picks, files } = chat.input
   const compact = picks.some((p) => p.item === '/compact')
   const total = chat.turns.length
@@ -155,67 +158,81 @@ export function ContextInfo({
           : '本轮内容会发送给远程模型服务。'
   return (
     <>
-      <div className="line">
-        <b>本轮上下文</b>
-        <div className="grow" />
-        <small>{included ? '预计带入 ' + count + ' / ' + total + ' 轮' : info.label}</small>
-      </div>
-      {included && total > 0 && (
-        <>
-          <div className="turnRange" aria-hidden="true">
-            {chat.turns.slice(-8).map((turn, i) => {
-              const n = Math.max(0, total - 8) + i + 1
-              return (
-                <span key={turn.id} data-included={n > start}>
-                  {n}
-                </span>
-              )
-            })}
-          </div>
-          {count > 0 && (
-            <p>
-              带入第 {start + 1}
-              {count > 1 ? ' 至 ' + total : ''} 轮
-              {chat.turns[start]?.tags?.includes('/compact') ? '，从摘要开始' : ''}
-            </p>
-          )}
-          <small>历史最多 6 轮，含格式在内上限约 8,000 字符。</small>
-          {chat.history.truncated && (
-            <p className="remoteLabel">
-              第 {start} 轮过长，
-              {count ? '该轮及更早内容未带入。' : '没有可带入的历史，请在本轮补充要点。'}
-            </p>
-          )}
-        </>
-      )}
-      {info.history && chat.pending && (
-        <p>引导消息沿用当前请求。排队时，历史会在轮到这条消息时重新计算。</p>
-      )}
-      {info.local ? (
-        <p>太初在本机处理，不会将本轮消息、历史或工作区指令发给模型。</p>
-      ) : !s?.agent || info.mode === 'blocked' ? (
-        <p>{info.details}</p>
-      ) : (
-        <>
-          {info.mode === 'tools' ? (
-            <p>仅本轮消息、所选技能、获准工具说明和必要结果。不带历史与工作区指令。</p>
-          ) : info.mode === 'proposal' ? (
-            <p>仅本轮要求与画布动作、控件及读数。不带历史与工作区指令。</p>
-          ) : (
-            <p>
-              {compact ? '摘要要求' : '本轮消息'}
-              {chat.input.plan ? ' · 计划模式' : ''}
-              {files.length ? ' · 附件 ' + files.length + ' 个（含正文）' : ''}
-            </p>
-          )}
-          {labels.length > 0 && <small>{labels.join(' · ')}</small>}
-          {files.length > 0 && <small>{files.map((f) => f.name).join(' · ')}</small>}
-          <hr />
+      <button
+        className="contextDetails"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {expanded ? '收起上下文详情' : '查看上下文详情'}
+        <ChevronDown />
+      </button>
+      {expanded && (
+        <div className="contextBody">
           <p>
-            {s.agent.name} · {s.agent.model}
+            {included && total
+              ? '预计带入 ' + count + ' / ' + total + ' 轮'
+              : included
+                ? '新对话，尚无历史。'
+                : info.label}
           </p>
-          <small>{destination}</small>
-        </>
+          {included && total > 0 && (
+            <>
+              <div className="turnRange" aria-hidden="true">
+                {chat.turns.slice(-8).map((turn, i) => {
+                  const n = Math.max(0, total - 8) + i + 1
+                  return (
+                    <span key={turn.id} data-included={n > start}>
+                      {n}
+                    </span>
+                  )
+                })}
+              </div>
+              {count > 0 && (
+                <p>
+                  带入第 {start + 1}
+                  {count > 1 ? ' 至 ' + total : ''} 轮
+                  {chat.turns[start]?.tags?.includes('/compact') ? '，从摘要开始' : ''}
+                </p>
+              )}
+              <small>历史最多 6 轮，含格式在内上限约 8,000 字符。</small>
+              {chat.history.truncated && (
+                <p className="remoteLabel">
+                  第 {start} 轮过长，
+                  {count ? '该轮及更早内容未带入。' : '没有可带入的历史，请在本轮补充要点。'}
+                </p>
+              )}
+            </>
+          )}
+          {info.history && chat.pending && (
+            <p>引导消息沿用当前请求。排队时，历史会在轮到这条消息时重新计算。</p>
+          )}
+          {info.local ? (
+            <p>太初在本机处理，不会将本轮消息、历史或工作区指令发给模型。</p>
+          ) : !s?.agent || info.mode === 'blocked' ? (
+            <p>{info.details}</p>
+          ) : (
+            <>
+              {info.mode === 'tools' ? (
+                <p>仅本轮消息、所选技能、获准工具说明和必要结果。不带历史与工作区指令。</p>
+              ) : info.mode === 'proposal' ? (
+                <p>仅本轮要求与画布动作、控件及读数。不带历史与工作区指令。</p>
+              ) : (
+                <p>
+                  {compact ? '摘要要求' : '本轮消息'}
+                  {chat.input.plan ? ' · 计划模式' : ''}
+                  {files.length ? ' · 附件 ' + files.length + ' 个（含正文）' : ''}
+                </p>
+              )}
+              {labels.length > 0 && <small>{labels.join(' · ')}</small>}
+              {files.length > 0 && <small>{files.map((f) => f.name).join(' · ')}</small>}
+              <hr />
+              <p>
+                {s.agent.name} · {s.agent.model}
+              </p>
+              <small>{destination}</small>
+            </>
+          )}
+        </div>
       )}
     </>
   )

@@ -4,7 +4,7 @@ import { readdirSync, existsSync, readFileSync, writeFileSync, renameSync, rmSyn
 import { join, basename, isAbsolute } from 'node:path'
 
 import { modelEndpoint, selectModel } from '../shared/piRuntime.ts'
-import { validEndpoint, fail, type ModelEndpoint } from '../shared/protocol.ts'
+import { validEndpoint, tokenCount, fail, type ModelEndpoint } from '../shared/protocol.ts'
 import type { ModelSettings } from './bridge.ts'
 import {
   compatible,
@@ -24,7 +24,7 @@ import {
 import { scanAgents } from '../shared/agentInstall.ts'
 import { listModels, relay, magpieAvailable } from './modelService.ts'
 
-type Stored = Profile & { encrypted?: string; serviceId?: string }
+type Stored = Profile & { encrypted?: string; serviceId?: string; contextWindow?: number }
 type Library = {
   version: 2
   runner?: Runner
@@ -33,6 +33,7 @@ type Library = {
   folders?: { id: string; dir: string }[]
 }
 type Connection = {
+  contextWindow?: number
   endpoint: ModelEndpoint
   stop: () => void
   failure?: () => string
@@ -108,7 +109,7 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
   const initial = modelEndpoint()
   let agents: ModelSettings['agents'] = []
   let runner: Runner = 'pi'
-  let catalog: { source: string; ids: Set<string> } | undefined
+  let catalog: { source: string; windows: Map<string, number | undefined> } | undefined
   const refreshAgents = async () => {
     agents = await scanAgents(process.env.TAICHU_PI_DIR || pi)
   }
@@ -178,10 +179,11 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
       return { endpoint: initial, stop: () => {} }
     const folder = library.folders?.find((f) => f.id === id)
     if (folder || (id.startsWith('mlx:') && local.includes(id.slice(4)))) {
-      const { service, endpoint } = folder
+      const { service, endpoint, contextWindow } = folder
         ? await launch(basename(folder.dir), folder.dir)
         : await launch(id.slice(4))
       const connection = {
+        contextWindow,
         endpoint,
         stop: () => service.kill(),
         alive: () => service.exitCode === null && !service.signalCode,
@@ -334,7 +336,7 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
           !d.key &&
           !d.clearKey
         const listed = (id: string) =>
-          (catalog?.source === source && catalog.ids.has(id)) ||
+          (catalog?.source === source && catalog.windows.has(id)) ||
           (same && old.some((p) => p.modelId === id))
         if (x.op === 'list') {
           catalog = undefined
@@ -343,8 +345,9 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
             return { error: '未连接到 Magpie，请启动网关后重试。' }
           try {
             const result = await listModels(url.base, key)
-            if (result.ids) catalog = { source, ids: new Set(result.ids) }
-            return result
+            if (!result.ids) return result
+            catalog = { source, windows: result.windows }
+            return { ids: result.ids }
           } catch {
             return { error: '无法获取模型列表，请检查服务地址或重试。' }
           }
@@ -389,6 +392,12 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
               serviceId: group,
               id: item?.id ?? (!previous && id === modelId ? profile.id : randomUUID()),
               modelId: id,
+              contextWindow:
+                catalog?.source === source
+                  ? catalog.windows.get(id)
+                  : same
+                    ? tokenCount(item?.contextWindow)
+                    : undefined,
               name:
                 d.aliases && Object.hasOwn(d.aliases, id)
                   ? d.aliases[id].trim() || modelLabel(id)
@@ -472,7 +481,9 @@ export function modelManager(file: string, vault: Vault, changed = () => {}) {
   }
   return {
     get settings(): ModelSettings {
-      return { entries: entries(), active, error: warning, health, agents, runner }
+      const profile = library.profiles.find((p) => p.id === active)
+      const contextWindow = running?.contextWindow ?? tokenCount(profile?.contextWindow)
+      return { entries: entries(), active, error: warning, health, agents, runner, contextWindow }
     },
     watchFailure: () => running?.watchFailure?.(),
     connection(ok: boolean) {

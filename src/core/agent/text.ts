@@ -1,14 +1,20 @@
 import { askPi, type SteeringPort } from './pi/rpc.ts'
 import { askCodex } from './codex.ts'
 import { modelEndpoint } from '../../shared/piRuntime.ts'
-import type { ModelEndpoint } from '../../shared/protocol.ts'
+import type { ModelEndpoint, UsageListener } from '../../shared/protocol.ts'
 
 export function askModel(
   message: string,
   signal: AbortSignal,
   mode:
     | { kind: 'structured'; endpoint?: ModelEndpoint }
-    | { kind: 'chat'; system: string; onText: (text: string) => void; steer?: SteeringPort } = {
+    | {
+        kind: 'chat'
+        system: string
+        onText: (text: string) => void
+        steer?: SteeringPort
+        onUsage?: UsageListener
+      } = {
     kind: 'structured',
   },
 ) {

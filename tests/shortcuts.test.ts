@@ -177,6 +177,10 @@ test(
             id: 'local',
             object: 'chat.completion.chunk',
             model: 'default_model',
+            usage:
+              requests.length === 2
+                ? { prompt_tokens: 120, completion_tokens: 8, total_tokens: 128 }
+                : undefined,
             choices: [{ index: 0, delta, finish_reason: 'stop' }],
           }) +
           '\n\ndata: [DONE]\n\n',
@@ -240,6 +244,10 @@ test(
       await b('超长对话').click()
       await b('查看上下文').click()
       const context = page.getByRole('group', { name: '本轮上下文' })
+      const details = () => b('查看上下文详情').click()
+      assert.match(await context.innerText(), /用量未知/)
+      assert.doesNotMatch(await context.innerText(), /预计带入/)
+      await details()
       assert.match(await context.innerText(), /预计带入 0 \/ 1 轮[\s\S]*第 1 轮过长/)
       assert(await b('压缩对话').isDisabled())
       await b('新建对话').click()
@@ -257,9 +265,10 @@ test(
       await b('移除 @工作区指令').waitFor()
       await input.fill('故事第一句')
       await b('查看上下文').click()
+      await details()
       assert.match(await context.innerText(), /分镜设计.*工作区指令/)
       assert(await b('压缩对话').isDisabled())
-      await b('返回输入').click()
+      await page.keyboard.press('Escape')
       await b('新对话').click()
       assert.equal(await page.locator('.pickChip').count(), 0)
       await page.locator('.threadRow').getByText('故事第一句').click()
@@ -275,6 +284,10 @@ test(
       assert.deepEqual(f.manifest().turns.at(-1).tags, ['$分镜设计', '@工作区指令'])
       assert(!JSON.stringify(f.manifest().turns).includes('用分镜表'))
       await b('查看上下文').click()
+      assert.match(await context.innerText(), /128 Token，窗口容量未知/)
+      assert.doesNotMatch(await context.innerText(), /% 已用|返回输入/)
+      assert(!JSON.stringify(f.manifest()).includes('contextUsage'))
+      await details()
       assert.match(await context.innerText(), /预计带入 1 \/ 1 轮/)
       await b('压缩对话').click()
       await b('移除 /compact').click()
@@ -287,6 +300,9 @@ test(
       assert.match(requests[2], /故事第一句/)
       assert.doesNotMatch(requests[2], /用分镜表|只在指定轮次/)
       await choose('/context')
+      assert.match(await context.innerText(), /用量未知/)
+      assert.doesNotMatch(await context.innerText(), /128 Token/)
+      await details()
       assert.match(await context.innerText(), /预计带入 1 \/ 2 轮[\s\S]*从摘要开始/)
       await page.keyboard.press('Escape')
       await input.fill('接着讲')
@@ -330,7 +346,10 @@ test(
       await input.press('Enter')
       await page.getByText('回复-6', { exact: true }).waitFor()
       assert.deepEqual(
-        f.manifest().turns.slice(-2).map((t: { text: string }) => t.text),
+        f
+          .manifest()
+          .turns.slice(-2)
+          .map((t: { text: string }) => t.text),
         ['解释当前读数', '解释当前读数及单位'],
       )
       await choose('@画布')

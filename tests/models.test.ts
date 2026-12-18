@@ -100,7 +100,14 @@ test(
             : omitSecond
               ? ['custom-model']
               : ['custom-model', 'second-model']
-        return res.end(JSON.stringify({ data: ids.map((id) => ({ id })) }))
+        return res.end(
+          JSON.stringify({
+            data: ids.map((id) => ({
+              id,
+              context_window: id === 'custom-model' ? 10000 : undefined,
+            })),
+          }),
+        )
       }
       let body = ''
       for await (const b of req) body += b
@@ -117,6 +124,12 @@ test(
             id: 'check',
             object: 'chat.completion.chunk',
             model: 'custom-model',
+            usage: {
+              prompt_tokens: 3600,
+              completion_tokens: 100,
+              total_tokens: 3700,
+              prompt_tokens_details: { cached_tokens: 800 },
+            },
             choices: [
               {
                 index: 0,
@@ -216,6 +229,7 @@ test(
           const chat = page.getByRole('textbox', { name: '对话消息' })
           await chat.fill('/context')
           await chat.press('Enter')
+          await hit('查看上下文详情')
           await page
             .locator('.shortcutInfo')
             .getByText(/无法确认推理位置/)
@@ -224,6 +238,14 @@ test(
           await chat.fill('测试自定义服务的消息')
           await chat.press('Enter')
           await page.getByText('1 轮', { exact: true }).waitFor()
+          const ring = page.getByRole('button', { name: '查看上下文' })
+          assert.equal(await ring.getAttribute('data-level'), 'normal')
+          await ring.hover()
+          const tip = page.getByRole('tooltip')
+          assert.match(await tip.innerText(), /37% 已用（剩余 63%）/)
+          await ring.click()
+          assert.match(await page.locator('.contextSummary').innerText(), /已用 3.7K，共 10K Token/)
+          await page.keyboard.press('Escape')
           assert.equal(JSON.parse(payloads.at(-1)!).model, 'custom-model')
           assert.match(payloads.at(-1)!, /测试自定义服务的消息/)
           assert.doesNotMatch(payloads.at(-1)!, /taichu-agent-|private-test/)
@@ -354,6 +376,7 @@ test(
             .getByText(/codex\/two/)
             .waitFor()
           assert.equal(payloads.length, before)
+          assert.equal(await ring.getAttribute('data-level'), 'unknown')
           const question = '网关恢复后重试'
           await chat.fill(question)
           await chat.press('Enter')
