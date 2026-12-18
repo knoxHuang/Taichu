@@ -153,7 +153,9 @@
 }
 .homePacks {
   justify-content: center;
-  margin-top: -12px;
+  flex-wrap: wrap;
+  max-height: 35vh;
+  overflow: auto;
 }
 .homePacks button {
   color: var(--sub);
@@ -656,12 +658,6 @@
   .wizardStart {
     margin-top: 0;
   }
-}
-.welcome > .intro:has(+ .homePacks) {
-  margin-bottom: 18px;
-}
-.welcome > .homePacks {
-  margin-bottom: auto;
 }
 .packArea {
   width: 100%;

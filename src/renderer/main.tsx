@@ -35,6 +35,7 @@ import {
   Archive,
   ArrowLeft,
   Folder,
+  FolderOpen,
   Plus,
   FileText,
   ChevronDown,
@@ -208,7 +209,8 @@ function App() {
   const [error, warn] = useState('')
   const [list, setList] = useState(false)
   const grid = useRef<HTMLDivElement>(null)
-  const [collapsed, collapse] = useState(false)
+  const [sidebar, setSidebar] = useState<'auto' | 'open' | 'closed'>('auto')
+  const nav = useRef<HTMLElement>(null)
   const [focused, setFocused] = useState(false)
   const [compactChoice, setCompact] = useState<boolean>()
   const [narrow, setNarrow] = useState(() => narrowStudio.matches)
@@ -222,12 +224,13 @@ function App() {
   const [focus, setFocus] = useState('')
   const s = state.snapshot
   const activePage = (id: Entrance) => !s?.library?.hidden.includes(id)
+  const chatEntry = activePage('home')
+  const temporaryLabel = chatEntry ? '临时对话' : '临时工作区'
   const localEntries = s?.library?.entries.filter((p) => p.enabled && !p.removed) ?? []
   const local = localEntries.find((p) => p.id === packId)
   const lastModel = useRef(false)
   useLayoutEffect(() => {
-    if (tab === 'models' && state.temporary && !lastModel.current && s?.agent)
-      setTab(activePage('home') ? 'home' : 'catalog')
+    if (tab === 'models' && state.temporary && !lastModel.current && s?.agent) setTab('home')
     lastModel.current = !!s?.agent
   }, [s?.agent, state.temporary, tab])
   const screen = JSON.stringify([scope(s), s?.epoch, tab, target, focus, activeModal])
@@ -326,7 +329,6 @@ function App() {
   useLayoutEffect(() => {
     if (
       (inSettings && !activePage('settings')) ||
-      (tab === 'home' && !activePage('home')) ||
       (tab === 'assets' && !activePage('assets')) ||
       (tab === 'localPack' && !local)
     )
@@ -339,7 +341,14 @@ function App() {
     if (missingStudio) go('home')
   }, [missingStudio])
   const compact = inStudio && (compactChoice ?? narrow)
-  const hasMessages = !!(chat.turns.length || chat.pending)
+  const emptyHome =
+    tab === 'home' &&
+    !chatEntry &&
+    !activePage('assets') &&
+    !activePage('settings') &&
+    !capabilities.some((p) => p.enabled) &&
+    !localEntries.length
+  const hasMessages = chatEntry && !!(chat.turns.length || chat.pending)
   const welcome = tab === 'home' && !hasMessages
   const title = chat.threads.find((t) => t.id === chat.thread)?.title ?? '新对话'
   const pageName =
@@ -388,7 +397,7 @@ function App() {
     }
   }, [])
   useLayoutEffect(() => {
-    setTab(activePage('home') ? 'home' : 'catalog')
+    setTab('home')
     setSearching(false)
     setLastPreview(undefined)
     show(null)
@@ -441,7 +450,8 @@ function App() {
       const view = provider && !focus && views.get(provider.generation)
       setLastPreview(view && view.edit ? { thread: chat.thread, view } : undefined)
     }
-    go(activePage('home') ? 'home' : 'catalog')
+    if (tab === 'catalog') setSidebar('auto')
+    go('home')
     show(null)
   }
   function choose(dest: Destination) {
@@ -539,9 +549,10 @@ function App() {
       document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus(),
     )
   }
-  function openChat(id: string = crypto.randomUUID()) {
+  function openChat(id?: string) {
     if (busy) return
-    chat.select(id)
+    if (!id) setSidebar('auto')
+    chat.select(id ?? crypto.randomUUID())
     focusInput()
   }
   const canvas = s?.pi
@@ -550,7 +561,7 @@ function App() {
   function revealSpaces() {
     setSearching(false)
     setFocused(false)
-    collapse(false)
+    setSidebar('open')
     setCompact(false)
     requestSpace()
   }
@@ -566,7 +577,9 @@ function App() {
         <Folder />
         {position !== 'switch' && (
           <>
-            <span className="cut">{state.temporary ? '临时对话' : s ? name : '选择工作区'}</span>
+            <span className="cut">
+              {state.temporary ? temporaryLabel : s ? name : '选择工作区'}
+            </span>
             <ChevronDown />
           </>
         )}
@@ -577,11 +590,11 @@ function App() {
   const draft = drafts.current.get(key) ?? emptyDraft()
   const saved = studios.filter((item) => item.title)
   const notices = studios.filter((item) => item.status)
-  const hasContent = !!(saved.length || items.length || (activePage('home') && chat.threads.length))
+  const hasContent = !!(saved.length || items.length || (chatEntry && chat.threads.length))
   const summary = [
     ...saved.map(({ view }) => view.label + '工程'),
     items.length ? '已发布产物' : '',
-    activePage('home') && chat.threads.length ? chat.threads.length + ' 条对话' : '',
+    chatEntry && chat.threads.length ? chat.threads.length + ' 条对话' : '',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -709,7 +722,7 @@ function App() {
       onClick={() => {
         setSearching(false)
         if (inStudio) setCompact(!expand)
-        else collapse(true)
+        else setSidebar(welcome && chatEntry ? 'auto' : 'closed')
       }}
     >
       {expand ? <PanelLeftOpen /> : <PanelLeftClose />}
@@ -717,9 +730,11 @@ function App() {
   )
   const agent = s?.agent
   const connected = state.online && state.models?.health !== 'offline'
+  const collapsed = emptyHome || (welcome && chatEntry ? sidebar !== 'open' : sidebar === 'closed')
+  const landing = welcome && collapsed && !searching
   const hidden = !inSettings && (inStudio ? focused : collapsed || (editor && focused))
   const toolbar = !searching && collapsed && !inSettings && !focused && !inStudio
-  const topPicker = !inSettings && !inStudio && (hidden || (!persistent && !welcome))
+  const topPicker = !landing && !inSettings && !inStudio && (hidden || (!persistent && !welcome))
   const turnCount = (!chat.pending || chat.turns.length > 0) && (
     <small className="turnCount">{chat.turns.length} 轮</small>
   )
@@ -730,16 +745,17 @@ function App() {
         (editor ? ' editing' : '') +
         (inStudio ? ' inStudio' : '') +
         (editor && focused ? ' focused' : '') +
+        (landing ? ' landing' : '') +
         (hidden && !searching ? ' collapsed' : '')
       }
     >
-      <header className="top">
-        {toolbar && (
+      <header className={connected ? 'top online' : 'top'}>
+        {toolbar && !emptyHome && (
           <button
             className="icon"
             aria-label="展开侧栏"
             title="展开侧栏"
-            onClick={() => collapse(false)}
+            onClick={() => setSidebar('open')}
           >
             <PanelLeft />
           </button>
@@ -775,7 +791,7 @@ function App() {
           )
         )}
         <div className="grow" />
-        {toolbar && (
+        {toolbar && !landing && (
           <>
             {tab !== 'home' && (
               <button onClick={home} aria-label="首页">
@@ -784,7 +800,7 @@ function App() {
             )}
             {searchButton}
             <button
-              hidden={!activePage('home')}
+              hidden={!chatEntry}
               className="icon"
               aria-label="新对话"
               disabled={busy}
@@ -816,7 +832,7 @@ function App() {
             {focused ? <PanelRight /> : <Scan />}
           </button>
         ) : (
-          <div className={'connection' + (connected ? ' online' : '')} role="status">
+          <div className="connection" role="status" hidden={landing}>
             {agent && connected && <i />}
             {s && !state.online
               ? '正在重连'
@@ -827,6 +843,7 @@ function App() {
         )}
         <button
           className="icon"
+          hidden={landing}
           aria-label="记录"
           title="工作区记录"
           disabled={!s}
@@ -866,7 +883,12 @@ function App() {
             </div>
           </aside>
         ) : (
-          <aside inert={hidden && !searching} className={expand ? 'nav compactNav' : 'nav'}>
+          <aside
+            ref={nav}
+            inert={hidden && !searching}
+            aria-hidden={hidden && !searching}
+            className={expand ? 'nav compactNav' : 'nav'}
+          >
             {expand ? (
               collapseButton
             ) : (
@@ -879,7 +901,7 @@ function App() {
             )}
             <div className="navBody">
               <div className="navLinks" inert={searching}>
-                {activePage('home') &&
+                {chatEntry &&
                   navigation(
                     '新对话',
                     <SquarePen />,
@@ -889,9 +911,7 @@ function App() {
                     busy,
                   )}
                 {compact && searchButton}
-                {compact && activePage('home') && (
-                  <ThreadPicker chat={chat} busy={busy} open={openChat} />
-                )}
+                {compact && chatEntry && <ThreadPicker chat={chat} busy={busy} open={openChat} />}
                 {project &&
                   navigation('项目', <Monitor />, () => chooseProvider(target), tab === 'project')}
                 {activePage('assets') &&
@@ -950,6 +970,7 @@ function App() {
                   {compact && !hidden && picker('switch')}
                   {!hidden && !compact && (
                     <WorkspacePicker
+                      temporaryLabel={temporaryLabel}
                       state={state}
                       busy={switching}
                       choose={choose}
@@ -1008,7 +1029,7 @@ function App() {
                       )}
                     </WorkspacePicker>
                   )}
-                  {!compact && activePage('home') && (
+                  {!compact && chatEntry && (
                     <SectionTitle
                       label="最近对话"
                       id="workspaceContents"
@@ -1033,14 +1054,11 @@ function App() {
                     id="workspaceContents"
                     className="sessions"
                     hidden={
-                      compact ||
-                      !expanded ||
-                      !hasContent ||
-                      (threadSection.closed && activePage('home'))
+                      compact || !expanded || !hasContent || (threadSection.closed && chatEntry)
                     }
                     key={key}
                   >
-                    {!persistent && !!chat.threads.length && <small>临时对话</small>}
+                    {chatEntry && !persistent && !!chat.threads.length && <small>临时对话</small>}
                     {persistent &&
                       saved.map(({ provider, title, view }) => (
                         <button
@@ -1062,7 +1080,7 @@ function App() {
                         已发布产物<small>{items.length}</small>
                       </button>
                     )}
-                    {activePage('home') && (
+                    {chatEntry && (
                       <ThreadList
                         chat={chat}
                         busy={busy}
@@ -1082,7 +1100,7 @@ function App() {
                     input={searchInput}
                     close={exitSearch}
                     state={state}
-                    threads={activePage('home') ? chat.threads : []}
+                    threads={chatEntry ? chat.threads : []}
                     capabilities={[
                       ...localEntries.map((p) => ({
                         title: p.name,
@@ -1316,11 +1334,67 @@ function App() {
                   ) : (
                     editor && <div className="empty">正在重新连接工作区</div>
                   )}
-                  <PaneDivider shown={editor && activePage('home')} />
-                  {activePage('home') && (s || state.notice) && (tab === 'home' || editor) && (
+                  <PaneDivider shown={editor && chatEntry} />
+                  {tab === 'home' && !chatEntry && (
+                    <PageBoundary back={manage}>
+                      <section className="welcome packHome">
+                        <Welcome title="太初" />
+                        {emptyHome ? (
+                          <>
+                            <div className="line">
+                              <button className="primary" onClick={manage}>
+                                <Puzzle />
+                                选择能力
+                              </button>
+                              <button disabled={!state.online} onClick={() => go('createPack')}>
+                                <Plus />
+                                创建能力包
+                              </button>
+                            </div>
+                            <button disabled={switching} onClick={() => choose('open')}>
+                              <FolderOpen />
+                              打开工作区
+                            </button>
+                          </>
+                        ) : (
+                          <div className="line homePacks">
+                            {studios
+                              .filter(({ provider }) => canOpen(provider))
+                              .map(({ provider, view: { Icon } }) => (
+                                <button key={provider.id} onClick={() => openCapability(provider)}>
+                                  <Icon />
+                                  {provider.title}
+                                </button>
+                              ))}
+                            {localEntries.map((pack) => (
+                              <button
+                                key={pack.id}
+                                disabled={!state.online}
+                                onClick={() => viewPack(pack.id)}
+                              >
+                                {pack.name}
+                              </button>
+                            ))}
+                            {project && (
+                              <button onClick={() => chooseProvider(target)}>项目</button>
+                            )}
+                            {activePage('assets') && (
+                              <button onClick={() => go('assets')}>素材</button>
+                            )}
+                            {activePage('settings') && (
+                              <button onClick={() => settings('general')}>设置</button>
+                            )}
+                            <button onClick={manage}>能力管理器</button>
+                          </div>
+                        )}
+                      </section>
+                    </PageBoundary>
+                  )}
+                  {chatEntry && (s || state.notice) && (tab === 'home' || editor) && (
                     <PageBoundary back={manage}>
                       <ConversationSurface
                         key={key + chat.thread}
+                        nav={nav}
                         mode={editor ? 'editor' : welcome ? 'welcome' : 'conversation'}
                       >
                         {editor && (
@@ -1341,38 +1415,16 @@ function App() {
                             </button>
                           </div>
                         )}
-                        {welcome ? (
-                          <>
-                            <Welcome />
-                            <div className="line homePacks">
-                              <button
-                                disabled={!s?.library || !state.online}
-                                onClick={() => go('createPack')}
-                              >
-                                <Plus />
-                                创建能力包
-                              </button>
-                              {studios
-                                .filter((x) => canOpen(x.provider))
-                                .slice(0, 1)
-                                .map(({ provider, view: { Icon } }) => (
-                                  <button
-                                    key={provider.id}
-                                    aria-label={'快捷进入' + provider.title}
-                                    onClick={() => openCapability(provider)}
-                                  >
-                                    <Icon />
-                                    {provider.title}
-                                  </button>
-                                ))}
-                            </div>
-                          </>
-                        ) : hasMessages ? (
-                          messages
+                        {!editor && <Welcome />}
+                        {hasMessages ? (
+                          // Keep the input docked while the message renderer loads.
+                          <Suspense fallback={<div className="grow" />}>{messages}</Suspense>
                         ) : (
-                          <div className="logEmpty">
-                            点击画布标注位置，或在这里描述要调整的细节。
-                          </div>
+                          editor && (
+                            <div className="logEmpty">
+                              点击画布标注位置，或在这里描述要调整的细节。
+                            </div>
+                          )
                         )}
                         <div className={welcome ? 'homeinput' : 'inputZone'}>
                           {preview &&
@@ -1397,7 +1449,7 @@ function App() {
                                 </button>
                               </div>
                             )}
-                          {welcome && (project || (!persistent && !hidden)) && (
+                          {welcome && !landing && (project || !persistent) && (
                             <div className="homeMeta">
                               {!persistent && !hidden && picker('home')}
                               <div className="grow" />
@@ -1414,7 +1466,7 @@ function App() {
                             </div>
                           )}
                           {composer}
-                          {welcome && state.temporary && (
+                          {welcome && !landing && state.temporary && (
                             <p className="hint">
                               临时对话 · 退出后清除。选择工作区可保留之后的对话。
                             </p>

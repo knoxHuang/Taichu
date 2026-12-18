@@ -54,6 +54,7 @@ test('composer: plan, assistant follow-ups, receipts and cancellation', async (t
     })
     const hit = (name: string) => p.getByRole('button', { name, exact: true }).click()
     await p.locator('.online').waitFor()
+    await p.getByRole('button', { name: '展开侧栏', exact: true }).click()
     await p.locator('aside').getByRole('button', { name: '创建能力包' }).click()
     const prompt = p.getByLabel('需求描述')
     await prompt.fill('创建问答助手')

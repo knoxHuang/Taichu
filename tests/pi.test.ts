@@ -87,6 +87,7 @@ test(
         page.setDefaultTimeout(7000)
         const button = (name: string) => page.getByRole('button', { name, exact: true })
         const reading = async () => Number(await page.locator('.viewer > output').innerText())
+        await button('展开侧栏').click()
         await button('项目工作空间').click()
         const shot = async (name: string) => {
           if (process.env.TAICHU_PI_SCREEN)

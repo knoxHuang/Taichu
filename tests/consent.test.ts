@@ -44,6 +44,7 @@ test(
           BrowserWindow.getAllWindows()[0].setFocusable(false),
         )
         const hit = (name: string) => page.getByRole('button', { name, exact: true }).click()
+        await hit('展开侧栏')
         await hit('项目')
         await page.locator('.liveControl input:enabled').waitFor()
         const reading = async () => Number(await page.locator('.viewer > output').innerText())
@@ -164,6 +165,7 @@ test(
         }
         throw Error('Missing revocation ' + phase)
       }
+      await button('展开侧栏').click()
       await button('项目').click()
       const slider = page.locator('.liveControl input:enabled')
       await slider.press('End')

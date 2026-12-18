@@ -278,7 +278,9 @@ export function Composer({
                     : canChat
                       ? editor
                         ? '继续讨论这幅作品…'
-                        : '给太初发送消息…'
+                        : state.temporary
+                          ? '给太初发送消息…（临时对话，退出后清除）'
+                          : '给太初发送消息…'
                       : '先写下想法，连接模型后发送…'
             }
             readOnly={busy}

@@ -1,11 +1,14 @@
-import { Component, createRef, type ReactNode } from 'react'
+import { Component, createRef, type ReactNode, type RefObject } from 'react'
 
 type Props = {
   mode: 'welcome' | 'conversation' | 'editor'
+  nav: RefObject<HTMLElement | null>
   children: ReactNode
 }
 type Frame = {
   box: DOMRect
+  intro?: DOMRect
+  navLeft?: number
   log?: DOMRect
   anchor?: { node: Element; offset: number }
 }
@@ -23,6 +26,10 @@ export class ConversationSurface extends Component<Props, {}, Frame | null> {
     const log = pane.querySelector('.messages')
     const bounds = log?.getBoundingClientRect()
     const frame: Frame = { box: input.getBoundingClientRect(), log: bounds }
+    if (previous.mode === 'welcome') {
+      frame.navLeft = this.props.nav.current?.getBoundingClientRect().left
+      frame.intro = pane.querySelector('.intro')?.getBoundingClientRect()
+    }
     if (log && bounds && log.scrollTop + log.clientHeight < log.scrollHeight - 2) {
       const node = Array.from(log.children).find(
         (el) => el.getBoundingClientRect().bottom > bounds.top,
@@ -32,7 +39,7 @@ export class ConversationSurface extends Component<Props, {}, Frame | null> {
     return frame
   }
 
-  componentDidUpdate(_props: Props, _state: {}, frame: Frame | null) {
+  componentDidUpdate(previous: Props, _state: {}, frame: Frame | null) {
     if (!frame) return
     this.moves.forEach((move) => move.cancel())
     this.moves = []
@@ -46,10 +53,43 @@ export class ConversationSurface extends Component<Props, {}, Frame | null> {
       else log.scrollTop = log.scrollHeight
     }
     if (!frame.box.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    // Reserve the expanded sidebar before measuring the composer destination.
+    const nav = this.props.nav.current
+    if (nav && frame.navLeft !== undefined && frame.navLeft < 0 && !nav.inert) {
+      for (const animation of nav.getAnimations()) {
+        if (animation instanceof CSSTransition) animation.finish()
+      }
+      nav.animate([{ translate: frame.navLeft + 'px 0' }, { translate: '0 0' }], {
+        id: 'sidebar-enter',
+        duration: 280,
+        easing: 'cubic-bezier(.22,.65,.3,1)',
+      })
+    }
+    const entering = previous.mode === 'welcome' && this.props.mode === 'conversation'
+    const intro = pane.querySelector('.intro')
+    if (entering && intro && frame.intro?.width) {
+      const origin = {
+        left: frame.intro.left + 'px',
+        top: frame.intro.top + 'px',
+        width: frame.intro.width + 'px',
+        visibility: 'visible',
+      }
+      this.moves.push(
+        intro.animate(
+          [
+            { ...origin, opacity: 1 },
+            { ...origin, opacity: 0, translate: '0 -16px' },
+          ],
+          { duration: 175, easing: 'ease-in' },
+        ),
+      )
+    }
     const input = pane.querySelector<HTMLElement>('.composer')!
     const to = input.getBoundingClientRect()
     if (!to.width) return
-    const timing = { duration: 280, easing: 'cubic-bezier(.22,.72,.22,1)' }
+    const timing = entering
+      ? { duration: 350, easing: 'cubic-bezier(.32,.04,.2,1)' }
+      : { duration: 280, easing: 'cubic-bezier(.22,.72,.22,1)' }
     // Hold the destination space while the field travels. Text never scales.
     const block = input.parentElement!
     this.moves.push(

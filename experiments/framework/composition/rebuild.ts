@@ -25,6 +25,7 @@ test('a running desktop opens the creation wizard after a rebuild replaces its c
     const page = await app.firstWindow()
     page.setDefaultTimeout(6000)
     await page.locator('.online').waitFor()
+    await page.getByRole('button', { name: '展开侧栏', exact: true }).click()
     const requested: string[] = []
     page.on('requestfailed', (request) =>
       requested.push(`${request.failure()?.errorText} ${request.url()}`),

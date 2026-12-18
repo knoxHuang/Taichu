@@ -43,6 +43,18 @@
   .streaming .answer > div {
     animation: incoming var(--slide) var(--ease-out);
   }
+  @keyframes first-message {
+    from {
+      opacity: 0;
+      translate: 0 20px;
+    }
+  }
+  .standalone .streaming:only-child .question {
+    animation: first-message 255ms var(--ease-out) 125ms backwards;
+  }
+  .standalone .streaming:only-child .answer {
+    animation: first-message 280ms var(--ease-out) 420ms backwards;
+  }
   @keyframes page-in {
     from {
       opacity: 0.35;

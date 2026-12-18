@@ -1025,6 +1025,7 @@ test('VideoPack desktop: declining a local job sends nothing, comparing and adop
   try {
     await dialogs(false)
     await page.locator('.online').waitFor()
+    await hit('展开侧栏')
     await hit('能力')
     const catalog = page.locator('.catalog')
     await catalog.getByText('已接入 1 项').waitFor()
@@ -1102,6 +1103,7 @@ test('VideoPack desktop: declining a local job sends nothing, comparing and adop
     await page.getByLabel('生成尺寸').selectOption('288')
     const seed = await page.getByLabel('随机种子').inputValue()
     await hit('新对话')
+    await hit('展开侧栏')
     await page.getByLabel('对话消息').fill('讨论车站灯光')
     // Full access must still ask before sending a generation job to the video service.
     await dialogs(true)
@@ -1155,6 +1157,7 @@ test('VideoPack desktop: declining a local job sends nothing, comparing and adop
     assert.equal(shot(await read()).take, peer.posts[0])
     await page.reload()
     await page.locator('.online').waitFor()
+    await hit('展开侧栏')
     await projectLink.waitFor()
     await hit('短剧制作')
     await page.waitForFunction(

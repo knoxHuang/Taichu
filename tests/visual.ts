@@ -130,6 +130,7 @@ async function captureApp(root: string, expected?: string) {
         }
         await p.locator('.welcome .composer').waitFor()
         await capture('home')
+        if (await p.locator('aside').isHidden()) await hit('展开侧栏')
         await hit('海报构图')
         await p.locator('.markdown').waitFor()
         await capture('chat')

@@ -1,6 +1,6 @@
 import { Mark } from '../ui/Icons.tsx'
 
-export function Welcome() {
+export function Welcome({ title = '我们要创作什么？' }: { title?: string }) {
   return (
     <div className="intro">
       <svg className="ridges" viewBox="0 0 680 130" aria-hidden="true">
@@ -24,7 +24,7 @@ export function Welcome() {
         ))}
       </svg>
       <Mark />
-      <h1>我们要创作什么？</h1>
+      <h1>{title}</h1>
     </div>
   )
 }

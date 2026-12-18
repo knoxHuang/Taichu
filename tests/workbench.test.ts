@@ -35,6 +35,7 @@ async function desktop(f: ReturnType<typeof fixture>, entry: string, profile: st
     core.child.kill()
     await core.exit
   }
+  await button('展开侧栏').click()
   return { page, app, button, reading, shot, close }
 }
 
@@ -109,6 +110,7 @@ test('Workbench: saved workspace data and independent artifact tiles survive nav
     assert.equal(await page.locator('.sessions .child').count(), 0)
     assert.equal(f.manifest().goal.text, '把数值调到 3')
     await shot('home')
+    await button('展开侧栏').click()
     const published = page.locator('.workspaceItem').filter({ hasText: '已发布产物' })
     assert.equal(await published.locator('small').innerText(), '2')
     await published.click()

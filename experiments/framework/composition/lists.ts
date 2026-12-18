@@ -67,6 +67,7 @@ test('real workspace lists, pinned controls and groups', async (t) => {
     const page = await app.firstWindow()
     page.setDefaultTimeout(5000)
     await page.locator('.online').waitFor()
+    await page.getByRole('button', { name: '展开侧栏', exact: true }).click()
     const nav = (name: string) =>
       page.locator('aside').getByRole('button', { name, exact: true }).click()
     await nav('能力')

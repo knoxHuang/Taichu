@@ -73,7 +73,8 @@ try {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   const button = (name) => page.getByRole('button', { name, exact: true })
-  await button('选择工作区').click()
+  await button('展开侧栏').click()
+  await button('新建或打开工作区').click()
   await page.getByRole('button', { name: /新建工作区/ }).first().click()
   await page.locator('.online').waitFor()
   const studio = page.locator('aside .capLinks').getByText('短剧制作')
@@ -86,7 +87,10 @@ try {
   assert.equal(before.project.name, '太初试用')
   await page.reload()
   await page.locator('.online').waitFor()
-  if (!(await title.isVisible())) await studio.click()
+  if (!(await title.isVisible())) {
+    await button('展开侧栏').click()
+    await studio.click()
+  }
   await title.waitFor()
   assert.deepEqual(call('state'), before)
   await exportDraft(before.project)

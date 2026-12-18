@@ -49,6 +49,7 @@ test('create and recover a composition through the real desktop', async (t) => {
       await p.locator('.packEditor').waitFor()
     }
     await p.locator('.online').waitFor({ timeout: 40000 })
+    await p.getByRole('button', { name: '展开侧栏', exact: true }).click()
     await nav('搜索')
     const searchHeight = await p
       .locator('.sidebarField')
@@ -223,6 +224,7 @@ test('create and recover a composition through the real desktop', async (t) => {
     await shot('safe')
     await hit('恢复默认')
     await nav('新对话')
+    await hit('展开侧栏')
     if (live) {
       await nav('创建能力包')
       await field('需求描述').fill('我想要一个学习助手，支持多轮对话，提供会话列表和常用提问。')

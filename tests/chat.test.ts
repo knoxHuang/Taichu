@@ -26,6 +26,7 @@ async function launch(f: ReturnType<typeof fixture>, mode: string) {
   const hit = (name: string) => page.getByRole('button', { name, exact: true }).click()
   try {
     await page.locator('.online').waitFor()
+    await hit('展开侧栏')
   } catch (e) {
     await app.close()
     throw e
@@ -117,14 +118,48 @@ test(
     const { app, page, hit } = await launch(f, 'stream')
     try {
       const input = page.getByRole('textbox', { name: '对话消息' })
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
       await hit('新对话')
+      await page.locator('aside').waitFor({ state: 'hidden' })
       await input.fill('第一轮问题')
       const file = join(f.home, 'reference.txt')
       fs.writeFileSync(file, '仅限本轮的文件内容')
       const [picker] = await Promise.all([page.waitForEvent('filechooser'), input.press('Meta+u')])
       await picker.setFiles(file)
       await page.locator('.refs').getByText('reference.txt').waitFor()
-      await hit('发送消息')
+      assert(await page.locator('aside').isHidden())
+      const motion = await page.evaluate(async () => {
+        const panel = document.querySelector('aside')!
+        const field = document.querySelector('.composer')!
+        const start = field.getBoundingClientRect()
+        document.querySelector<HTMLButtonElement>('[aria-label="发送消息"]')!.click()
+        await Promise.resolve()
+        const slide = panel.getAnimations().find((a) => a.id === 'sidebar-enter')!
+        const move = field.getAnimations().find((a) => a.id === 'conversation-move')!
+        for (const animation of [slide, move]) {
+          animation.pause()
+          animation.currentTime = 140
+        }
+        const middle = field.getBoundingClientRect()
+        const rail = panel.getBoundingClientRect()
+        slide.finish()
+        move.finish()
+        const end = field.getBoundingClientRect()
+        return {
+          centered: Math.abs(start.left + start.width / 2 - innerWidth / 2) < 1,
+          sliding: rail.left < 0 && rail.right > 0,
+          moving: start.top < middle.top && middle.top < end.top,
+          docked: end.bottom > innerHeight - 32 && end.left > start.left,
+          duration: move.effect!.getTiming().duration,
+        }
+      })
+      assert.deepEqual(motion, {
+        centered: true,
+        sliding: true,
+        moving: true,
+        docked: true,
+        duration: 350,
+      })
       await page.locator('.answer').getByText('未完成的回复').waitFor()
       await input.press('ArrowUp')
       assert.equal(await input.inputValue(), '第一轮问题')

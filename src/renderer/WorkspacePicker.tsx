@@ -122,12 +122,14 @@ export function WorkspaceMenu({
 
 export function WorkspacePicker({
   state,
+  temporaryLabel,
   busy,
   choose,
   children,
   request,
 }: {
   state: DesktopState
+  temporaryLabel: string
   busy: boolean
   choose: (dest: Destination) => void
   children?: ReactNode
@@ -245,7 +247,7 @@ export function WorkspacePicker({
           {state.snapshot && !state.temporary && (
             <button disabled={busy} onClick={() => choose('temporary')}>
               <MessageSquare />
-              临时对话
+              {temporaryLabel}
             </button>
           )}
         </div>

@@ -234,13 +234,10 @@ test(
       }
       await page.locator('.online').waitFor()
       const bounds = await page.locator('.composer').boundingBox()
-      assert(
-        bounds &&
-          (page.viewportSize()?.height ?? (await page.evaluate(() => innerHeight))) -
-            bounds.y -
-            bounds.height <
-            32,
-      )
+      const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+      assert(bounds && Math.abs(bounds.x + bounds.width / 2 - viewport.width / 2) < 1)
+      assert(bounds.y > viewport.height / 2 && bounds.y + bounds.height < viewport.height * 0.8)
+      await b('展开侧栏').click()
       await b('超长对话').click()
       await b('查看上下文').click()
       const context = page.getByRole('group', { name: '本轮上下文' })
@@ -270,8 +267,10 @@ test(
       assert.match(await context.innerText(), /分镜设计.*工作区指令/)
       assert(await b('压缩对话').isDisabled())
       await page.keyboard.press('Escape')
+      await b('展开侧栏').click()
       await b('新对话').click()
       assert.equal(await page.locator('.pickChip').count(), 0)
+      await b('展开侧栏').click()
       await page.locator('.threadRow').getByText('故事第一句').click()
       assert.equal(await page.locator('.pickChip').count(), 2)
       await input.press('Enter')
@@ -391,11 +390,12 @@ test('shortcuts: narrow viewport, search, cursor insertion, menus', async (t) =>
     const field = page.getByLabel('对话消息')
     const b = (name: string) => page.getByRole('button', { name, exact: true })
     const menu = page.locator('.shortcutMenu:not([inert])')
-    const bottom = async () => {
+    const centeredMenu = async () => {
       const entry = await page.locator('.composer').boundingBox()
       const area = await menu.boundingBox()
       assert(entry && area)
-      assert(entry.y + entry.height >= 520 && entry.y + entry.height <= 540)
+      assert(Math.abs(entry.x + entry.width / 2 - 775 / 2) < 1)
+      assert(entry.y > 270 && entry.y + entry.height < 440)
       assert(
         area.y >= 34 &&
           area.y + area.height <= entry.y &&
@@ -406,7 +406,7 @@ test('shortcuts: narrow viewport, search, cursor insertion, menus', async (t) =>
     await field.fill('前文 后文')
     await field.evaluate((e: HTMLTextAreaElement) => e.setSelectionRange(3, 3))
     await page.keyboard.insertText('$')
-    await bottom()
+    await centeredMenu()
     await page.keyboard.insertText('分镜')
     await field.press('Enter')
     await b('移除 $分镜设计').waitFor()
@@ -473,7 +473,7 @@ test('shortcuts: narrow viewport, search, cursor insertion, menus', async (t) =>
     assert(policy && policy.x === composer.x)
     await page.keyboard.press('Escape')
     await field.fill('+')
-    await bottom()
+    await centeredMenu()
     await field.press('Escape')
     await field.fill('@找不到这个名字')
     await menu.getByText('没有匹配的引用').waitFor()

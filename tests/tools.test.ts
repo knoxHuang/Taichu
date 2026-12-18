@@ -272,6 +272,7 @@ test(
         await input.press('Enter')
         return p.locator('.messages article:not(.streaming) .answer').nth(n)
       }
+      await hit('展开侧栏')
       await hit('项目')
       await level.waitFor()
       assert.match(await (await send('数值是多少？')).innerText(), /当前数值 1/)
@@ -334,6 +335,7 @@ test(
       assert.equal(f.manifest().turns.length, 7)
       // Stop after native approval but before the ordinary draw reply arrives.
       await hit('新对话')
+      await hit('展开侧栏')
       await hit('项目')
       await level.waitFor()
       const flag = join(f.home, 'hold-3')

@@ -312,6 +312,7 @@ test('desktop cancels its own command while a CLI invocation is running', async 
     const page = await app.firstWindow()
     page.setDefaultTimeout(3000)
     const b = (name: string) => page.getByRole('button', { name, exact: true })
+    await b('展开侧栏').click()
     await b('能力').click()
     await b('进入测试任务 first').click()
     await app.evaluate(({ dialog }) => {
@@ -445,6 +446,7 @@ test('desktop protects uncertain publication through missing-file recovery and r
     const page = await app.firstWindow()
     page.setDefaultTimeout(4500)
     const b = (name: string) => page.getByRole('button', { name, exact: true })
+    await b('展开侧栏').click()
     await b('能力').click()
     await b('进入测试任务 first').click()
     await app.evaluate(({ dialog }) => {
@@ -494,6 +496,8 @@ test('desktop protects uncertain publication through missing-file recovery and r
           }
           throw Error(document.body.innerText)
         }
+        await until(()=>document.querySelector('[aria-label="展开侧栏"]'))
+        document.querySelector('[aria-label="展开侧栏"]').click()
         await until(()=>button('项目'))
         button('项目').click()
         await until(()=>button('核对发布结果'))

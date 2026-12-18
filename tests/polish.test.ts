@@ -54,6 +54,7 @@ test('Workbench: markdown, rename, pin, persistent archives and empty assets', a
           })
       }
       await p.locator('.online').waitFor()
+      await hit('展开侧栏')
       if (dir === other) {
         await hit('设置')
         await hit('归档')
