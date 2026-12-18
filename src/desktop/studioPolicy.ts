@@ -6,10 +6,16 @@ type Confirmation = {
   approve: string
   batch?: unknown[]
   services?: string[]
+  automatic?: 'preview' | 'local'
 }
 
 export type StudioPolicy = {
   media?: boolean
+  // Reviewed packs distinguish text-only requests from work on a project.
+  conversation?: (
+    method: string,
+    args: unknown,
+  ) => 'text' | 'project' | 'candidate' | 'automatic' | undefined
   confirm: Record<
     string,
     (

@@ -4,6 +4,19 @@ import { fail } from '../shared/protocol.ts'
 
 const videoPolicy: StudioPolicy = {
   media: true,
+  conversation(method, input) {
+    const args = input as Record<string, unknown> | undefined
+    if (method === 'direct' && (args?.chat === 'desk' || args?.chat === 'assistant')) return 'text'
+    if (
+      method === 'direct' &&
+      args?.scope === 'shot' &&
+      typeof args.focus === 'string' &&
+      ['line', 'delivery', 'movement', 'action'].includes(String(args.field))
+    )
+      return 'candidate'
+    if (method === 'approve' && args?.automatic === true) return 'automatic'
+    if (['produce', 'direct', 'approve', 'adopt', 'write'].includes(method)) return 'project'
+  },
   confirm: {
     produce(input, latest, profiles) {
       const project = latest.project as Project | undefined
@@ -88,6 +101,27 @@ const videoPolicy: StudioPolicy = {
           ' 服务费上限 ¥0。不会采用、另存或发布。请确认素材使用权。',
         approve: planOnly ? '生成提案' : '批准本次范围',
         services: planOnly ? undefined : ids,
+        // Only a fresh local request without additional grants can be pre-approved.
+        automatic:
+          !parent &&
+          !rebind &&
+          !ids.length &&
+          !scopeArgs.referenceEpisode &&
+          !scopeArgs.source &&
+          !scopeArgs.work &&
+          !scopeArgs.boards &&
+          !scopeArgs.note &&
+          !scopeArgs.review &&
+          !scopeArgs.storyReview &&
+          !scopeArgs.foley &&
+          !scopeArgs.rework &&
+          !scopeArgs.extended &&
+          (!scopeArgs.picture || scopeArgs.picture === 'local') &&
+          (!scopeArgs.voice || scopeArgs.voice === 'system')
+            ? planOnly
+              ? 'preview'
+              : 'local'
+            : undefined,
       }
     },
     generate(input, latest) {

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { ApprovalMenu } from '../ui/ApprovalMenu.tsx'
 import { useInputHistory } from '../ui/useInputHistory.ts'
 import { Sparkles, Check } from 'lucide-react'
 import { activeJob } from '../../shared/studio.ts'
@@ -21,7 +22,64 @@ export function Director({ studio }: { studio: Studio }) {
   const [subject, focus] = useState('')
   const [field, permit] = useState<'read' | keyof typeof editable>('read')
   const [instruction, type] = useState('')
-  const history = state?.jobs.filter((j) => j.method === 'direct' && j.target === e?.id) ?? []
+  const textOnly = studio.approval?.mode === 'chat'
+  const history =
+    state?.jobs.filter(
+      (j) => j.method === 'direct' && j.target === e?.id && j.recipe?.request?.chat !== 'desk',
+    ) ?? []
+  const automatic =
+    studio.approval?.mode === 'full' &&
+    scope === 'shot' &&
+    !['seconds', 'delay', 'read'].includes(field)
+  const binding = JSON.stringify([
+    studio.approval?.version,
+    e?.id,
+    s?.id,
+    scope,
+    field,
+    instruction,
+    studio.visible,
+  ])
+  const [pending, setPending] = useState<{ binding: string; job: string }>()
+  const live = useRef(binding)
+  useEffect(() => {
+    live.current = binding
+    return () => {
+      live.current = ''
+    }
+  }, [binding])
+  useEffect(() => {
+    if (!pending) return
+    const job = history.find((j) => j.id === pending.job)
+    if (
+      !automatic ||
+      pending.binding !== binding ||
+      !studio.visible ||
+      studio.draft ||
+      studio.conflict ||
+      (job && job.base !== state?.revision)
+    ) {
+      setPending(undefined)
+      return
+    }
+    if (!job || activeJob(job) || busy) return
+    setPending(undefined)
+    const edits = (job.output as DirectorReply | undefined)?.edits
+    if (job.phase === 'ready' && edits?.length === 1 && String(edits[0].after).trim())
+      void perform('approve', { job: job.id, automatic: true }).then((result) => {
+        if (result) studio.warn('已应用单镜文字修改，可撤销。')
+      })
+  }, [pending, history, binding, busy, studio.draft, studio.conflict])
+  async function submit() {
+    const reply = await perform(
+      'direct',
+      textOnly
+        ? { episode: e!.id, chat: 'assistant', instruction }
+        : { ...selection, field, instruction },
+    )
+    if (automatic && reply?.job && live.current === binding && !reply.replayed)
+      setPending({ job: reply.job, binding })
+  }
   const browse = useInputHistory(instruction, type, () => history.map((j) => j.recipe?.brief ?? ''))
   const selected = e && timeline(e).find((x) => x.shot.id === s?.id)
   const [start, begin] = useState(selected?.start ?? 0)
@@ -43,10 +101,11 @@ export function Director({ studio }: { studio: Studio }) {
     !busy &&
     !studio.conflict &&
     instruction.trim() &&
-    range.length > 0 &&
-    range.length <= 40 &&
-    (field === 'read' || !!editableRows.length) &&
-    (scope !== 'range' || end > start)
+    (textOnly ||
+      (range.length > 0 &&
+        range.length <= 40 &&
+        (field === 'read' || !!editableRows.length) &&
+        (scope !== 'range' || end > start)))
   return (
     <div className="vp-form">
       <div className="vp-toolbar">
@@ -54,108 +113,137 @@ export function Director({ studio }: { studio: Studio }) {
         <div className="grow" />
         <small>{state.services?.model || '未连接本机 Pi'}</small>
       </div>
-      <p>下方范围只用于文字建议。要重拍、合成或审片，请展开导演对话并核对目标。</p>
-      <div className="vp-pair">
-        <Field title="查看范围">
-          <select
-            value={scope}
-            onChange={(ev) => {
-              choose(ev.target.value as typeof scope)
-              permit('read')
-              focus('')
-              begin(selected?.start ?? 0)
-              finish(selected?.end ?? 0)
-            }}
-          >
-            {Object.entries(scopes).map(([key, v]) => (
-              <option key={key} value={key}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field title="允许建议修改的内容">
-          <select value={field} onChange={(ev) => permit(ev.target.value as typeof field)}>
-            <option value="read">仅分析</option>
-            {Object.entries(editable)
-              .filter(([k]) => scope !== 'dialogue' || ['line', 'delay', 'delivery'].includes(k))
-              .map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-          </select>
-        </Field>
-      </div>
-      {people && (
-        <Field title={'指定' + scopes[scope]}>
-          <select value={subject} onChange={(ev) => focus(ev.target.value)}>
-            <option value="">请先选择</option>
-            {people.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      {scope === 'range' && (
-        <div className="vp-pair">
-          <Frames title="起点" max={duration(e)} value={start} change={begin} />
-          <Frames title="终点" min={1} max={duration(e)} value={end} change={finish} />
-        </div>
-      )}
-      <small>
-        范围内 {range.length} 镜。锁定或只选中一部分的镜头仅供分析。
-        {!range.length ? '请明确目标。' : range.length > 40 ? '请缩小到 40 镜以内。' : ''}
-      </small>
-      {range.length > 40 ? (
-        <p className="vp-error">一次最多核对 40 镜，请缩小范围。</p>
-      ) : field !== 'read' && !editableRows.length ? (
-        <p className="vp-error">该范围没有完整且未锁定的镜头。</p>
-      ) : null}
-      <div className="vp-strip">
-        {range.map(({ shot: x, label, partial }) => {
-          const reference = state.assets.find((f) => f.id === (x.media ?? x.reference))
-          return (
-            <div key={x.id}>
-              <div className="vp-reference">
-                <Thumb file={reference} studio={studio} />
-              </div>
-              <small>{label}</small>
-              <span>
-                {seconds(x.frames)} 秒 {x.locked || partial ? '· 只读' : ''}
-              </span>
+      {textOnly ? (
+        <p>只发送本条文字，不发送镜头资料或修改工程。</p>
+      ) : (
+        <>
+          <p>下方范围只用于文字建议。要重拍、合成或审片，请展开导演对话并核对目标。</p>
+          <div className="vp-pair">
+            <Field title="查看范围">
+              <select
+                value={scope}
+                onChange={(ev) => {
+                  choose(ev.target.value as typeof scope)
+                  permit('read')
+                  focus('')
+                  begin(selected?.start ?? 0)
+                  finish(selected?.end ?? 0)
+                }}
+              >
+                {Object.entries(scopes).map(([key, v]) => (
+                  <option key={key} value={key}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field title="允许建议修改的内容">
+              <select value={field} onChange={(ev) => permit(ev.target.value as typeof field)}>
+                <option value="read">仅分析</option>
+                {Object.entries(editable)
+                  .filter(
+                    ([k]) => scope !== 'dialogue' || ['line', 'delay', 'delivery'].includes(k),
+                  )
+                  .map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+          </div>
+          {people && (
+            <Field title={'指定' + scopes[scope]}>
+              <select value={subject} onChange={(ev) => focus(ev.target.value)}>
+                <option value="">请先选择</option>
+                {people.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {scope === 'range' && (
+            <div className="vp-pair">
+              <Frames title="起点" max={duration(e)} value={start} change={begin} />
+              <Frames title="终点" min={1} max={duration(e)} value={end} change={finish} />
             </div>
-          )
-        })}
-      </div>
+          )}
+          <small>
+            范围内 {range.length} 镜。锁定或只选中一部分的镜头仅供分析。
+            {!range.length ? '请明确目标。' : range.length > 40 ? '请缩小到 40 镜以内。' : ''}
+          </small>
+          {range.length > 40 ? (
+            <p className="vp-error">一次最多核对 40 镜，请缩小范围。</p>
+          ) : field !== 'read' && !editableRows.length ? (
+            <p className="vp-error">该范围没有完整且未锁定的镜头。</p>
+          ) : null}
+          <div className="vp-strip">
+            {range.map(({ shot: x, label, partial }) => {
+              const reference = state.assets.find((f) => f.id === (x.media ?? x.reference))
+              return (
+                <div key={x.id}>
+                  <div className="vp-reference">
+                    <Thumb file={reference} studio={studio} />
+                  </div>
+                  <small>{label}</small>
+                  <span>
+                    {seconds(x.frames)} 秒 {x.locked || partial ? '· 只读' : ''}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </>
+      )}
       <Text
         title="创作要求"
         rows={3}
         max={1600}
         placeholder={
-          field === 'read'
-            ? '检查前后镜的服装设定和动作衔接。'
-            : '例如，将第 4 镜延长 1 秒，保留其他镜头。'
+          textOnly
+            ? '和导演助手讨论想法…'
+            : field === 'read'
+              ? '检查前后镜的服装设定和动作衔接。'
+              : '例如，将第 4 镜延长 1 秒，保留其他镜头。'
         }
         value={instruction}
         onChange={type}
         onKeyDown={browse}
       />
       <div className="vp-toolbar">
-        <small>{field === 'read' ? '仅分析文字，不改稿。' : '先看差异，再决定是否应用。'}</small>
+        <ApprovalMenu
+          disabled={busy}
+          rule={
+            textOnly ? '仅对话' : automatic ? '自动改稿' : field === 'read' ? '仅分析' : '提案待审'
+          }
+          details={
+            textOnly
+              ? '只发送本条文字。'
+              : automatic
+                ? '仅对本次选中的单镜文字字段生效。'
+                : field === 'read'
+                  ? '分析选定范围的文字资料，不改稿。'
+                  : '修改工程前需要你采纳建议。'
+          }
+        />
+        <small>
+          {textOnly
+            ? '只回复文字。'
+            : automatic
+              ? '将自动应用本镜文字修改，可撤销。'
+              : field === 'read'
+                ? '仅分析文字，不改稿。'
+                : '先看差异，再决定是否应用。'}
+        </small>
         <div className="grow" />
         {working ? (
           <button onClick={() => void perform('cancel', { id: working.id })}>停止</button>
         ) : (
-          <button
-            className="primary"
-            disabled={!ready}
-            onClick={() => void perform('direct', { ...selection, field, instruction })}
-          >
+          <button className="primary" disabled={!ready} onClick={() => void submit()}>
             <Sparkles />
-            {field === 'read' ? '分析' : '生成建议'}
+            {textOnly ? '发送' : automatic ? '生成并应用' : field === 'read' ? '分析' : '生成建议'}
           </button>
         )}
       </div>
@@ -169,7 +257,7 @@ export function Director({ studio }: { studio: Studio }) {
             </small>
             <b>{j.recipe?.brief}</b>
             <p className={j.phase === 'failed' ? 'vp-error' : undefined}>
-              {reply?.answer ?? j.detail}
+              {j.adoptedRevision ? '已应用 · R' + j.adoptedRevision : (reply?.answer ?? j.detail)}
             </p>
             {reply?.edits.map((edit) => (
               <div key={edit.shot} className="vp-take">
@@ -180,7 +268,7 @@ export function Director({ studio }: { studio: Studio }) {
                 <div>新　{edit.after === '' ? '空' : edit.after}</div>
               </div>
             ))}
-            {!!reply?.edits.length && (
+            {!!reply?.edits.length && !j.adoptedRevision && (
               <>
                 <small>
                   涉及 {reply.edits.length} 镜。原媒体保留。
@@ -190,7 +278,7 @@ export function Director({ studio }: { studio: Studio }) {
                 </small>
                 <button
                   className="outline"
-                  disabled={stale || busy}
+                  disabled={stale || busy || textOnly || pending?.job === j.id}
                   onClick={() => void perform('approve', { job: j.id })}
                 >
                   <Check />

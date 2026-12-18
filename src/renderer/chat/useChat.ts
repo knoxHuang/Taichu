@@ -3,7 +3,14 @@ import type { ActiveEditor } from '../ui/activeEditor.ts'
 import { supportsTools, canvasId, recentHistory } from '../../shared/chatContext.ts'
 import { useMemo, useState, useRef, useReducer, useLayoutEffect } from 'react'
 import { threadSummaries } from '../../shared/threads.ts'
-import type { Snapshot, Offer, CanvasState, ChatPick, ChatRequest } from '../../shared/protocol.ts'
+import type {
+  Approval,
+  Snapshot,
+  Offer,
+  CanvasState,
+  ChatPick,
+  ChatRequest,
+} from '../../shared/protocol.ts'
 import { scope } from '../workspace.ts'
 export type DraftPick = { item: ChatPick; label: string; description: string }
 type Input = {
@@ -59,6 +66,7 @@ const hasDraft = (d: Input) => !!(d.text || d.files.length || d.picks.length || 
 
 export function useChat(
   s: Snapshot | undefined,
+  approval: Approval | undefined,
   temporary: boolean,
   views: Map<string, CanvasState>,
   activeEditor: { current: ActiveEditor | undefined },
@@ -78,6 +86,10 @@ export function useChat(
   const isArchived = !!thread && archived.has(thread)
   const inputKey = JSON.stringify([key, thread])
   const current = useRef(inputKey)
+  const approvalVersion = useRef(approval?.version)
+  useLayoutEffect(() => {
+    approvalVersion.current = approval?.version
+  }, [approval?.version])
   const selectionVersion = useRef(0)
   useLayoutEffect(() => {
     current.current = inputKey
@@ -232,6 +244,7 @@ export function useChat(
             !q.stopping &&
             job.selectionVersion === selectionVersion.current &&
             current.current === q.key &&
+            approvalVersion.current === job.request.approvalVersion &&
             connected()
           if (
             !bound ||
@@ -240,8 +253,8 @@ export function useChat(
             edit.target !== bound.state.target
           )
             return { error: 'CHANGED' }
-          if (edit.phase === 'review') return { error: 'DENIED' }
-          if (edit.phase === 'apply' || edit.phase === 'direct') {
+          if (edit.phase === 'review' || edit.phase === 'direct') return { error: 'DENIED' }
+          if (edit.phase === 'apply') {
             if (!(await bound.apply(edit.change, live)) || !live()) return { error: 'UNKNOWN' }
             bound = activeEditor.current
             if (!bound || bound.state.target !== edit.target) return { error: 'UNKNOWN' }
@@ -299,7 +312,9 @@ export function useChat(
       redraw()
     }
   }
+  const textOnly = approval?.mode === 'chat'
   function canvasContext(payload: Input) {
+    if (textOnly) return { canvases: [], editor: undefined }
     const native = payload.picks.some((p) => p.item === '/tools')
     const available = [...views.values()]
     const selected = activeEditor.current?.state.target
@@ -347,7 +362,7 @@ export function useChat(
       )
     const { canvases } = canvasContext(payload)
     const id = crypto.randomUUID()
-    const editor = activeEditor.current
+    const editor = textOnly ? undefined : activeEditor.current
     const job: Pending = {
       selectionVersion: selectionVersion.current,
       editor,
@@ -359,6 +374,7 @@ export function useChat(
       review,
       request: {
         op: 'chat',
+        approvalVersion: approval?.version,
         modelGeneration: s.modelGeneration,
         editor: editor?.state,
         id,
@@ -440,6 +456,8 @@ export function useChat(
     setPicks: (text: string, picks: DraftPick[]) =>
       edit(text, input.files, undefined, false, input.plan, picks),
     views,
+    approval,
+    textOnly,
     canvasContext,
     history,
     previousInputs() {

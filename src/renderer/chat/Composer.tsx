@@ -2,13 +2,13 @@ import { ContextInfo, turnInfo } from './TurnInfo.tsx'
 import { compactPick, compactReason } from './shortcuts.ts'
 import { useShortcuts, type Menu } from './ShortcutMenu.tsx'
 import { useOverlay } from '../ui/motion.ts'
+import { ApprovalMenu } from '../ui/ApprovalMenu.tsx'
 import { useInputHistory } from '../ui/useInputHistory.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DesktopState } from '../../desktop/bridge.ts'
 import type { Provider } from '../../shared/protocol.ts'
 import {
   Layers,
-  ShieldCheck,
   ArrowUp,
   Bot,
   Search,
@@ -103,7 +103,12 @@ export function Composer({
     }
   })
   const canSend =
-    canChat && !busy && !chat.pending?.stopping && !shortcuts.active && (!!text.trim() || compact)
+    canChat &&
+    info.mode !== 'blocked' &&
+    !busy &&
+    !chat.pending?.stopping &&
+    !shortcuts.active &&
+    (!!text.trim() || compact)
   const wasPending = useRef(false)
   useLayoutEffect(() => {
     // Don't steal focus from a dialog, a selection or another control.
@@ -217,6 +222,9 @@ export function Composer({
             {chat.history.recent.length ? '发送时可能带入本对话的近期内容' : '上轮过长，请补充要点'}
           </small>
         )}
+      {canChat && info.mode === 'blocked' && (
+        <small className="historyNotice">{info.details}</small>
+      )}
       <ChatError chat={chat} online={canChat} models={models} agents={agents} />
       <div className="composeBlock">
         <div className="composer">
@@ -290,7 +298,7 @@ export function Composer({
             maxLength={4000}
             placeholder={
               native
-                ? '描述本轮任务，修改预览前会请你确认…'
+                ? '描述本轮任务，按当前批准策略处理…'
                 : compact
                   ? '可补充摘要重点，发送后压缩对话…'
                   : chat.pending
@@ -438,18 +446,7 @@ export function Composer({
               </button>
             )}
             <div className="grow" />
-            <button
-              className="turnButton ruleButton"
-              data-warn={info.warn && info.local}
-              aria-label="执行规则"
-              aria-description={info.rule}
-              aria-expanded={menu === 'rules'}
-              title={'执行规则 · ' + info.rule}
-              onClick={() => setMenu(menu === 'rules' ? null : 'rules')}
-            >
-              <ShieldCheck />
-              <span>{info.rule}</span>
-            </button>
+            <ApprovalMenu rule={info.rule} details={info.details} onOpen={() => setMenu(null)} />
             {chat.pending && (
               <button
                 className="icon send"
@@ -489,38 +486,25 @@ export function Composer({
           onChange={(e) => add(e.currentTarget)}
         />
         {shortcuts.menu}
-        {(popup.value === 'help' || popup.value === 'context' || popup.value === 'rules') && (
+        {(popup.value === 'help' || popup.value === 'context') && (
           <div
             {...popup.props}
             className="popup shortcutInfo"
-            data-panel={popup.value}
             role="group"
-            aria-label={
-              popup.value === 'help'
-                ? '快捷输入帮助'
-                : popup.value === 'rules'
-                  ? '本轮执行规则'
-                  : '本轮上下文'
-            }
+            aria-label={popup.value === 'help' ? '快捷输入帮助' : '本轮上下文'}
           >
             {popup.value === 'help' ? (
               <>
                 <b>快捷输入</b>
                 <p>输入框为空时，按 ↑ 找回上一条输入，按 ↓ 返回。只带回文字，编辑后退出浏览。</p>
                 {s?.nativeTools && (
-                  <p>/tools 仅本轮使用本机 Agent 工具。可搭配技能，修改预览前会请你确认。</p>
+                  <p>/tools 仅本轮使用本机 Agent 工具。可搭配技能，按当前批准策略处理预览。</p>
                 )}
                 <p>/ 选择命令，$ 使用技能，@ 引用工作区内容，+ 添加附件或打开能力。</p>
                 <small>
                   输入关键词筛选，↑ ↓ 选择，Enter 或 Tab 确认。Esc
                   保留原文。光标在开头时，退格可移除标签。
                 </small>
-              </>
-            ) : popup.value === 'rules' ? (
-              <>
-                <b>执行规则 · {info.rule}</b>
-                <p>{info.details}</p>
-                {native && s?.nativeTools && <small>只在本轮启用。应用预览不会另存或发布。</small>}
               </>
             ) : (
               <ContextInfo chat={chat} s={s} info={info} location={location} />

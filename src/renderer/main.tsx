@@ -8,6 +8,7 @@ import { GeneralPage } from './settings/GeneralPage.tsx'
 import { overlayOpen, rearrangeCards, useOverlay } from './ui/motion.ts'
 import { Welcome } from './chat/Welcome.tsx'
 import { ConversationSurface } from './chat/ConversationSurface.tsx'
+import { ApprovalContext } from './ui/ApprovalMenu.tsx'
 import { EditorBinding, type ActiveEditor } from './ui/activeEditor.ts'
 import { Discuss } from './ui/DiscussionSurface.tsx'
 import { PaneDivider } from './ui/PaneDivider.tsx'
@@ -45,7 +46,7 @@ import type { EditorMemory } from './extensions/CanvasView.tsx'
 import { ArtifactTile } from './extensions/Artifacts.tsx'
 import { usePublications } from './extensions/usePublications.ts'
 import { Extensions } from './extensions/Extensions.tsx'
-import type { CanvasState, Offer } from '../shared/protocol.ts'
+import type { ApprovalMode, CanvasState, Offer } from '../shared/protocol.ts'
 import type { Destination, Desktop, DesktopState } from '../desktop/bridge.ts'
 import { Agents } from './settings/Agents.tsx'
 import { Models } from './settings/Models.tsx'
@@ -171,18 +172,30 @@ function App() {
   const activeEditor = useRef<ActiveEditor | undefined>(undefined)
   const chat = useChat(
     s,
+    state.approval,
     !!state.temporary,
     views,
     activeEditor,
     tab === 'home' ? target : undefined,
     (offer, text) => {
       if (currentScreen.current !== screen || (tab !== 'home' && tab !== 'project'))
-        setWaitingOffer({ text, offer })
+        setWaitingOffer({ text, offer: { ...offer, automaticVersion: undefined } })
       else review(offer, text)
     },
   )
   const busy = working
   const switching = working || chat.inFlight
+  const approvalControls = {
+    approval: state.approval,
+    ready: !!(state.online && state.approval && s?.approvalSupported),
+    automatic: !!(s?.nativeTools || s?.pi),
+    busy: switching,
+    async select(mode: ApprovalMode) {
+      if (!state.approval) return
+      const result = await api.setApproval(state.approval.version, mode)
+      if (result.error) warn(result.error)
+    },
+  }
   const threads = useThreadActions({ chat, owner: s, busy, modal, show, run, warn })
   function discuss(note: string) {
     const draft = [chat.input.text, note].filter(Boolean).join('\n')
@@ -823,6 +836,7 @@ function App() {
             {navigation('设置', <Settings />, () => settings('general'))}
           </aside>
         )}
+        <ApprovalContext.Provider value={approvalControls}>
         <main>
           {waitingOffer && (
             <div className="taskStrip">
@@ -1052,6 +1066,7 @@ function App() {
             </Discuss.Provider>
           </EditorBinding.Provider>
         </main>
+        </ApprovalContext.Provider>
       </div>
       <dialog
         {...dialogProps}

@@ -1181,11 +1181,16 @@ test('VideoPack: the director can only propose edits inside an explicit range an
     instruction: '第 2 镜停顿一秒。',
   }
   const command = { method: 'direct', base: 8, epoch: 'scene', command: 'range', args }
+  const text = director(
+    { ...command, args: { episode: e.id, chat: 'desk', instruction: '讨论结尾' } },
+    state,
+  )
+  assert('task' in text)
   const plan = director(command, state)
   assert('task' in plan)
   const task = plan.task
-  async function propose(rows: unknown) {
-    return task.run({
+  async function propose(rows: unknown, target = task) {
+    return target.run({
       dir: '',
       id: 'unit',
       signal: new AbortController().signal,
@@ -1193,9 +1198,16 @@ test('VideoPack: the director can only propose edits inside an explicit range an
       recheck: () => {},
       put: async () => assert.fail(),
       source: async () => assert.fail(),
-      ask: async () => JSON.stringify({ answer: '第二镜增加一秒。', changes: rows }),
+      ask: async (prompt) => {
+        if (target === task) return JSON.stringify({ answer: '第二镜增加一秒。', changes: rows })
+        assert.match(prompt, /讨论结尾/)
+        assert.doesNotMatch(prompt, /到了。|终点站/)
+        return JSON.stringify({ answer: '纯文字', changes: rows })
+      },
     })
   }
+  assert.deepEqual((await propose(undefined, text.task)).output, { answer: '纯文字', edits: [] })
+  await assert.rejects(propose([[1, 5]], text.task))
   await assert.rejects(propose([[1, 5]]), /超出选定范围/)
   await assert.rejects(propose([[3, 5]]), /锁定/)
   await assert.rejects(
@@ -1227,6 +1239,10 @@ test('VideoPack: the director can only propose edits inside an explicit range an
     provider: 'Pi',
   })
   const approve = { ...command, method: 'approve', args: { job: 'offer' } }
+  assert.throws(
+    () => director({ ...approve, args: { job: 'offer', automatic: true } }, state),
+    /单镜/,
+  )
   const adopted = director(approve, state)
   assert('project' in adopted)
   before.episodes[0].shots[1].frames = 125

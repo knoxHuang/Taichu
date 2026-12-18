@@ -634,21 +634,45 @@ test(
       await page.locator('.viewer').getByText('数值 4', { exact: true }).waitFor()
       await slider.press('ArrowLeft')
       await page.locator('.viewer').getByText('数值 3', { exact: true }).waitFor()
-      const rule = page.getByRole('button', { name: '执行规则' })
+      const rule = page.getByRole('button', { name: '批准策略' })
+      const choose = async (mode: string) => {
+        await rule.click()
+        await page.getByRole('menuitemradio', { name: new RegExp('^' + mode) }).click()
+      }
+      await app.evaluate(({ dialog }) => {
+        const prompts: string[] = []
+        Object.assign(globalThis, { prompts })
+        dialog.showMessageBox = async (
+          _win: unknown,
+          options?: import('electron').MessageBoxOptions,
+        ) => {
+          if (!options || options.defaultId !== 0 || options.cancelId !== 0)
+            throw Error('unsafe defaults')
+          prompts.push(options.message)
+          return { response: prompts.length === 1 ? 0 : 1, checkboxChecked: false }
+        }
+      })
+      const prompts = () => app.evaluate(() => Reflect.get(globalThis, 'prompts') as string[])
+      assert.match((await rule.getAttribute('title')) ?? '', /请求批准/)
       await input.fill('请把画布数值调高到 4。')
       assert.match((await rule.getAttribute('title')) ?? '', /提案待审/)
       await input.fill('数值调到 3')
       assert.match((await rule.getAttribute('title')) ?? '', /本机核对/)
       await input.fill('改为 2 吧')
-      await hit('执行规则')
-      await page.getByText(/直接将当前画布调到 2/).waitFor()
+      await hit('批准策略')
+      await page.getByText(/批准后才将当前画布调到 2/).waitFor()
       await page.keyboard.press('Escape')
       assert.equal(await reading(), 3)
       await hit('暂停')
       assert.match((await rule.getAttribute('title')) ?? '', /不调整/)
       await hit('继续')
       await slider.waitFor()
-      assert.match((await rule.getAttribute('title')) ?? '', /直接预览/)
+      assert.match((await rule.getAttribute('title')) ?? '', /预览前确认/)
+      await input.press('Enter')
+      await page.getByText('未批准预览，画布未修改。', { exact: true }).waitFor()
+      assert.equal(await input.inputValue(), '改为 2 吧')
+      assert.equal(await reading(), 3)
+      assert.equal(f.manifest().turns, undefined)
       const hold = join(f.home, 'hold-2')
       fs.writeFileSync(hold, '')
       await input.fill('改为 2 吧')
@@ -664,7 +688,15 @@ test(
       assert(fs.existsSync(hold + '.released'))
       await slider.waitFor()
       assert.equal(await reading(), 3)
+      await choose('帮我批准')
+      await page.locator('.ruleButton[data-mode=auto]').waitFor()
+      assert.match((await rule.getAttribute('title')) ?? '', /直接预览/)
       const reply = await send('改为 2 吧')
+      assert.deepEqual(await prompts(), [
+        '应用本次画布调整？',
+        '应用本次画布调整？',
+        '允许太初自动批准低风险操作？',
+      ])
       assert.equal(await slider.inputValue(), '2')
       assert.equal(await reading(), 2)
       assert.match(reply, /数值.*3.*2/)
@@ -678,8 +710,10 @@ test(
       await hit('继续')
       assert.equal(await slider.inputValue(), '3')
       assert.equal(requests, 0)
+      await choose('请求批准')
+      await page.locator('.ruleButton[data-mode=ask]').waitFor()
       await input.fill('不要将数值调成 2，请解释原理')
-      assert.match((await rule.getAttribute('title')) ?? '', /仅对话/)
+      assert.match((await rule.getAttribute('title')) ?? '', /文字回复/)
       await input.press('Enter')
       await page.locator('.streaming .answer').getByText('数值调成 1').waitFor()
       assert.equal(await slider.inputValue(), '3')

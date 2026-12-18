@@ -84,27 +84,29 @@ export function choicesFor(
   const tools: Choice = {
     title: section === '/' ? '/tools' : 'Agent 工具',
     icon: 'provider',
-    description: '仅本轮 · 读取状态和计算，预览修改前确认',
+    description: '仅本轮 · 读取、计算和按策略预览',
     pick: {
       item: '/tools',
       label: 'Agent 工具',
-      description: '本机 Pi 按需调用工具，可搭配技能。修改预览需确认。',
+      description: '本机 Pi 按需调用工具，可搭配技能。预览遵循当前批准策略。',
     },
     keywords: 'Agent 工具 tools',
     selected: native,
-    disabled: native
-      ? '已添加'
-      : !canChat
-        ? '需要连接模型'
-        : !supportsTools(
-              picks.map((p) => p.item),
-              files.length,
-              plan,
-            )
-          ? '只可搭配技能'
-          : picks.length >= maxPicks
-            ? '引用已满'
-            : undefined,
+    disabled: chat.textOnly
+      ? '仅对话不使用工具'
+      : native
+        ? '已添加'
+        : !canChat
+          ? '需要连接模型'
+          : !supportsTools(
+                picks.map((p) => p.item),
+                files.length,
+                plan,
+              )
+            ? '只可搭配技能'
+            : picks.length >= maxPicks
+              ? '引用已满'
+              : undefined,
   }
   const add = (
     icon: Choice['icon'],
@@ -121,15 +123,18 @@ export function choicesFor(
       pick: { item, label, description },
       keywords,
       selected,
-      disabled: selected
-        ? '已添加'
-        : compact
-          ? '先移除 /compact'
-          : native && icon !== 'skill'
-            ? '先移除 Agent 工具'
-            : picks.length >= maxPicks
-              ? '引用已满'
-              : undefined,
+      disabled:
+        chat.textOnly && icon !== 'skill'
+          ? '仅对话不读取工作区资料'
+          : selected
+            ? '已添加'
+            : compact
+              ? '先移除 /compact'
+              : native && icon !== 'skill'
+                ? '先移除 Agent 工具'
+                : picks.length >= maxPicks
+                  ? '引用已满'
+                  : undefined,
     })
   }
   if (section === '/') {

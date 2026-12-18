@@ -1,3 +1,4 @@
+import { useApproval } from '../ui/ApprovalMenu.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   assetUrl,
@@ -12,6 +13,7 @@ export type { StudioProps }
 
 type Draft = { base: number; data: Project }
 export function useStudio({ s, provider, online, dirty, visible, report }: StudioProps) {
+  const approval = useApproval()
   const { workspaceId, epoch } = s
   const { generation, id } = provider
   const [state, set] = useState<StudioState>()
@@ -144,11 +146,14 @@ export function useStudio({ s, provider, online, dirty, visible, report }: Studi
   }
   async function call(method: string, args?: unknown, base = current.current?.revision ?? 0) {
     if (!alive.current || bound.current !== scope) return
-    const result = await window.taichu.studio(scope(base), {
-      method,
-      args,
-      command: crypto.randomUUID(),
-    })
+    const result = await window.taichu.studio(
+      { ...scope(base), approvalVersion: approval?.version },
+      {
+        method,
+        args,
+        command: crypto.randomUUID(),
+      },
+    )
     if (!alive.current || bound.current !== scope || result.cancelled) return
     if (result.error) throw Error(result.error)
     return result
@@ -160,6 +165,20 @@ export function useStudio({ s, provider, online, dirty, visible, report }: Studi
     warn('')
     try {
       const d = changes.current
+      if (approval?.mode === 'chat' && method === 'direct') {
+        const reply = await call(method, args, state.revision)
+        await refresh()
+        return reply
+      }
+      if (approval?.mode === 'chat' && ['produce', 'approve', 'adopt', 'write'].includes(method))
+        throw Error('仅对话不处理制作或改稿。请先切换批准策略。')
+      if (
+        d &&
+        (method === 'produce' || method === 'direct') &&
+        !window.confirm('先保存当前手工修改，再提交导演请求？取消后保留草稿。')
+      )
+        return
+      if (method === 'approve' && d) throw Error('草稿已改变，请先保存并重新生成建议。')
       if (method === 'undo' && d) {
         setDraft()
         warn('已撤回未保存的修改。')
@@ -259,6 +278,7 @@ export function useStudio({ s, provider, online, dirty, visible, report }: Studi
   }
   const url = (key: string) => assetUrl(scope(0), key)
   return {
+    approval,
     visible,
     inspector,
     inspect,

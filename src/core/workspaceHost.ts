@@ -75,6 +75,7 @@ export function workspaceHost(
       protocolVersion,
       agent: info,
       chatEnabled: !!info,
+      approvalSupported: true,
       steering: info?.name === 'Codex' ? undefined : true,
       shortcuts: shortcuts(!!info, catalog),
       modelGeneration,

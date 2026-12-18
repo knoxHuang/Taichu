@@ -88,7 +88,10 @@ function Start({ studio, open }: { studio: Studio; open: (view: string) => void 
           <button
             type="button"
             className="primary"
-            disabled={studio.busy || !idea.trim() || !studio.state?.services?.model}
+            disabled={
+              studio.busy || studio.approval?.mode === 'chat' || !idea.trim() || !studio.state?.services?.model
+            }
+            title={studio.approval?.mode === 'chat' ? '仅对话模式下请先创建工程，进入导演对话。' : undefined}
             onClick={() => {
               open('导演台')
               void studio.create(

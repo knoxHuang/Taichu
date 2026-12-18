@@ -98,8 +98,49 @@ function proposal(state: StudioState, q: Request, raw: unknown) {
 }
 
 export function director(call: StudioInput, state: StudioState): StudioPlan {
+  if (
+    call.method === 'direct' &&
+    call.args &&
+    typeof call.args === 'object' &&
+    'chat' in call.args
+  ) {
+    const q = parse(
+      z.strictObject({
+        episode: id,
+        chat: z.enum(['desk', 'assistant']),
+        instruction: z.string().trim().min(1).max(4000),
+      }),
+      call.args,
+    )
+    selected(state, q.episode)
+    // Keep the exchange with its episode. Do not send project data or expose tools.
+    return {
+      task: {
+        label: '仅对话',
+        target: q.episode,
+        provider: 'Pi',
+        resource: 'local-accelerator',
+        recipe: { request: q, brief: q.instruction },
+        signature: hash([state.revision, q]),
+        async run(io) {
+          const raw = await io.ask(
+            '仅提供文字建议。没有读取工程，不可声称执行操作。只返回 JSON {"answer":"回答"}。用户消息 ' +
+              JSON.stringify(q.instruction),
+          )
+          const result = parse(savedReply, {
+            answer: parse(z.strictObject({ answer: z.string() }), answer(raw)).answer,
+            edits: [],
+          })
+          return { output: result, detail: result.answer }
+        },
+      },
+    }
+  }
   if (call.method === 'approve') {
-    const { job } = parse(z.strictObject({ job: id }), call.args)
+    const { job, automatic } = parse(
+      z.strictObject({ job: id, automatic: z.literal(true).optional() }),
+      call.args,
+    )
     const j = state.jobs.find((x) => x.id === job)
     if (!j || j.phase !== 'ready' || j.method !== 'direct' || j.base !== state.revision)
       fault('建议已过期，原稿未修改。')
@@ -107,6 +148,15 @@ export function director(call: StudioInput, state: StudioState): StudioPlan {
     selected(state, q.episode)
     const out = parse(savedReply, j.output)
     if (!out?.edits?.length) fault('没有可应用的修改。')
+    if (
+      automatic &&
+      (q.scope !== 'shot' ||
+        out.edits.length !== 1 ||
+        out.edits[0].shot !== q.focus ||
+        typeof out.edits[0].after !== 'string' ||
+        !out.edits[0].after.trim())
+    )
+      fault('仅允许自动应用指定单镜的非空文字修改。')
     const rows = targets(state.project as Project, q)
     const changes = out.edits.map((edit) => [
       rows.findIndex((r) => r.shot.id === edit.shot) + 1,
@@ -114,7 +164,7 @@ export function director(call: StudioInput, state: StudioState): StudioPlan {
     ])
     const verified = proposal(state, q, { answer: out.answer, changes })
     if (hash(out) !== hash(verified.result)) fault('建议内容与当前范围不一致。')
-    return { project: verified.project }
+    return { project: verified.project, ...(automatic ? { accepted: j.id } : {}) }
   }
   const q = parse(scope, call.args)
   const { project: p } = selected(state, q.episode)

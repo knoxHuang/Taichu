@@ -1,4 +1,4 @@
-import type { Snapshot } from '../../shared/protocol.ts'
+import { autoPreview, type Snapshot } from '../../shared/protocol.ts'
 import { allowsProposal, plainMessage } from '../../shared/chatContext.ts'
 import { editorCommand, readOnlyTools, route } from '../../shared/editorCommand.ts'
 import type { Chat } from './useChat.ts'
@@ -30,6 +30,14 @@ export function turnInfo(chat: Chat, s: Snapshot | undefined, connected: boolean
   })
   if (!connected || !s?.agent)
     return result('blocked', '上下文', '未连接', '连接模型后才能发送。草稿仍会保留。')
+  const automatic = autoPreview(chat.approval?.mode ?? 'ask')
+  if (chat.textOnly && ids.some((id) => id !== '/compact' && !id.startsWith('$')))
+    return result(
+      'blocked',
+      '仅对话',
+      '无法发送',
+      '仅对话不使用工具和工作区引用。请移除对应标签或切换批准策略。',
+    )
   if (native && !s.nativeTools)
     return result(
       'blocked',
@@ -44,18 +52,22 @@ export function turnInfo(chat: Chat, s: Snapshot | undefined, connected: boolean
       : result(
           'tools',
           '仅本轮',
-          '预览前确认',
-          '读取获准的状态和计算无需逐次确认。工具申请修改时，先核对目标和数值。拒绝后停止，不会自动重试。',
+          automatic ? '自动预览' : '预览前确认',
+          automatic
+            ? '工具可在当前画布应用一次可撤销预览。不会另存或发布。'
+            : '读取获准的状态和计算无需逐次确认。工具申请修改时，先核对目标和数值。拒绝后停止，不会自动重试。',
         )
   if (plainMessage(request) && explicit) {
     if (explicit.adjustment)
       return result(
         'local',
         '不发模型',
-        '直接预览',
-        '发送后，太初会直接将当前画布调到 ' +
-          explicit.adjustment.value +
-          '，无需再次确认。可撤销，不会另存或发布。',
+        automatic ? '直接预览' : '预览前确认',
+        automatic
+          ? '发送后，太初会直接将当前画布调到 ' +
+              explicit.adjustment.value +
+              '，无需再次确认。可撤销，不会另存或发布。'
+          : '太初会在本机请求确认，批准后才将当前画布调到 ' + explicit.adjustment.value + '。',
         true,
       )
     return result(
@@ -65,7 +77,8 @@ export function turnInfo(chat: Chat, s: Snapshot | undefined, connected: boolean
       explicit.expected ? '太初只核对当前画布数值，不修改画布。' : explicit.reply,
     )
   }
-  const proposal = s.agent.name !== 'Codex' && allowsProposal(ids, canvases) && route(request, s)
+  const proposal =
+    !chat.textOnly && s.agent.name !== 'Codex' && allowsProposal(ids, canvases) && route(request, s)
   if (proposal) {
     if (
       !proposal.matches.some(
@@ -76,16 +89,20 @@ export function turnInfo(chat: Chat, s: Snapshot | undefined, connected: boolean
     return result(
       'proposal',
       '画布资料',
-      '提案待审',
-      'Pi 可以生成画布提案。你可以调整或拒绝，批准后才应用预览。目标变化后需重新核对。',
+      automatic && editor ? '自动预览' : '提案待审',
+      automatic && editor
+        ? '可自动应用当前画布上通过校验的提案，预览可撤销。'
+        : 'Pi 可以生成画布提案。你可以调整或拒绝，批准后才应用预览。目标变化后需重新核对。',
     )
   }
-  const rule = plan ? '仅计划' : compact ? '生成摘要' : '仅对话'
+  const rule = plan ? '仅计划' : compact ? '生成摘要' : '文字回复'
   const details = plan
     ? '只规划步骤，不执行操作。'
     : compact
       ? '发送后根据可用历史生成摘要。原消息保留，后续对话从最新摘要开始。'
-      : '模型只返回文字，不会修改画布、另存或发布。'
+      : chat.textOnly
+        ? '只回复文字，不读取画布或调用工具。'
+        : '当前消息仅需文字回复，不修改作品。'
   const label = chat.pending
     ? '回复中'
     : count

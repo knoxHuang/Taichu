@@ -112,6 +112,7 @@ async function main() {
     'renderer/ui/StudioSlot',
     'renderer/ui/motion',
     'renderer/ui/useInputHistory',
+    'renderer/ui/ApprovalMenu',
     ...['studio', 'protocol', 'models', 'controls', 'capabilities'].map((p) => 'shared/' + p),
   ]) {
     fs.cpSync(join(kit, 'src', path + '.d.ts'), join(src, path + '.d.ts'))

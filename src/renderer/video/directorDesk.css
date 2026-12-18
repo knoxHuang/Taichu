@@ -920,3 +920,16 @@
 .dd .vf-delivery .vf-line select { flex: 1 1 210px; min-width: 0; }
 .dd .vf-delivery .vf-line > label:first-child { flex: 0 1 130px; }
 .dd .vf-delivery input[type='checkbox'] { flex-shrink: 0; }
+.dd-input {container-type: inline-size}
+.vp .dd .dd-input .dd-tools .ruleButton {
+  width: auto;
+  margin-left: auto;
+  padding: 4px 6px;
+  gap: 4px;
+  font-size: 12px;
+}
+.vp .dd .dd-tools .ruleButton + .dd-go {margin-left: 0}
+.vp .dd .ruleButton[data-mode=full] {color: var(--warning)}
+@container (width < 410px) {
+  .vp .dd .dd-tools .ruleButton span {display:none}
+}

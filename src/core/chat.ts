@@ -4,7 +4,7 @@ import { agentTurn } from './agent/turn.ts'
 import type { OperationHost } from './operations.ts'
 import { editorCommand } from '../shared/editorCommand.ts'
 import { resolveContext } from './chatContext.ts'
-import { fail, validId } from '../shared/protocol.ts'
+import { fail, validId, validApproval } from '../shared/protocol.ts'
 import type {
   ChatRequest,
   StopChat,
@@ -93,6 +93,9 @@ export function conversations(
       active.controller.abort()
       return
     }
+    if (x.approval !== undefined && !validApproval(x.approval)) fail('APPROVAL')
+    if (x.approvalVersion !== undefined && !validId(x.approvalVersion)) fail('APPROVAL')
+    const textOnly = x.approval === 'chat'
     if (x.modelGeneration !== s.modelGeneration) fail('CHAT_CHANGED')
     if (!s.agent) fail('PI_FAILED')
     if (x.steer !== undefined && x.steer !== true) fail('CHAT_INVALID')
@@ -130,6 +133,11 @@ export function conversations(
     if (x.canvases !== undefined && (!Array.isArray(x.canvases) || x.canvases.length > 64))
       fail('CHAT_INVALID')
     if (x.picks !== undefined && !Array.isArray(x.picks)) fail('CHAT_INVALID')
+    if (textOnly) {
+      if (x.picks?.some((p) => typeof p !== 'string' || !(p.startsWith('$') || p === '/compact')))
+        fail('APPROVAL')
+      x = { ...x, canvases: [], editor: undefined }
+    }
     const command = plain(x) ? editorCommand(x, s) : undefined
     if ('adjusted' in x) fail('PROTOCOL')
     if (active) {
@@ -142,6 +150,8 @@ export function conversations(
         !active.port.submit ||
         !plain(x) ||
         !plain(active.request) ||
+        active.request.approval !== x.approval ||
+        active.request.approvalVersion !== x.approvalVersion ||
         active.request.goalRevision !== x.goalRevision ||
         agent.routesToCanvas(x)
       )
@@ -219,10 +229,19 @@ export function conversations(
         if (expected) {
           const target = x.editor?.target
           if (!validId(target)) fail('PROTOCOL')
+          const change = command.adjustment
+          const origin = x.canvases?.find((c) => c?.target === target && !c.background)
+          const provider = s.extensions?.find((p) => p.generation === origin?.generation)
+          if (!origin || provider?.kind !== 'canvas') fail('CHAT_CHANGED')
+          const summary = provider.control.label + ' ' + origin.value + ' → ' + expected.value
+          if (change) {
+            const decision = await view({ target, phase: 'review', change, summary }, attempt)
+            if (attempt.aborted) fail('CANCELLED')
+            if (!('approved' in decision) || decision.approved !== true) fail('PREVIEW_DECLINED')
+            agent.observed(selected)
+          }
           const ack = await view(
-            command.adjustment
-              ? { target, phase: 'direct', change: command.adjustment }
-              : { target, phase: 'read' },
+            change ? { target, phase: 'apply', change, summary } : { target, phase: 'read' },
             attempt,
           )
           if (attempt.aborted) fail('CANCELLED')
@@ -235,7 +254,7 @@ export function conversations(
         return
       }
       const proposed =
-        context.allowProposal && s.agent.name !== 'Codex'
+        !textOnly && context.allowProposal && s.agent.name !== 'Codex'
           ? await agent.fromChat(selected, attempt)
           : undefined
       proposalCommand = proposed?.offer?.command

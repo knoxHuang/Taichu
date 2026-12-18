@@ -8,7 +8,8 @@ import { mediaReader } from './mediaStream.ts'
 import { request } from '../shared/client.ts'
 import { studioCall, studioRead } from '../shared/studioClient.ts'
 import type { StudioCall, StudioResponse, StudioScope } from '../shared/studio.ts'
-import { codeOf, errors, fail, type Snapshot } from '../shared/protocol.ts'
+import type { approvalSession } from './approvalSession.ts'
+import { autoPreview, codeOf, errors, fail, type Snapshot } from '../shared/protocol.ts'
 import type { workspaceConnection } from './workspaceConnection.ts'
 
 const scheme = 'taichu-media'
@@ -40,7 +41,10 @@ export function studioBridge(
   win: BrowserWindow,
   link: ReturnType<typeof workspaceConnection>,
   trusted: (e: IpcMainInvokeEvent) => boolean,
+  approvals: ReturnType<typeof approvalSession>,
 ) {
+  // A later increase in permissions must not adopt an earlier suggestion.
+  let candidate: { job: string; version: string; base: number; generation: string } | undefined
   const reader = mediaReader()
   win.on('blur', reader.invalidate)
   win.webContents.on('did-start-loading', reader.invalidate)
@@ -152,10 +156,13 @@ export function studioBridge(
     ): Promise<StudioResponse> => {
       const s = link.snapshot,
         connection = link.generation
+      const approval = approvals.current(s)
+      let bindsApproval = false
       const current = () =>
         trusted(e) &&
         link.online &&
         link.generation === connection &&
+        (!bindsApproval || approvals.current(link.snapshot) === approval) &&
         link.snapshot?.studios?.some(
           (p) => p.id === scope?.id && p.generation === scope.generation && p.ready,
         )
@@ -195,6 +202,27 @@ export function studioBridge(
         let file: string | undefined
         let batch: { args: unknown; file?: string }[] | undefined
         if (typeof call.method !== 'string') fail('INVALID_INPUT')
+        const intent = policy.conversation?.(call.method, call.args)
+        if (intent) {
+          bindsApproval = true
+          if (scope.approvalVersion !== undefined && scope.approvalVersion !== approval.version)
+            fail('CHANGED')
+          if (approval.mode === 'chat' && intent !== 'text') fail('APPROVAL')
+          if (intent === 'automatic') {
+            if (
+              approval.mode !== 'full' ||
+              scope.approvalVersion !== approval.version ||
+              !candidate ||
+              candidate.version !== approval.version ||
+              candidate.generation !== scope.generation ||
+              candidate.base !== scope.base ||
+              candidate.job !== (call.args as { job?: unknown })?.job
+            )
+              fail('APPROVAL')
+            candidate = undefined
+          }
+          if (intent === 'candidate') candidate = undefined
+        }
         if (provider.data === 'read' && call.method !== 'version') fail('DENIED')
         if (!mediaAllowed && ['import', 'configureMedia'].includes(call.method)) fail('DENIED')
         if (['deliveryRun', 'deliveryResume', 'deliveryStatus'].includes(call.method)) {
@@ -241,16 +269,25 @@ export function studioBridge(
             mediaAllowed ? profiles() : [],
           )
           if ('error' in prompt) return prompt
-          const choice = await dialog.showMessageBox(win, {
-            type: 'question',
-            message: prompt.message,
-            detail: provider.title + ' · ' + s.directory + '\n' + prompt.detail,
-            buttons: ['取消', prompt.approve],
-            defaultId: 0,
-            cancelId: 0,
-          })
-          if (!current()) fail('CHANGED')
-          if (choice.response !== 1) return { cancelled: true }
+          const automatic =
+            intent === 'project' &&
+            scope.approvalVersion === approval.version &&
+            !prompt.services?.length &&
+            !prompt.batch &&
+            ((prompt.automatic === 'preview' && autoPreview(approval.mode)) ||
+              (prompt.automatic === 'local' && approval.mode === 'full'))
+          if (!automatic) {
+            const choice = await dialog.showMessageBox(win, {
+              type: 'question',
+              message: prompt.message,
+              detail: provider.title + ' · ' + s.directory + '\n' + prompt.detail,
+              buttons: ['取消', prompt.approve],
+              defaultId: 0,
+              cancelId: 0,
+            })
+            if (!current()) fail('CHANGED')
+            if (choice.response !== 1) return { cancelled: true }
+          }
           batch = prompt.batch?.map((args) => ({ args }))
           const ids = prompt.services
           if (ids?.length) {
@@ -312,6 +349,19 @@ export function studioBridge(
         if (!current()) fail('CHANGED')
         const response = await studioCall(s, scope, call, file)
         if (!current()) fail('CHANGED')
+        if (
+          intent === 'candidate' &&
+          approval.mode === 'full' &&
+          scope.approvalVersion === approval.version &&
+          response.job &&
+          !response.replayed
+        )
+          candidate = {
+            job: response.job,
+            version: approval.version,
+            base: scope.base,
+            generation: scope.generation,
+          }
         return response
       } catch (error) {
         return { error: errors[codeOf(error)] }

@@ -1,4 +1,5 @@
 import { flushSync } from 'react-dom'
+import { useApproval } from '../ui/ApprovalMenu.tsx'
 import { EditorBinding } from '../ui/activeEditor.ts'
 import { DiscussionSurface } from '../ui/DiscussionSurface.tsx'
 import { useContext, memo, useState, useRef, useLayoutEffect, useEffect } from 'react'
@@ -53,6 +54,11 @@ export const CanvasView = memo(function CanvasView({
   activeView,
   memory,
 }: CanvasProps) {
+  const grant = useApproval()
+  const liveGrant = useRef(grant)
+  useLayoutEffect(() => {
+    liveGrant.current = grant
+  }, [grant])
   const c = p.control
   // Never carry an old mount, proposal or authorization into another generation.
   const memoryKey = editorKey(s, p)
@@ -175,11 +181,27 @@ export const CanvasView = memo(function CanvasView({
       return
     }
     active.current = offer.command
+    if (grant?.mode === 'chat') return dismiss()
+    if (offer.automaticVersion && offer.automaticVersion === grant?.version) {
+      void adjust(
+        offer.tool.value,
+        false,
+        offer.command,
+        false,
+        undefined,
+        () => liveGrant.current?.version === offer.automaticVersion,
+      )
+      return
+    }
     setProposal(offer.tool)
     setCandidate(offer.tool.value)
     setReading('')
     setStage('review')
   }, [incoming])
+  useLayoutEffect(() => {
+    if (grant?.mode === 'chat' && incoming?.offer?.command === active.current && stage === 'review')
+      dismiss()
+  }, [grant?.mode])
   async function propose() {
     const command = (active.current = crypto.randomUUID())
     setStage('waiting')
@@ -337,7 +359,10 @@ export const CanvasView = memo(function CanvasView({
     if (r.draw?.command !== command || r.draw.generation !== p.generation || r.draw.value !== value)
       return report('视图回执不匹配')
     // This is the last synchronous check before the mutation. The draw can outlive its chat.
-    if (live && !live()) return false
+    if (live && !live()) {
+      if (approval) dismiss()
+      return false
+    }
     if (model.apply(req, r.draw.value, temporary, approval)) {
       // Commit before the caller re-reads the view. An animation frame alone
       // can run before React has installed the new editor binding.

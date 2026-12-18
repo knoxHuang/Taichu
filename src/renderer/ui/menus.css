@@ -309,11 +309,6 @@
   line-height: 1.5;
 }
 
-.shortcutInfo[data-panel='rules'] {
-  position-area: top span-left;
-  justify-self: end;
-  transform-origin: bottom right;
-}
 .turnRange {
   display: flex;
   gap: 4px;
@@ -335,4 +330,87 @@
   flex: 1;
   font-size: var(--caption);
   padding-inline: 4px;
+}
+
+.entry:has(.ruleButton[aria-expanded='true']) .historyNotice {
+  visibility: hidden;
+}
+.approvalPanel {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(354px, 100vw - 20px);
+  padding: 6px;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--rim);
+  border-radius: var(--radius);
+  box-shadow: var(--floating);
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 13px;
+}
+.approvalPanel > .line {
+  padding: 3px 6px 4px 8px;
+}
+.approvalPanel > .line strong {
+  color: var(--sub);
+  font-weight: 500;
+}
+.approvalPanel > .line button {
+  font-size: 12px;
+  padding: 2px 6px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.approvalPanel button[role] {
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  padding: 8px 10px;
+  white-space: normal;
+}
+.approvalPanel button[aria-checked='true'] {
+  background: var(--chosen);
+  color: var(--accent);
+}
+.approvalPanel button[aria-checked='true'] b {
+  color: inherit;
+}
+.approvalPanel button[data-mode='full'][aria-checked='true'] {
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+  color: var(--warning);
+}
+.approvalPanel button[aria-checked='true']:focus-visible {
+  outline-offset: -2px;
+}
+.approvalPanel button[role]:hover:enabled {
+  background: var(--hover);
+}
+.approvalPanel button[role] small {
+  display: block;
+  line-height: 1.45;
+  margin-top: 2px;
+}
+.approvalPanel button[data-mode='full'] :is(b, svg),
+.ruleButton[data-mode='full'],
+.controls .ruleButton[data-mode='full'] {
+  color: var(--warning);
+}
+.approvalPanel p {
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.approvalPanel > p {
+  padding: 0 10px 6px;
+}
+.approvalNote {
+  border-top: 1px solid var(--line);
+  margin: 5px 4px 0;
+  padding: 8px 6px 5px;
+  font-size: 12px;
+}
+.approvalNote p {
+  margin-top: 3px;
 }

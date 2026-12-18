@@ -1,4 +1,5 @@
 import { SourceText, PlotEvidence } from './Preparation.tsx'
+import { ApprovalMenu } from '../ui/ApprovalMenu.tsx'
 import { useInputHistory } from '../ui/useInputHistory.ts'
 import { ReviewPrompt } from './Review.tsx'
 import { Workflow, Impact } from './Workflow.tsx'
@@ -786,7 +787,12 @@ export function DirectorDesk({ studio: st, open, view, children }: DeskProps) {
   const optionsButton = useRef<HTMLButtonElement>(null)
   const [issuesOnly, filterIssues] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
-  const jobs = state.jobs.filter((j) => j.target === e.id && j.method === 'produce')
+  const textOnly = st.approval?.mode === 'chat'
+  const jobs = state.jobs.filter(
+    (j) =>
+      j.target === e.id &&
+      (j.method === 'produce' || (j.method === 'direct' && j.recipe?.request?.chat === 'desk')),
+  )
   const browse = useInputHistory(compose.text, compose.write, () =>
     jobs
       .filter((j) => !j.retryOf && !j.parent && !j.recipe?.request?.work)
@@ -890,7 +896,7 @@ export function DirectorDesk({ studio: st, open, view, children }: DeskProps) {
   }, [e.shots, focus])
   const send = async (ev: FormEvent) => {
     ev.preventDefault()
-    if (!compose.args.text || st.busy || live || st.conflict || !state.services?.model) return
+    if (!compose.args.text || locked || !state.services?.model) return
     const request = {
       ...compose.args,
       note,
@@ -898,9 +904,15 @@ export function DirectorDesk({ studio: st, open, view, children }: DeskProps) {
       episode: e.id,
       ...(focus === 'range' ? { from, to } : focus ? { focus } : {}),
     }
-    const reply = await st.perform('produce', request)
+    const reply = textOnly
+      ? await st.perform('direct', { episode: e.id, chat: 'desk', instruction: compose.args.text })
+      : await st.perform('produce', request)
     if (reply?.job) {
       following.current = true
+      if (textOnly) {
+        compose.write('')
+        return
+      }
       compose.clear()
       linkNote(undefined)
       setSettings(false)
@@ -932,7 +944,7 @@ export function DirectorDesk({ studio: st, open, view, children }: DeskProps) {
       st.shotSelect(row.shot.id, 0)
     } else setFocus('')
   }
-  const locked = st.busy || !!live || st.conflict
+  const locked = st.busy || !!live || st.conflict || jobs.some(activeJob)
   const findings = checkCut(displayed, episode, state.assets, state.jobs)
   return (
     <div className="dd" data-mode={visible ? 'desk' : 'edit'} data-collapsed={collapsed}>
@@ -1516,117 +1528,150 @@ export function DirectorDesk({ studio: st, open, view, children }: DeskProps) {
             jobs
               .slice()
               .reverse()
-              .map((job) => (
-                <Request key={job.id} job={job} st={st} onWatch={pick} locked={locked} />
-              ))
+              .map((job) =>
+                job.method === 'direct' ? (
+                  <div className="dd-exchange" key={job.id}>
+                    <div className="dd-you">{job.recipe?.brief}</div>
+                    <div className="dd-by">
+                      <Sparkles />
+                      太初导演 · 仅对话
+                    </div>
+                    <p role="status">{job.detail || '正在回复…'}</p>
+                    {activeJob(job) && (
+                      <button onClick={() => void st.perform('cancel', { id: job.id })}>
+                        停止回复
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <Request
+                    key={job.id}
+                    job={job}
+                    st={st}
+                    onWatch={pick}
+                    locked={locked || textOnly}
+                  />
+                ),
+              )
           )}
         </div>
         <form onSubmit={send} className="dd-write">
           {live && live.target !== e.id && <small>另一集正在制作。可在任务中查看进度。</small>}
-          <small className="cut">
-            R{state.revision} ·{' '}
-            {focus === 'range'
-              ? from + '–' + to + ' 帧'
-              : (e.shots.find((s) => s.id === focus)?.title ?? '整集')}{' '}
-            · {e.shots.filter((s) => s.locked).length} 镜锁定
-            {compose.args.titleOnly ? ' · 只改镜名' : ' · 锁定镜不可改'}
-            {compose.args.referenceEpisode &&
-              ' · 补读 ' + p.episodes.find((ep) => ep.id === compose.args.referenceEpisode)?.name}
-          </small>
-          {note && (
-            <div className="vp-wrap">
-              <small>关联逐帧意见 · 仅限原镜头</small>
-              <button type="button" onClick={() => linkNote(undefined)}>
-                取消关联
-              </button>
-            </div>
-          )}
-          {st.draft && <small>发送前会先保存当前手工修改。</small>}
-          {settings && (
-            <div
-              className="dd-more"
-              role="region"
-              aria-label="本次制作选项"
-              onKeyDown={(ev) => {
-                if (ev.key === 'Escape') {
-                  setSettings(false)
-                  optionsButton.current?.focus()
-                }
-              }}
-            >
-              <div className="vp-toolbar">
-                <strong>本次制作选项</strong>
-                <div className="grow" />
-                <button
-                  type="button"
-                  title="关闭制作选项"
-                  onClick={() => {
-                    setSettings(false)
-                    optionsButton.current?.focus()
+          {textOnly ? (
+            <small>只发送本条文字，不发送工程资料或制作素材。</small>
+          ) : (
+            <>
+              <small className="cut">
+                R{state.revision} ·{' '}
+                {focus === 'range'
+                  ? from + '–' + to + ' 帧'
+                  : (e.shots.find((s) => s.id === focus)?.title ?? '整集')}{' '}
+                · {e.shots.filter((s) => s.locked).length} 镜锁定
+                {compose.args.titleOnly ? ' · 只改镜名' : ' · 锁定镜不可改'}
+                {compose.args.referenceEpisode &&
+                  ' · 补读 ' +
+                    p.episodes.find((ep) => ep.id === compose.args.referenceEpisode)?.name}
+              </small>
+              {note && (
+                <div className="vp-wrap">
+                  <small>关联逐帧意见 · 仅限原镜头</small>
+                  <button type="button" onClick={() => linkNote(undefined)}>
+                    取消关联
+                  </button>
+                </div>
+              )}
+              {st.draft && <small>发送前需确认保存手工修改。</small>}
+              {settings && (
+                <div
+                  className="dd-more"
+                  role="region"
+                  aria-label="本次制作选项"
+                  onKeyDown={(ev) => {
+                    if (ev.key === 'Escape') {
+                      setSettings(false)
+                      optionsButton.current?.focus()
+                    }
                   }}
                 >
-                  <X />
-                </button>
-              </div>
-              {compose.options}
-            </div>
-          )}
-          {compose.draft.source && (
-            <small className="dd-file" title={compose.draft.filename}>
-              已附原文 · {compose.draft.filename} · {compose.draft.source.length} 字
-            </small>
+                  <div className="vp-toolbar">
+                    <strong>本次制作选项</strong>
+                    <div className="grow" />
+                    <button
+                      type="button"
+                      title="关闭制作选项"
+                      onClick={() => {
+                        setSettings(false)
+                        optionsButton.current?.focus()
+                      }}
+                    >
+                      <X />
+                    </button>
+                  </div>
+                  {compose.options}
+                </div>
+              )}
+              {compose.draft.source && (
+                <small className="dd-file" title={compose.draft.filename}>
+                  已附原文 · {compose.draft.filename} · {compose.draft.source.length} 字
+                </small>
+              )}
+            </>
           )}
           <div className="dd-input">
-            <div className="vp-toolbar">
-              <select
-                title={
-                  focus === 'range'
-                    ? '按时间范围'
-                    : (e.shots.find((x) => x.id === focus)?.title ?? e.name)
-                }
-                value={focus}
-                aria-label="导演目标"
-                onChange={(ev) => {
-                  const value = ev.target.value
-                  setFocus(value)
-                  if (value === 'range') setTo(duration(e))
-                  else if (value) st.shotSelect(value)
-                }}
-              >
-                <option value="">整集 · {e.name}</option>
-                {!!e.shots.length && <option value="range">按时间范围</option>}
-                {e.shots.map((s, i) => (
-                  <option key={s.id} value={s.id}>
-                    {i + 1} · {s.title}
-                  </option>
-                ))}
-              </select>
-              {focus && (
-                <button type="button" title="移除选区" onClick={() => setFocus('')}>
-                  <X />
-                </button>
-              )}
-            </div>
-            {focus === 'range' && (
-              <div className="vp-toolbar">
-                <input
-                  type="number"
-                  aria-label="选区起始秒"
-                  min={0}
-                  step=".04"
-                  value={from / fps}
-                  onChange={(ev) => setFrom(Math.round(+ev.target.value * fps))}
-                />
-                至
-                <input
-                  type="number"
-                  aria-label="选区结束秒"
-                  step=".04"
-                  value={to / fps}
-                  onChange={(ev) => setTo(Math.round(+ev.target.value * fps))}
-                />
-                秒
-              </div>
+            {!textOnly && (
+              <>
+                <div className="vp-toolbar">
+                  <select
+                    title={
+                      focus === 'range'
+                        ? '按时间范围'
+                        : (e.shots.find((x) => x.id === focus)?.title ?? e.name)
+                    }
+                    value={focus}
+                    aria-label="导演目标"
+                    onChange={(ev) => {
+                      const value = ev.target.value
+                      setFocus(value)
+                      if (value === 'range') setTo(duration(e))
+                      else if (value) st.shotSelect(value)
+                    }}
+                  >
+                    <option value="">整集 · {e.name}</option>
+                    {!!e.shots.length && <option value="range">按时间范围</option>}
+                    {e.shots.map((s, i) => (
+                      <option key={s.id} value={s.id}>
+                        {i + 1} · {s.title}
+                      </option>
+                    ))}
+                  </select>
+                  {focus && (
+                    <button type="button" title="移除选区" onClick={() => setFocus('')}>
+                      <X />
+                    </button>
+                  )}
+                </div>
+                {focus === 'range' && (
+                  <div className="vp-toolbar">
+                    <input
+                      type="number"
+                      aria-label="选区起始秒"
+                      min={0}
+                      step=".04"
+                      value={from / fps}
+                      onChange={(ev) => setFrom(Math.round(+ev.target.value * fps))}
+                    />
+                    至
+                    <input
+                      type="number"
+                      aria-label="选区结束秒"
+                      step=".04"
+                      value={to / fps}
+                      onChange={(ev) => setTo(Math.round(+ev.target.value * fps))}
+                    />
+                    秒
+                  </div>
+                )}
+              </>
             )}
             <textarea
               disabled={st.busy}
@@ -1636,11 +1681,13 @@ export function DirectorDesk({ studio: st, open, view, children }: DeskProps) {
               placeholder={
                 !state.services?.model
                   ? '请先连接本机直连模型'
-                  : visible
-                    ? e.shots.length
-                      ? '说说你想改哪一处…'
-                      : '输入故事，或描述你的剪辑想法…'
-                    : '告诉导演怎样处理' + view + '…'
+                  : textOnly
+                    ? '和导演讨论想法…'
+                    : visible
+                      ? e.shots.length
+                        ? '说说你想改哪一处…'
+                        : '输入故事，或描述你的剪辑想法…'
+                      : '告诉导演怎样处理' + view + '…'
               }
               maxLength={4000}
               value={compose.text}
@@ -1659,17 +1706,31 @@ export function DirectorDesk({ studio: st, open, view, children }: DeskProps) {
               }}
             />
             <div className="dd-tools">
-              {compose.controls}
-              <button
-                type="button"
-                ref={optionsButton}
-                aria-expanded={settings}
-                title="制作选项"
-                aria-pressed={settings}
-                onClick={() => setSettings(!settings)}
-              >
-                <SlidersHorizontal />
-              </button>
+              {!textOnly && (
+                <>
+                  {compose.controls}
+                  <button
+                    type="button"
+                    ref={optionsButton}
+                    aria-expanded={settings}
+                    title="制作选项"
+                    aria-pressed={settings}
+                    onClick={() => setSettings(!settings)}
+                  >
+                    <SlidersHorizontal />
+                  </button>
+                </>
+              )}
+              <ApprovalMenu
+                disabled={st.busy}
+                onOpen={() => setSettings(false)}
+                rule={textOnly ? '仅对话' : compose.args.mode === 'plan' ? '拟定方案' : '导演制作'}
+                details={
+                  textOnly
+                    ? '只发送本条文字。'
+                    : '补读前集、使用外部服务和采纳成片需单独确认。已启动的任务保留原授权，可在任务中停止。'
+                }
+              />
               <button
                 className="primary dd-go"
                 title="发送给导演"

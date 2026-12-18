@@ -125,12 +125,11 @@ function exchange(
           return
         }
         if (data.editor && request.op === 'chat') {
-          const direct =
-            (data.editor.phase === 'direct' || data.editor.phase === 'read') &&
-            plainMessage(request)
           if (
             !view ||
-            (!direct && (data.editor.phase === 'direct' || !request.picks?.includes('/tools')))
+            request.approval === 'chat' ||
+            (!plainMessage(request) && !request.picks?.includes('/tools')) ||
+            !['read', 'review', 'apply'].includes(data.editor.phase)
           ) {
             socket.destroy()
             return

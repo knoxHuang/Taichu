@@ -191,6 +191,12 @@ test(
       files: [],
       text: '按顺序执行',
     }
+    await assert.rejects(request(f.dir, { ...chat, approval: 'chat' }), /APPROVAL/)
+    await assert.rejects(
+      request(f.dir, { ...chat, approval: 'chat', picks: ['workspace'] }),
+      /APPROVAL/,
+    )
+    assert.equal(requests.length, 0)
     await assert.rejects(request(f.dir, { ...chat, plan: true }), /TOOL_MODE/)
     await assert.rejects(
       request(f.dir, { ...chat, files: [{ name: 'f', text: '修改参数' }] }),
@@ -313,7 +319,7 @@ test(
         await input.fill('/tools')
         await p.getByRole('option', { name: /^\/tools/ }).click()
         await input.fill(text)
-        const rule = p.getByRole('button', { name: '执行规则' })
+        const rule = p.getByRole('button', { name: '批准策略' })
         assert.equal(
           await rule.getAttribute('aria-description'),
           readOnly ? '只读工具' : '预览前确认',
@@ -405,6 +411,27 @@ test(
       assert(fs.existsSync(flag + '.released'))
       assert.equal(await reading.innerText(), '1')
       assert.equal(f.manifest().turns.length, 7)
+      await app.evaluate(({ dialog }) => {
+        dialog.showMessageBox = async (
+          _win: unknown,
+          options?: import('electron').MessageBoxOptions,
+        ) => {
+          if (options?.buttons?.[1] !== '允许自动批准') throw Error('unexpected prompt')
+          return { response: 1, checkboxChecked: false }
+        }
+      })
+      await hit('批准策略')
+      await p.getByRole('menuitemradio', { name: /^帮我批准/ }).click()
+      await p.locator('.ruleButton[data-mode=auto]').waitFor()
+      await input.fill('数值调到 3')
+      await input.press('Enter')
+      await p
+        .locator('.answer')
+        .getByText(/已核对预览/)
+        .last()
+        .waitFor()
+      assert.equal(await reading.innerText(), '3')
+      assert.equal(requests.at(-1)![0].result?.value, 3)
     } finally {
       await app.close()
     }

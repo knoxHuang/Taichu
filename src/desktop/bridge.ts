@@ -7,6 +7,8 @@ import type {
   ModelResult,
 } from '../shared/models.ts'
 import type {
+  Approval,
+  ApprovalMode,
   ThreadChange,
   Offer,
   ChatRequest,
@@ -42,6 +44,7 @@ export type Publication = {
   generation: string
 } & ({ phase: 'pending' | 'uncertain' } | { phase: 'published'; resultId: string })
 export type DesktopState = {
+  approval?: Approval
   reuseTurns?: true
   publications?: Publication[]
   models?: ModelSettings
@@ -107,6 +110,7 @@ export type ChatResult = {
 }
 
 export interface Desktop {
+  setApproval(version: string, mode: ApprovalMode): Promise<{ error?: string; cancelled?: true }>
   studio(
     scope: import('../shared/studio.ts').StudioScope,
     call?: import('../shared/studio.ts').StudioCall,

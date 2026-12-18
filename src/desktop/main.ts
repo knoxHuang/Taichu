@@ -1,5 +1,6 @@
 import { registerMedia, studioBridge } from './studios.ts'
 import { workspaceConnection } from './workspaceConnection.ts'
+import { approvalSession } from './approvalSession.ts'
 import { chatEditorBridge } from './chatEditorBridge.ts'
 import fs from 'node:fs'
 import { manifestReader, parse } from '../shared/manifest.ts'
@@ -40,6 +41,7 @@ let win: BrowserWindow
 let dirty = false,
   choosing = false
 let notice = ''
+const approvals = approvalSession()
 const views = extensionBridge(emit)
 const link = workspaceConnection({
   emit,
@@ -58,6 +60,7 @@ const link = workspaceConnection({
     }
   },
   release: () => {
+    approvals.reset()
     views.release()
     revokeMedia?.()
   },
@@ -163,7 +166,9 @@ function emit() {
   if (win.isDestroyed()) return
   if (snapshot) indexArchives(snapshot)
   const reuseTurns = !!snapshot?.turnsKey && snapshot.turnsKey === sentTurns
+  const approval = approvals.current(snapshot)
   win.webContents.send('state', {
+    approval,
     snapshot: reuseTurns ? { ...snapshot, turns: undefined } : snapshot,
     reuseTurns: reuseTurns || undefined,
     publications: snapshot && views.publications(snapshot),
@@ -226,7 +231,16 @@ app
         nodeIntegration: false,
       },
     })
-    revokeMedia = studioBridge(win, link, trusted)
+    revokeMedia = studioBridge(win, link, trusted, approvals)
+    win.webContents.on('did-start-loading', () => approvals.reset())
+    ipcMain.handle('approval', async (event, version, mode) => {
+      const live = () =>
+        !win.isDestroyed() && trusted(event) && link.online && !choosing && !changingModel
+      if (!live()) return { error: errors.CHANGED }
+      const result = await approvals.select(win, version, mode, () => (live() ? link.snapshot : undefined))
+      if (live()) emit()
+      return result
+    })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (event) => event.preventDefault())
     win.webContents.on('before-input-event', (event, input) => {
@@ -393,10 +407,21 @@ app
       )
         return { error: errors.DENIED }
       const connection = link.generation
+      const approval = approvals.current(s)
+      if (x.op === 'chat') {
+        if (!s.approvalSupported) return { error: '当前 Core 不支持批准策略，请重启工作区。' }
+        if (x.approval !== undefined || x.approvalVersion !== approval.version)
+          return { error: errors.CHAT_CHANGED }
+        x = { ...x, approval: approval.mode }
+      }
       const { view, finished, live } = chatEditorBridge(
         win,
         x,
-        () => connection === link.generation && !win.isDestroyed() && trusted(event),
+        () =>
+          connection === link.generation &&
+          !win.isDestroyed() &&
+          trusted(event) &&
+          approvals.current(link.snapshot) === approval,
         trusted,
       )
       const relayFailure = models.watchFailure()
@@ -410,12 +435,11 @@ app
         const { offer, modelResponded } = await request(s.directory, x, {
           summary: true,
           stream: (delta) => {
-            if (connection === link.generation && !win.isDestroyed() && trusted(event))
-              win.webContents.send('chat-delta', x.id, delta)
+            if (live()) win.webContents.send('chat-delta', x.id, delta)
           },
           view,
         })
-        if (connection !== link.generation) fail('CHANGED')
+        if (!live()) fail('CHANGED')
         if (x.op === 'chat') {
           if (sameModel() && modelResponded === true) models.connection(true)
           await refresh()

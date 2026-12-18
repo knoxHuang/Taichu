@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { fail, validId, viewKey } from '../shared/protocol.ts'
+import { autoPreview, fail, validId, viewKey } from '../shared/protocol.ts'
 import type {
   Intent,
   Snapshot,
@@ -112,7 +112,19 @@ export function proposals(
     current.source = { turn: x.id, initial: value, label: p.control.label }
     const tool = result.tool!
     return {
-      offer: { generation, target, revision, value, command, tool, edit: origin.edit },
+      offer: {
+        generation,
+        target,
+        revision,
+        value,
+        command,
+        tool,
+        edit: origin.edit,
+        automaticVersion:
+          x.editor?.target === target && autoPreview(x.approval ?? 'ask')
+            ? x.approvalVersion
+            : undefined,
+      },
       reply:
         '已生成「' +
         p.control.title +

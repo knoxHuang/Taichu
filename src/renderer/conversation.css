@@ -614,7 +614,7 @@ article:not(:hover, :focus-within) .retry {
   }
 }
 @container (width < 335px) {
-  .controls .ruleButton:not([data-warn='true']) span {
+  .controls .ruleButton span {
     display: none;
   }
   .controls {
@@ -627,13 +627,7 @@ article:not(:hover, :focus-within) .retry {
   .engine .lucide-chevron-down {
     display: none;
   }
-  .controls:has(.planning, .send + .send, .ruleButton[data-warn='true']) .engine .cut {
-    display: none;
-  }
-}
-
-@container (width < 265px) {
-  .controls:has(.send + .send) .ruleButton span {
+  .controls:has(.planning, .send + .send) .engine .cut {
     display: none;
   }
 }

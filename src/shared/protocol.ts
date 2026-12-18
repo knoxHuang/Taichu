@@ -13,6 +13,15 @@ export type Save = {
   goal: Goal
   useInChat?: boolean
 }
+export const approvalModes = ['chat', 'ask', 'auto', 'full'] as const
+export type ApprovalMode = (typeof approvalModes)[number]
+export type Approval = { mode: ApprovalMode; version: string }
+export function validApproval(value: unknown): value is ApprovalMode {
+  return approvalModes.some((mode) => mode === value)
+}
+export function autoPreview(mode: ApprovalMode) {
+  return mode === 'auto' || mode === 'full'
+}
 export type ChatPick = string
 export type ChatTurn = {
   tags?: string[]
@@ -67,7 +76,7 @@ export type CanvasState = {
   value: number
   revision: number
 }
-export type Offer = CanvasState & { command: string; tool: Tool }
+export type Offer = CanvasState & { command: string; tool: Tool; automaticVersion?: string }
 export type ViewOutcome = 'restored' | 'untouched' | 'superseded'
 export type ViewRevocation = Pick<Intent, 'generation' | 'target' | 'command'> & {
   initial: number
@@ -100,6 +109,8 @@ export type EditorBridge = (request: EditorRequest, signal?: AbortSignal) => Pro
 export type EditorState = { kind: 'canvas'; target: string }
 export type Adjustment = { kind: 'canvas'; value: number }
 export type ChatRequest = {
+  approvalVersion?: string
+  approval?: ApprovalMode
   editor?: EditorState
   steer?: true
   picks?: ChatPick[]
@@ -182,6 +193,7 @@ export type Snapshot = Manifest & {
   protocolVersion?: number
   pi?: boolean
   chatEnabled?: boolean
+  approvalSupported?: true
   modelGeneration?: string
   nativeTools?: true
   steering?: true
@@ -249,6 +261,8 @@ export const errors = {
   CHAT_BUDGET: '引用的文本和附件合计超过 8 KB，请减少引用。',
   CHAT_BUSY: '工作区正在回复，请等待或停止当前回复。',
   CHAT_CHANGED: '对话已更新，请核对最后一条消息后重试。',
+  PREVIEW_DECLINED: '未批准预览，画布未修改。',
+  APPROVAL: '当前批准策略不允许本次操作，请检查输入框旁的批准策略。',
   CHAT_INVALID: '消息或引用文件超出限制，请缩短内容。',
   PI_FAILED: '本地 Pi 未配置或未返回有效结果。',
   MISSING: '当前能力无法安全完成该指令，请检查目标、参数或所需能力。',

@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron')
 const desktop: import('./bridge.ts').Desktop = {
+  setApproval: (version, mode) => ipcRenderer.invoke('approval', version, mode),
   model: (action) => ipcRenderer.invoke('model', action),
   chat: async (target, request, stream, view) => {
     const listener = (_: unknown, id: string, delta: string) => {

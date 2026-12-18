@@ -1,6 +1,7 @@
 import { dialog, ipcMain, type BrowserWindow, type IpcMainEvent } from 'electron'
 import { randomUUID } from 'node:crypto'
 import {
+  autoPreview,
   editorReplyTimeout,
   type ChatRequest,
   type StopChat,
@@ -18,21 +19,27 @@ export function chatEditorBridge(
   let approved: string | undefined
   const view: EditorBridge = async (edit) => {
     if (!live() || x.op !== 'chat' || edit.target !== x.editor?.target) return { error: 'CHANGED' }
+    if (x.approval === 'chat' || edit.phase === 'direct') return { error: 'DENIED' }
     if (edit.phase === 'review') {
-      const decision = await dialog.showMessageBox(win, {
-        type: 'question',
-        message: '应用 Agent 提议的预览调整？',
-        detail: [
-          edit.summary,
-          '只更改当前预览，可撤销。不会写入原文件。',
-          '本轮请求：' + x.text.slice(0, 300),
-        ].join('\n'),
-        buttons: ['取消', '应用预览'],
-        defaultId: 0,
-        cancelId: 0,
-        signal: finished.signal,
-      })
-      if (!live() || decision.response !== 1) return { error: 'DENIED' }
+      if (approved) return { error: 'DENIED' }
+      if (!autoPreview(x.approval ?? 'ask')) {
+        const decision = await dialog.showMessageBox(win, {
+          type: 'question',
+          message: x.picks?.includes('/tools')
+            ? '应用 Agent 提议的预览调整？'
+            : '应用本次画布调整？',
+          detail: [
+            edit.summary,
+            '只更改当前预览，可撤销。不会写入原文件。',
+            '本轮请求：' + x.text.slice(0, 300),
+          ].join('\n'),
+          buttons: ['取消', '应用预览'],
+          defaultId: 0,
+          cancelId: 0,
+          signal: finished.signal,
+        })
+        if (!live() || decision.response !== 1) return { error: 'DENIED' }
+      }
       approved = JSON.stringify(edit.change)
       return { approved: true }
     }

@@ -90,6 +90,7 @@ export type StudioState = {
   services?: Record<string, string>
 }
 export type StudioScope = {
+  approvalVersion?: string
   workspaceId: string
   epoch: string
   generation: string

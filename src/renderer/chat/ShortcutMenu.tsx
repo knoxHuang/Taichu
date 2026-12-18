@@ -32,7 +32,7 @@ import {
   type Trigger,
 } from './shortcuts.ts'
 
-export type Menu = 'choices' | 'models' | 'files' | 'context' | 'rules' | 'help'
+export type Menu = 'choices' | 'models' | 'files' | 'context' | 'help'
 const icons = {
   model: Cpu,
   plan: Lightbulb,
