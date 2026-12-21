@@ -30,6 +30,11 @@ dialog::backdrop {
   padding-top: 6px;
 }
 
+.workspaceRecoveryPath {
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+
 dialog.threadDialog {
   width: 304px;
 }

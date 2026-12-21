@@ -200,6 +200,7 @@ function emit() {
     models: settings,
     online,
     notice: link.notice || notice,
+    missingWorkspace: link.missingWorkspace,
     recent,
     archives: [...archives.values()],
     temporary: !!scratch && snapshot?.directory === scratch,
@@ -519,6 +520,11 @@ app
           return await temporary()
         }
         if (target !== 'open' && target !== 'create') {
+          if (target && typeof target === 'object' && 'createAtMissing' in target) {
+            const missing = link.missingWorkspace
+            if (missing?.request === target.createAtMissing) return await attach(missing.directory, true)
+            return
+          }
           if (target && typeof target === 'object' && 'newName' in target) {
             const n = target.newName
             if (

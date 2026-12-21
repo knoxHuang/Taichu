@@ -102,7 +102,7 @@ declare global {
 }
 const api = window.taichu
 const narrowStudio = window.matchMedia('(width < 980px)')
-type Modal = ThreadModal | '工作区记录' | '清空项目偏好' | '清空个性化'
+type Modal = ThreadModal | '工作区记录' | '清空项目偏好' | '清空个性化' | '无法打开工作区'
 const pages = {
   home: '首页',
   project: '项目工作空间',
@@ -396,6 +396,8 @@ function App() {
   const pageName =
     tab === 'home' && hasMessages ? '对话' : inStudio ? activeStudio?.provider.title : pages[tab]
   useLayoutEffect(() => setFocused(false), [key, tab, target, focus, studioId])
+  const missing = state.missingWorkspace
+  const missingRequest = missing?.request
   const dialog = dialogProps.ref
   useEffect(() => {
     let previous: DesktopState['snapshot']
@@ -462,6 +464,10 @@ function App() {
         ?.focus()
     } else dialog.current?.close()
   }, [activeModal, dialog])
+  useLayoutEffect(() => {
+    if (missingRequest !== undefined) show('无法打开工作区')
+    else if (activeModal === '无法打开工作区') show(null)
+  }, [missingRequest])
   async function run(task: () => Promise<void>) {
     if (busy) return
     setBusy(true)
@@ -497,19 +503,22 @@ function App() {
     go('home')
     show(null)
   }
-  function choose(dest: Destination) {
+  function choose(dest: Destination, keepDialog = false) {
     if (switching) return
     setSearching(false)
-    show(null)
+    if (!keepDialog) show(null)
     if (typeof dest === 'object' && 'directory' in dest && scope(dest) === key) return home()
     if (packDirty && !window.confirm('切换工作区将丢弃未保存的能力包内容，继续吗？')) return
-    if (dest === 'temporary' && (!s || state.temporary)) return home()
+    if (dest === 'temporary' && state.temporary) return home()
     if (studioDirty) {
       const labels = dirtyStudios.map(({ view }) => view.label).join('、')
       if (!window.confirm('切换工作区会放弃未保存的' + labels + '修改，继续吗？')) return
     }
     void run(async () => {
-      if (await api.choose(dest)) setTab('home')
+      if (await api.choose(dest)) {
+        show(null)
+        setTab('home')
+      }
     })
   }
   function saveInstructions(level: 'project' | 'personal', confirmed = false) {
@@ -1443,7 +1452,7 @@ function App() {
                       </section>
                     </PageBoundary>
                   )}
-                  {chatEntry && (s || state.notice) && (tab === 'home' || sideChat) && (
+                  {chatEntry && (s || state.notice || missing) && (tab === 'home' || sideChat) && (
                     <PageBoundary back={manage}>
                       <ConversationSurface
                         key={key + chat.thread}
@@ -1577,6 +1586,24 @@ function App() {
           </div>
           {error && modal && <div role="alert">{error}</div>}
           {threads.dialog}
+          {modal === '无法打开工作区' && missing && (
+            <>
+              <p>这个目录还没有太初工作区。</p>
+              <small className="workspaceRecoveryPath">{missing.directory}</small>
+              <div className="line dialogActions">
+                <button disabled={switching} onClick={() => choose('open', true)}>
+                  选择其他目录
+                </button>
+                <button
+                  className="primary"
+                  disabled={switching}
+                  onClick={() => choose({ createAtMissing: missing.request }, true)}
+                >
+                  在此新建
+                </button>
+              </div>
+            </>
+          )}
           {clearing && (
             <>
               <p>

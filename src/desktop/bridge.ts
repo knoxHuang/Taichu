@@ -23,7 +23,13 @@ import type {
 } from '../shared/protocol.ts'
 
 export type Workspace = Pick<Snapshot, 'workspaceId' | 'directory'>
-export type Destination = 'create' | 'open' | 'temporary' | Workspace | { newName: string }
+export type Destination =
+  | 'create'
+  | 'open'
+  | 'temporary'
+  | Workspace
+  | { newName: string }
+  | { createAtMissing: number }
 export type ArchiveEntry = ThreadSummary & { at?: string }
 export type ArchiveGroup = Workspace & {
   temporary: boolean
@@ -56,6 +62,7 @@ export type DesktopState = {
   temporary?: boolean
   online: boolean
   notice: string
+  missingWorkspace?: { directory: string; request: number }
 }
 
 // Renderer commands never include an authorization ticket, worker path or raw Core operation.

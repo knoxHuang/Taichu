@@ -16,6 +16,7 @@ export function workspaceConnection(options: {
     serial = 0,
     activeConnection = 0,
     notice = ''
+  let missingWorkspace: { directory: string; request: number } | undefined
   let disconnect: (() => void) | undefined
   let retry: NodeJS.Timeout | undefined
   function close() {
@@ -28,6 +29,7 @@ export function workspaceConnection(options: {
     online = false
     snapshot = undefined
     notice = ''
+    missingWorkspace = undefined
   }
   async function attach(directory: string, create = false, expected?: string) {
     const generation = ++serial
@@ -78,13 +80,22 @@ export function workspaceConnection(options: {
       snapshot = candidate
       online = true
       notice = ''
+      missingWorkspace = undefined
       const entry = { directory: snapshot.directory, workspaceId: snapshot.workspaceId }
       options.remember(entry)
       emit()
       return entry
     } catch (e) {
       if (generation !== serial) return
-      notice = errors[codeOf(e)]
+      const code = codeOf(e)
+      if (!create && code === 'NOT_FOUND' && (snapshot?.directory !== directory || online)) {
+        notice = ''
+        missingWorkspace = { directory, request: generation }
+        emit()
+        return
+      }
+      missingWorkspace = undefined
+      notice = errors[code]
       if (snapshot && !online) offline(notice)
       else emit()
     }
@@ -135,6 +146,9 @@ export function workspaceConnection(options: {
     },
     get generation() {
       return activeConnection
+    },
+    get missingWorkspace() {
+      return missingWorkspace
     },
     get notice() {
       return notice
