@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { join } from 'node:path'
 
 // Tests use a private source copy. Builds always regenerate the compiled list in dist.
-export const studioHostVersion = 7
+export const studioHostVersion = 8
 export function bundleActions(root: string, names: (string | StudioReview)[], compiled = false) {
   const out = join(root, compiled ? 'dist/core' : 'src/core')
   const extension = compiled ? 'js' : 'ts'
@@ -47,7 +47,7 @@ export function bundleActions(root: string, names: (string | StudioReview)[], co
         !Number.isSafeInteger(manifest.release) ||
         manifest.release < 1 ||
         !Number.isSafeInteger(manifest.minHost) ||
-        manifest.minHost < (review.create ? 7 : review.draft ? 5 : 1) ||
+        manifest.minHost < (review.create?.next ? 8 : review.create ? 7 : review.draft ? 5 : 1) ||
         (manifest.minHost < 6 && review.draft?.some((d) => d.aliases || d.deltaUnit)) ||
         manifest.minHost > studioHostVersion ||
         manifest.output !== (review.data ? 'data' : 'media') ||

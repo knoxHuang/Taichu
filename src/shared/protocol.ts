@@ -1,5 +1,5 @@
 import type { Library, LibraryRequest, LibraryResult } from './composition.ts'
-import type { StudioRead, StudioResponse, StudioProvider, StudioAsset } from './studio.ts'
+import type { StudioRead, StudioResponse, StudioProvider, StudioAsset, StudioCall } from './studio.ts'
 import { validModelId, validName } from './models.ts'
 import type { Tool } from './controls.ts'
 import type { Provider } from './capabilities.ts'
@@ -252,6 +252,7 @@ export function catalogKey(s: Snapshot) {
     ? undefined
     : JSON.stringify([s.workspaceId, s.epoch, s.catalogRevision])
 }
+export type StudioCreationNext = Pick<StudioCall, 'method' | 'args'> & { base: number }
 export type Result = {
   libraryResult?: LibraryResult
   studio?: StudioResponse
@@ -259,6 +260,7 @@ export type Result = {
   operations?: OperationSpec[]
   modelResponded?: true
   createdStudio?: string
+  studioNext?: StudioCreationNext
   toolResult?: string
   snapshot: Snapshot
   offer?: Offer

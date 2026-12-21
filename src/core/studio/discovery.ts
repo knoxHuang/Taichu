@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type {
+  StudioCreationNext,
   ChatRequest,
   EditorBridge,
   RecordIntent,
@@ -32,16 +33,22 @@ export type DiscoveryHost = {
   save(intent: RecordIntent, check: () => void): Promise<StudioState | undefined>
 }
 
-const source = z.strictObject({ source: z.literal('user') })
+// Selection never supplies the brief. Some models copy the user's text into source.
+const source = z.strictObject({ source: z.string().max(4000).optional() })
 const policy = [
   '你是创作工作台。只在用户明确要求实际动手时调用合适的工具一次。',
-  '工具使用用户原话。调用时必须且只填 {"source":"user"}，不得改写或补充参数。',
+  '工具只根据本轮用户原文处理，调用可传 {} 或 {"source":"user"}。',
   '操作类型明确时调用该动作，由它检查和追问缺项。类型不明时只澄清目标。',
   '讨论、否定或没有合适操作时用文字回答。收到回执后停止调用。不能把创意或等待确认说成已保存。',
 ].join('\n')
 
 type Question = { parent: string; scope: string; text: string; owner?: string; expires: number }
-type Decision = { reply: string; createdStudio?: string; question?: Question }
+type Decision = {
+  reply: string
+  createdStudio?: string
+  studioNext?: StudioCreationNext
+  question?: Question
+}
 
 export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () => Snapshot) {
   const questions = new Map<string, Question>()
@@ -169,6 +176,7 @@ export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () =>
         result = {
           reply: '已创建并保存' + provider.title + '工程。\n\n' + prepared.summary,
           createdStudio: provider.generation,
+          studioNext: prepared.next && { ...prepared.next, base: saved.revision },
         }
         return { status: 'saved', revision: saved.revision, summary: prepared.summary }
       }),

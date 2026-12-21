@@ -1,6 +1,6 @@
 # 太初能力架构
 
-**本机版已接通原生工具调用。** Host 7 在持久工作区的首页对话提供已审核且可执行的新建动作。能力包检查缺项。用户确认后 Core 保存、回读并打开 Studio。直连本机模型时，可以选择 `/tools`。统一对话关联 Studio 选区时自动启用该选区的草稿工具。Core 复核请求，桌面按[批准策略](../README.md#批准策略)确认预览，执行者返回真实读数。用户继续掌握保存、发布和最终采纳。
+**本机版已接通原生工具调用。** Host 8 在持久工作区的首页对话提供已审核且可执行的新建动作。能力包检查缺项。用户确认后 Core 保存、回读并打开 Studio。包可以提议继续制作，桌面复用该方法的确认策略并核对刚保存的修订。直连本机模型时，可以选择 `/tools`。统一对话关联 Studio 选区时自动启用该选区的草稿工具。Core 复核请求，桌面按[批准策略](../README.md#批准策略)确认预览，执行者返回真实读数。用户继续掌握保存、发布和最终采纳。
 
 [改动前后拼图](Taichu-architecture-map.html) · [完整架构图](Taichu-capability-architecture.svg) · [使用方法](../README.md#使用-agent-工具) · [创建能力的项目 Skill](../.agents/skills/taichu-create-capability/SKILL.md) · [复跑入口](../experiments/README.md#pi-原生调用与能力复用)
 

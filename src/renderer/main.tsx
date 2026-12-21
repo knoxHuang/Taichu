@@ -283,12 +283,34 @@ function App() {
     tab === 'home' && !state.temporary && !activeModal
       ? {
           live: () => currentScreen.current === screen,
-          open: (generation) => {
-            const provider = s?.studios?.find(p => p.generation === generation)
-            if (provider) {
-              openCapability(provider)
-              closePanel(false)
-            }
+          open: (generation, next, current) => {
+            const provider = s?.studios?.find((p) => p.generation === generation)
+            if (!s || !provider || !canOpen(provider)) return
+            openCapability(provider)
+            closePanel(false)
+            if (!next || !state.approval) return
+            const { base, ...call } = next
+            void api.studio(
+              {
+                id: provider.id,
+                generation,
+                workspaceId: s.workspaceId,
+                epoch: s.epoch,
+                base,
+                approvalVersion: state.approval.version,
+                forceConfirm: true,
+              },
+              { ...call, command: crypto.randomUUID() },
+            ).then(
+              (result) => {
+                if (!current()) return
+                if (result.error) warn(result.error)
+                if (result.cancelled) warn('已取消制作，短剧工程已保存。')
+              },
+              () => {
+                if (current()) warn('无法确认制作请求结果，请查看工程任务。')
+              },
+            )
           },
         }
       : undefined,

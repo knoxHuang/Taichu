@@ -163,6 +163,7 @@ export function studioBridge(
         link.online &&
         link.generation === connection &&
         (!bindsApproval || approvals.current(link.snapshot) === approval) &&
+        (!scope?.forceConfirm || link.snapshot?.modelGeneration === s?.modelGeneration) &&
         link.snapshot?.studios?.some(
           (p) => p.id === scope?.id && p.generation === scope.generation && p.ready,
         )
@@ -203,6 +204,8 @@ export function studioBridge(
         let batch: { args: unknown; file?: string }[] | undefined
         if (typeof call.method !== 'string') fail('INVALID_INPUT')
         const intent = policy.conversation?.(call.method, call.args)
+        if (scope.forceConfirm && (intent !== 'project' || !Object.hasOwn(policy.confirm, call.method)))
+          fail('DENIED')
         if (intent) {
           bindsApproval = true
           if (scope.approvalVersion !== undefined && scope.approvalVersion !== approval.version)
@@ -270,6 +273,7 @@ export function studioBridge(
           )
           if ('error' in prompt) return prompt
           const automatic =
+            !scope.forceConfirm &&
             intent === 'project' &&
             scope.approvalVersion === approval.version &&
             !prompt.services?.length &&

@@ -303,21 +303,23 @@ PILOT_CLARIFY=1 node experiments/pi/discovery/score.mjs "$second" > "$lab/clarif
 
 补测两路各跑 14 组，有效追问均为 8/8，涉及创建的 4/4 全程完成。仅短剧停用或已有工程时，模型直接说明原因，未调用解释工具。全部停用时，界面前置说明正确，但模型仍承诺稍后创作。[纯文字对照](pi/discovery/empty.mjs)只跑 Pi 请求，替换系统提示后两次都生成故事，仍未稳定说明停用原因。保存状态应直接取自框架。
 
-## Host 7 首页新建验收
+## Host 8 首页新建与草片续做
 
 使用同一台机器上的 Pi 1.10.0、Qwen3-4B-Instruct-2507-4bit、温度 0 和关闭思考。沿用[本机模型配置](../README.md#选择和添加模型)并设置 TAICHU_PI_DIR、TAICHU_PI_PORT、TAICHU_PI_MODEL_NAME。串行执行桌面用例。
 
 ```sh
 lab=$(mktemp -d /private/tmp/taichu-creation.XXXXXX)
 npm run build
-node --test --test-name-pattern='^video$' experiments/pi/creation/desktop.mjs
+node --test --test-name-pattern='^(video|rough from|decline rough)' experiments/pi/creation/desktop.mjs
 node experiments/pi/creation/assemble.mjs "$lab/sdk"
 npm --prefix "$lab/sdk/app" test
 npm --prefix "$lab/sdk/app" run test:saved
 TAICHU_CREATION_APP="$lab/sdk/app" node --test experiments/pi/creation/desktop.mjs
 ```
 
-[桌面驱动](pi/creation/desktop.mjs)使用正式首页和临时工作区，通过实际确认控件创建工程。VideoPack 使用正式构建。播客在未修改宿主的 SDK 中与 VideoPack 一同组装，复用原包和业务保存方法。检查保存前修订、自动打开、同一对话、冷启动回读，以及取消、拒绝、并发手工保存和无可用动作时的讨论。证据目录由运行时打印。
+[桌面驱动](pi/creation/desktop.mjs)使用正式首页和临时工作区，通过实际确认控件创建工程。VideoPack 使用正式构建。播客在未修改宿主的 SDK 中与 VideoPack 一同组装，复用原包和业务保存方法。新建走查核对首次保存、冷启动回读、取消、拒绝和并发防覆盖。证据目录由运行时打印。草片走查在创建确认后模拟选择原生制作对话框，核对取消及换区后不派发，并用 FFprobe 检查草片的音画流、在桌面播放。随后在原对话按手调读数调整时长并撤销。使用绘本静帧和系统旁白。
+
+改前在 `cc84014` 发同一条新建加制作请求，工程保存后没有制作确认或任务。真实小模型曾把原文填入选择工具的 `source`，工具现在只取对话中的用户原文。草片首轮试音长于原镜头，使用测得的旁白长度延长候选镜头。复测生成 35.24 秒、540 × 960、25 fps 的 MP4，独立读取音画流。原工程仍为修订 1。同一对话内手调到 6 秒，AI 调整到 5 秒，撤销读回 6 秒。制作确认被拒绝或切换工作区后，原工程的任务列表为空。
 
 ## Studio 草稿交接
 

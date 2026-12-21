@@ -32,6 +32,7 @@ export const brief = z.strictObject({
   to: z.int().positive().optional(),
   text: z.string().trim().min(1).max(4000),
   mode: z.enum(['plan', 'draft', 'auto']),
+  existingDraft: z.literal(true).optional(),
   picture: z.enum(['local', 'wan', 'assets', 'custom']).default('local'),
   voice: z.enum(['system', 'qwen']).default('system'),
   limit: z.int().min(1).max(8).default(4),

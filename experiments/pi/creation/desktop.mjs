@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
 import { _electron } from 'playwright-core'
 import { fixture } from '../../../tests/support.ts'
@@ -14,6 +15,13 @@ const evidence = fs.mkdtempSync('/private/tmp/taichu-creation-')
 console.log('Evidence', evidence)
 
 async function session(t) {
+  let app
+  t.after(async () => {
+    if (!app) return
+    await app.evaluate(() => globalThis.decideRough?.({ response: 0, checkboxChecked: false }))
+      .catch(() => {})
+    await app.close()
+  })
   const f = fixture(t)
   const home = process.env.HOME
   process.env.HOME = f.home
@@ -30,10 +38,6 @@ async function session(t) {
     return service
   }
   let core = await start()
-  let app
-  t.after(async () => {
-    if (app) await app.close()
-  })
   const startDesktop = async () => {
     app = await _electron.launch({
       args: [
@@ -50,6 +54,29 @@ async function session(t) {
   }
   return {
     page: await startDesktop(),
+    dir: f.dir,
+    manifest: f.manifest,
+    async captureProduction() {
+      await app.evaluate(({ dialog }) => {
+        const original = dialog.showMessageBox
+        dialog.showMessageBox = (window, options) => {
+          if (!options.buttons?.includes('制作草片')) return original(window, options)
+          globalThis.roughApproval = options
+          return new Promise((resolve) => { globalThis.decideRough = resolve })
+        }
+      })
+    },
+    async productionPrompt() {
+      for (let i = 0; i < 40; i++) {
+        const prompt = await app.evaluate(() => globalThis.roughApproval)
+        if (prompt) return prompt
+        await new Promise((resolve) => setTimeout(resolve, 125))
+      }
+      assert.fail('未收到制作确认')
+    },
+    approveProduction: (response) => app.evaluate((_, choice) => {
+      globalThis.decideRough({ response: choice, checkboxChecked: false })
+    }, response),
     read: (id) => f.cli('studio', f.dir, id, '{"method":"state"}'),
     async saveManually(id, project) {
       return f.cli(
@@ -77,7 +104,6 @@ async function session(t) {
   }
 }
 async function send(page, text) {
-  assert.equal(await page.locator('.studioSurface:visible').count(), 0)
   const input = page.getByLabel('对话消息', { exact: true })
   await input.fill(text)
   await input.press('Enter')
@@ -114,6 +140,7 @@ test('video', async (t) => {
   const saved = await w.read('videopack')
   assert.equal(saved.revision, 1)
   assert.equal(saved.project.idea, original)
+  assert.deepEqual(saved.jobs, [])
   const [episode] = saved.project.episodes
   assert.equal(episode.shots.length, 3)
   assert.match(episode.script, /双鱼/u)
@@ -127,6 +154,95 @@ test('video', async (t) => {
   await screenshot(reopened, 'video-reopened')
   console.log('Video saved and reopened', saved.project.name)
 })
+async function createForRough(w) {
+  const { page } = w
+  await w.captureProduction()
+  await send(page, original + '，先做一版有声草片。')
+  await review(page).getByText(/另行确认制作本机有声草片/).waitFor()
+  assert.deepEqual((await w.read('videopack')).jobs, [])
+  await review(page).getByRole('button', { name: '确认创建' }).click()
+  await page.locator('.studioSurface:visible .vp-top').waitFor()
+  await answer(page, '已创建并保存短剧制作工程')
+  const saved = await w.read('videopack')
+  assert.equal(saved.revision, 1)
+  assert.deepEqual(saved.jobs, [])
+  const prompt = await w.productionPrompt()
+  assert.equal(prompt.message, '制作本机有声草片？')
+  assert.match(prompt.detail, /3 镜[\s\S]+系统旁白/)
+  return saved
+}
+
+test('rough from the same conversation', async (t) => {
+  const w = await session(t)
+  const { page } = w
+  const saved = await createForRough(w)
+  const thread = w.manifest().turns.at(-1).thread
+  await w.approveProduction(1)
+  const ready = page.getByText('草片候选 · 尚未采用', { exact: true }).first()
+  const failed = page.locator('.dd-exchange .vp-error').first()
+  await ready.or(failed).first().waitFor({ timeout: 120000 })
+  if (!(await ready.isVisible())) assert.fail(await failed.textContent())
+  const state = await w.read('videopack')
+  const job = state.jobs.find((item) => item.method === 'produce' && item.phase === 'ready')
+  assert(job?.media)
+  assert.equal(job.target, saved.project.episodes[0].id)
+  assert.equal(job.base, saved.revision)
+  assert.equal(state.revision, saved.revision)
+  assert.deepEqual(state.project, saved.project)
+  const shots = saved.project.episodes[0].shots
+  const candidate = job.output.candidate.episodes[0].shots
+  assert.deepEqual(candidate.map(({ id, action }) => ({ id, action })),
+    shots.map(({ id, action }) => ({ id, action })))
+  assert(candidate.every((shot) => shot.reference && shot.voice))
+  const media = state.assets.find(({ id }) => id === job.media)
+  assert(media)
+  const file = join(w.dir, '.taichu-studios', 'videopack', 'media', media.sha + '.' + media.ext)
+  const evidenceFile = join(evidence, 'rough.mp4')
+  fs.copyFileSync(file, evidenceFile)
+  const probe = JSON.parse(execFileSync('ffprobe', [
+    '-v', 'error', '-show_streams', '-show_format', '-of', 'json', evidenceFile,
+  ], { encoding: 'utf8' }))
+  assert.deepEqual(probe.streams.map(({ codec_type }) => codec_type), ['video', 'audio'])
+  assert(+probe.format.duration >= 3)
+  const playback = page.locator('.dd-stage video').first()
+  await playback.waitFor({ timeout: 10000 })
+  await playback.evaluate((video) => { video.muted = true })
+  await page.getByTitle('播放整集', { exact: true }).first().click()
+  await page.waitForFunction(() => document.querySelector('.dd-stage video')?.currentTime > 0.1)
+  await screenshot(page, 'rough-playing')
+  await page.getByRole('button', { name: '分镜', exact: true }).click()
+  const field = page.getByLabel('时长 · 秒', { exact: true })
+  await field.fill('6')
+  await page.locator('.selectionChip').waitFor()
+  await send(page, '再缩短一秒')
+  await page.locator('.studioDecision').getByText(/6 → 5 秒/).waitFor()
+  await page.getByRole('button', { name: '确认预览' }).click()
+  await answer(page, '已核对预览')
+  assert.equal(await field.inputValue(), '5')
+  await page.getByRole('button', { name: '撤销本次调整' }).click()
+  assert.equal(await field.inputValue(), '6')
+  assert.equal(w.manifest().turns.at(-1).thread, thread)
+  assert.deepEqual((await w.read('videopack')).project, saved.project)
+  await page.getByTitle('撤销', { exact: true }).click()
+  assert.equal(await field.inputValue(), String(shots[0].frames / 25))
+  console.log('Rough cut', evidenceFile, probe.format.duration, 'seconds, original revision', state.revision)
+})
+
+test('decline rough and switch while awaiting approval', async (t) => {
+  for (const move of [false, true]) {
+    await t.test(move ? 'switch workspace' : 'decline production', async (step) => {
+      const w = await session(step)
+      const saved = await createForRough(w)
+      if (move) await w.page.evaluate(() => window.taichu.choose('temporary'))
+      await w.approveProduction(move ? 1 : 0)
+      if (move) await w.page.getByRole('button', { name: '选择工作区' }).waitFor()
+      else await w.page.getByRole('alert').getByText('已取消制作，短剧工程已保存。').waitFor()
+      assert.deepEqual((await w.read('videopack')).jobs, [])
+      assert.deepEqual((await w.read('videopack')).project, saved.project)
+    })
+  }
+})
+
 test('podcast', async (t) => {
   const w = await session(t)
   const { page } = w

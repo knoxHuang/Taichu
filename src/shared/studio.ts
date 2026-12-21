@@ -114,6 +114,7 @@ export type StudioState = {
 }
 export type StudioScope = {
   approvalVersion?: string
+  forceConfirm?: true
   workspaceId: string
   epoch: string
   generation: string

@@ -23,6 +23,16 @@ const videoPolicy: StudioPolicy = {
       const args = input as Record<string, unknown>
       const parent = latest.jobs.find((j) => j.id === args.job && j.method === 'produce')
       const scopeArgs = parent?.recipe?.request ?? args
+      if (scopeArgs.existingDraft === true) {
+        const episode = project?.episodes.find((e) => e.id === scopeArgs.episode)
+        if (!episode) return { error: '分镜已变化，请重新打开工程。' }
+        return {
+          message: '制作本机有声草片？',
+          detail: `${project?.name} · ${episode.name} · ${episode.shots.length} 镜\n` +
+            '用现有分镜制作绘本静帧和系统旁白。未指定成片时长时，草片可按实测旁白延长镜头。原工程保持原样。',
+          approve: '制作草片',
+        }
+      }
       const work = Array.isArray(scopeArgs.work) ? scopeArgs.work : []
       const rebind = typeof args.repropose === 'string'
       const planOnly = rebind || args.mode === 'plan'

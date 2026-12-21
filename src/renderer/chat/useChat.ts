@@ -50,7 +50,10 @@ type Pending = {
   input: Input
   request: Omit<ChatRequest, 'files' | 'parent'>
   review: (offer: Offer, text: string) => void
-  creation?: { live: () => boolean; open: (generation: string) => void }
+  creation?: {
+    live: () => boolean
+    open: (generation: string, next: ChatResult['studioNext'], current: () => boolean) => void
+  }
   stopping?: boolean
 }
 type Batch = {
@@ -321,8 +324,8 @@ export function useChat(
         }
         q.parent = first.id
         q.jobs.shift()
-        if (result.createdStudio && current.current === q.key && first.creation?.live())
-          first.creation.open(result.createdStudio)
+        if (!q.stopping && result.createdStudio && current.current === q.key && first.creation?.live())
+          first.creation.open(result.createdStudio, result.studioNext, () => current.current === q.key)
         if (result.offer) {
           if (current.current === q.key) first.review(result.offer, first.text)
           else

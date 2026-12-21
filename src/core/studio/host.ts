@@ -771,6 +771,7 @@ export function studios(
             ask: (system, prompt) => askPi(prompt, signal, { kind: 'chat', system, onText() {} }),
           })
           if ('question' in output) return output
+          if (output.next && output.next.method !== review.next) fail('DENIED')
           return { ...output, project: pack.parse(output.project, []) }
         },
       }]

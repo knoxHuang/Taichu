@@ -729,10 +729,11 @@ function Request({
               )}
             {r?.phase === 'proposal' && <button onClick={() => run('draft')}>先做草片</button>}
             {!stranded &&
+              !(job.phase === 'ready' && job.recipe?.request?.existingDraft) &&
               (!r?.final || job.phase === 'failed') &&
               r?.phase !== 'question' &&
               (r?.phase !== 'review' || r.preview) && (
-                <button className="outline" onClick={() => run('auto')}>
+                <button className="outline" onClick={() => run(job.recipe?.request?.existingDraft ? 'draft' : 'auto')}>
                   {job.phase === 'ready' ? '继续到成片' : '恢复制作'}
                 </button>
               )}

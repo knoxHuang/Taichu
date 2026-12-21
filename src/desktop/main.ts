@@ -618,7 +618,7 @@ app
           matchesModel(s.agent) &&
           x.modelGeneration === link.snapshot?.modelGeneration
         try {
-          const { offer, modelResponded, createdStudio } = await request(s.directory, x, {
+          const { offer, modelResponded, createdStudio, studioNext } = await request(s.directory, x, {
             summary: true,
             stream: (delta) => {
               if (live()) win.webContents.send('chat-delta', x.id, delta)
@@ -630,7 +630,11 @@ app
             if (sameModel() && modelResponded === true) models.connection(true)
             await refresh()
           }
-          return { offer, createdStudio: live() ? createdStudio : undefined }
+          return {
+            offer,
+            createdStudio: live() ? createdStudio : undefined,
+            studioNext: sameModel() ? studioNext : undefined,
+          }
         } catch (e) {
           const code = codeOf(e)
           if (code === 'CHAT_WAIT') return { deferred: true }

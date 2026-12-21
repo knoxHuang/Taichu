@@ -72,7 +72,7 @@ useLayoutEffect(() => {
 }, [register, item, position, state.revision, draftRevision, locked, busy, conflict])
 ```
 
-Host 7 支持从首页对话发起首次保存。经审核的包声明 `create.description`，并实现可选的 `StudioPack.create`。准备完成后返回工程数据和确认摘要，交由宿主确认、保存和回读。[契约说明](Taichu-Studio-SDK.md#host-7-的首页新建工程)。
+Host 7 支持从首页对话发起首次保存。经审核的包声明 `create.description`，并实现可选的 `StudioPack.create`。准备完成后返回工程数据和确认摘要，交由宿主确认、保存和回读。Host 8 可另审一个 `create.next` 制作方法，首次保存并回读后由桌面独立确认。见[契约说明](Taichu-Studio-SDK.md#host-8-的新建后继续制作)。
 
 Host 6 支持在受审属性上声明可选的 `aliases`（最多 12 个不重复的单行别名，每个最多 40 字符）和 `deltaUnit`（相对调整的显示单位，最多 40 字符）。例如属性 `{"id":"gain","label":"原声音量","aliases":["原声","音量"],"unit":"%","deltaUnit":"个百分点","scale":1,"min":0,"max":200,"description":"调整原声"}`。增减单位与目标单位使用同一 scale。声明任一新字段时递增 release，设置 `minHost: 6`。未声明时使用原有标签和单位。多个属性共用的别名或单位不能单独确定目标。
 

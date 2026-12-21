@@ -100,6 +100,7 @@ type Planner = StudioPack['plan']
 const choose = z.strictObject({ job: id })
 const feedback = choose.extend({ reason: z.string().trim().max(300).optional() })
 const resume = choose.extend({ mode: z.enum(['draft', 'auto']) })
+const roughFromSaved = z.strictObject({ episode: id, existingDraft: z.literal(true) })
 function source(state: StudioState, job: string) {
   const parent = state.jobs.find((x) => x.id === job && x.method === 'produce')
   if (!parent || parent.stop === 'cancel' || state.revision !== parent.base || activeJob(parent))
@@ -366,7 +367,7 @@ function edit(
     }
   }
 }
-async function timing(io: StudioIO, p: Project, e: Episode, r: Run, allowExtend: boolean) {
+async function timing(io: StudioIO, p: Project, e: Episode, r: Run, allowExtend: boolean, fitNarration = false) {
   const rows = timeline(e),
     assets = io.read!().assets
   const facts = rows.flatMap(({ shot: s, index, start, end }) => {
@@ -388,28 +389,29 @@ async function timing(io: StudioIO, p: Project, e: Episode, r: Run, allowExtend:
   const allowed = ['keep', 'cross', 'stop', ...(allowExtend ? ['extend'] : [])]
   r.digest = hash(schema.parse(p))
   io.checkpoint!(r)
-  const choice = await structured(
-    io,
-    z.strictObject({
-      decision: z.enum(['keep', 'extend', 'cross', 'stop']).refine((v) => allowed.includes(v)),
-      reason: z.string().max(300),
-    }),
-    [
-      '根据真实试音决定剪辑，25帧每秒。只返回 JSON，decision 为可选动作之一，reason 简述数字依据。',
-      'toCut 是录音结束到镜尾的空余帧，toNextOrEnd 是到下句或片尾的空余帧。正数表示还有时间。不得截断录音。',
-      'toCut 全部非负选 keep 原样。toCut 负但 toNextOrEnd 非负可 cross 跨镜。',
-      allowExtend
-        ? 'toNextOrEnd 负时可 extend 延长镜头，无法解决时才 stop。'
-        : '时长固定。任何 toNextOrEnd 负数表示已发生冲突，必须 stop 等待用户决定。',
-      '只输出一个对象，两个字符串字段为 decision 和 reason。',
-      '可选动作=' +
-        JSON.stringify(allowed) +
-        '，余量=' +
-        JSON.stringify(margins) +
-        '，实测=' +
-        observed,
-    ].join('\n'),
-  )
+  const choice = fitNarration && allowExtend
+    ? {
+        decision: facts.some((x) => x.end > x.cut) ? 'extend' : 'keep',
+        reason: '按每镜实测旁白长度保留完整录音。',
+      }
+    : await structured(
+        io,
+        z.strictObject({
+          decision: z.enum(['keep', 'extend', 'cross', 'stop']).refine((v) => allowed.includes(v)),
+          reason: z.string().max(300),
+        }),
+        [
+          '根据真实试音决定剪辑，25帧每秒。只返回 JSON，decision 为可选动作之一，reason 简述数字依据。',
+          'toCut 是录音结束到镜尾的空余帧，toNextOrEnd 是到下句或片尾的空余帧。正数表示还有时间。不得截断录音。',
+          'toCut 全部非负选 keep 原样。toCut 负但 toNextOrEnd 非负可 cross 跨镜。',
+          allowExtend
+            ? 'toNextOrEnd 负时可 extend 延长镜头，无法解决时才 stop。'
+            : '时长固定。任何 toNextOrEnd 负数表示已发生冲突，必须 stop 等待用户决定。',
+          '只输出一个对象，两个字符串字段为 decision 和 reason。',
+          '可选动作=' + JSON.stringify(allowed) + '，余量=' + JSON.stringify(margins) +
+            '，实测=' + observed,
+        ].join('\n'),
+      )
   r.trace.push({ action: 'timing', facts: JSON.stringify(choice) })
   r.decisions.push('配音实测 · ' + choice.reason)
   if (choice.decision === 'stop' || (conflict && choice.decision !== 'extend')) {
@@ -634,7 +636,8 @@ async function execute(io: StudioIO, q: Brief, r: Run, plan: Planner, link?: Stu
         label + '核对对白与剪点',
         voices,
         async () => {
-          await timing(io, p, e, r, d.op === 'story' && !requirements(q.text).seconds)
+          const text = q.existingDraft ? p.idea : q.text
+          await timing(io, p, e, r, d.op === 'story' && !requirements(text).seconds, q.existingDraft)
         },
         { done: r.timing || priorDone.has(sync), independent: true, priority: 2 },
       )
@@ -712,7 +715,11 @@ async function execute(io: StudioIO, q: Brief, r: Run, plan: Planner, link?: Stu
               s.reference = s.media = frame.media
               if (s.note) s.note.referenceVersion = frame.media
             },
-            { done: !!s.reference, independent: !q.art, priority: s.cast.length > 1 ? 1 : 0 },
+            {
+              done: !!s.reference || (!!q.existingDraft && !!s.media),
+              independent: !q.art,
+              priority: s.cast.length > 1 ? 1 : 0,
+            },
           ),
         )
         for (const id of bindings) references.set(id, key)
@@ -1252,10 +1259,15 @@ export function production(
   }
   const ref = resume.safeParse(call.args)
   const parent = ref.success ? source(state, ref.data.job) : undefined
+  const handoff = roughFromSaved.safeParse(call.args)
   const q =
     parent && ref.success
       ? { ...parse(brief, parent.recipe?.request), mode: ref.data.mode }
-      : parse(brief, call.args)
+      : handoff.success
+        ? parse(brief, { ...handoff.data, mode: 'draft', text: '用已保存的分镜制作本机有声草片。' })
+        : parse(brief, call.args)
+  if (q.existingDraft && (q.mode !== 'draft' || (!handoff.success && !parent)))
+    fault('已保存分镜的这项委托只支持本机有声草片。')
   if (
     (q.picture === 'custom') !== !!q.custom ||
     (q.art && q.picture !== 'custom' && q.picture !== 'wan')
@@ -1274,6 +1286,12 @@ export function production(
   )
     fault('请重新选择已导入的逐镜首帧。')
   const { project: base, episode } = selected(state, q.episode)
+  if (
+    q.existingDraft &&
+    (base.episodes.length !== 1 || !episode.shots.length ||
+      episode.shots.length > 8 || episode.shots.some((s) => s.locked))
+  )
+    fault('仅支持将单集、一至八个未锁定的镜头制作成有声草片。')
   selection(episode, q)
   if (q.titleOnly && (q.work || q.boards || q.source || q.rework))
     fault('仅改镜名不能同时委托制作。')
@@ -1391,8 +1409,9 @@ export function production(
           r.candidate = p
         }
         const e = p.episodes.find((e) => e.id === q.episode)!
-        const d: Decision =
-          r.plan ?? (q.work ? { op: 'work', items: q.work } : await decide(io, p, e, state, q, r))
+        const d: Decision = r.plan ?? (q.existingDraft
+          ? { op: 'story', episodes: 1, shots: e.shots.length, style: p.style || '本机绘本', score: 'none', speech: true }
+          : q.work ? { op: 'work', items: q.work } : await decide(io, p, e, state, q, r))
         if (
           q.note &&
           !['answer', 'work', 'edit', 'batch', 'retake', 'mix', 'binding'].includes(d.op)
@@ -1407,7 +1426,10 @@ export function production(
         if (!r.candidate) {
           if ((q.focus || q.from !== undefined) && ['story', 'assemble'].includes(d.op))
             fault('新建分镜需选择整集。')
-          if (d.op === 'story') {
+          if (q.existingDraft) {
+            for (const s of e.shots) if (!s.line && !s.voice) s.line = s.action
+            r.decisions.push('使用已保存的分镜制作草片，旁白和画面仅加入候选。')
+          } else if (d.op === 'story') {
             const episodes = await adapt(io, p, e, q, d)
             r.targets = episodes.map((ep) => ep.id)
             if (q.boards) {
@@ -1442,7 +1464,7 @@ export function production(
                 ' 帧，不重新生成。',
             )
           } else edit(p, e, q, d, r, state)
-          if (d.op !== 'screen' && d.op !== 'work' && hash(p) === hash(base))
+          if (!q.existingDraft && d.op !== 'screen' && d.op !== 'work' && hash(p) === hash(base))
             fault('建议与当前工程相同，没有可应用的修改。')
           parseProject(p, state.assets)
           r.candidate = p

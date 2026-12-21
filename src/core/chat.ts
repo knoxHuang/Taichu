@@ -248,7 +248,11 @@ export function conversations(
         if (attempt.aborted && !found.createdStudio) fail('CANCELLED')
         run.first.save(found.reply, context.tags)
         if (found.question) discovery.remember(x.thread, found.question)
-        return { modelResponded: true as const, createdStudio: found.createdStudio }
+        return {
+          modelResponded: true as const,
+          createdStudio: found.createdStudio,
+          studioNext: attempt.aborted ? undefined : found.studioNext,
+        }
       }
       const unavailable = found?.unavailable
       if (context.native) {
