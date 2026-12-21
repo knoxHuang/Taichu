@@ -265,6 +265,44 @@ node --test --test-concurrency=1 tests/tools.test.ts tests/mcp.test.ts
 - [人工接管与交回](pi/handoff.ts)用本机 Qwen3-4B-Instruct-2507-4bit、温度 0、关闭思考和真实桌面。临时登记数值与色调控件，检查两个手调起点、只读问句、选项修改和撤销。脚本代点预览确认。另用正式构建的 VideoPack 和受控模型，在工具返回后通过 CLI 保存新稿，检查旧解读失效和下轮回读。结果打印到终端，工作区随测试清理。
 - [工具测试](../tests/tools.test.ts)使用可控模型流，覆盖回执身份、拒绝、过期、取消、画面不符及技能缺失。[MCP 测试](../tests/mcp.test.ts)启用临时策略，以独立本机 HTTP 对端和 stdio 客户端核对导入、导出、掉线及撤权。测试不访问外部账号。
 
+## 首页自然语言发现与新建工程
+
+[实验驱动](pi/discovery/run.mjs)在空白持久工作区输入「帮我创建一个双鱼男与天秤女的爱情故事短剧」。先跑未改动的单包首页，再在独立的双包副本比较直接给动作和先选能力。适用范围为本机 Pi、无选区、无附件、无显式工具和非计划模式。实验会代点确认或拒绝。不要连接个人工作区。
+
+沿用上节的本机环境。用 Qwen3-4B-Instruct-2507-4bit、温度 0，关闭思考，准备好锁定依赖和 FFmpeg。设置 TAICHU_PI_DIR、TAICHU_PI_PORT、TAICHU_PI_MODEL_NAME 后，在仓库根目录执行。与其他桌面回归串行运行。
+
+```sh
+set -eo pipefail
+lab=$(mktemp -d /private/tmp/taichu-discovery.XXXXXX)
+git archive HEAD | tar -x -C "$lab"
+ln -s "$PWD/node_modules" "$lab/node_modules"
+cd "$lab"
+npm run build
+npm run studio:sdk -- "$lab/pilot"
+ln -s "$lab/node_modules" pilot/kit/node_modules
+cp -R experiments/engineering/independence/podcast/packs/podcast pilot/packs/
+node -e "console.log(JSON.stringify([...require('./pilot/review.json'),...require('./experiments/engineering/independence/podcast/review.json')]))" > pilot/both.json
+(cd pilot && node kit/scripts/team.js both.json packs app)
+node --test experiments/pi/discovery/run.mjs
+PILOT_CLARIFY=1 node --test --test-name-pattern='^(direct|staged)' experiments/pi/discovery/run.mjs
+```
+
+每次首行打印证据目录。分别将两个目录传给下列命令，核对模型请求、调用编号、下一次请求携带的回执、桌面答复和重启后的工程。输入 Token 按 MLX 报告逐次相加，含缓存和生成分镜。耗时从按下回车计至显示答复，多轮相加，不含重启。测试进程退出成功仅说明走查结束。
+
+```sh
+node experiments/pi/discovery/empty.mjs "$first" > "$lab/empty.json"
+node experiments/pi/discovery/score.mjs "$first" > "$lab/comparison.json"
+PILOT_CLARIFY=1 node experiments/pi/discovery/score.mjs "$second" > "$lab/clarification.json"
+```
+
+[固定样例](pi/discovery/cases.mjs)按正反顺序各跑一轮。补测在多候选追问组只替换播客动作说明。在单候选的短剧停用和已有工程组，把询问类型的 ask_goal 换成返回实际原因的 explain_unavailable。全部停用时，仅在原有文字回复前显示当前状态。用户按预设回答，即使上一问失败也继续记录。选对最终动作、重开符合要求的工程和全程完成分别计数。全程完成要求追问正确、一次确认、派发与回执对应、冷启读数符合预期。角色关系、回答是否误导和画面仍需人工复核。
+
+[临时装配](pi/discovery/assemble.mjs)只修改实验副本。[短剧](pi/discovery/adapters/videopack.mjs)和[播客](pi/discovery/adapters/podcast.mjs)各自的动作声明与实现由[静态清单](pi/discovery/offers.mjs)登记，复用手动入口的数据结构与 save。[发现与确认](pi/discovery/pilot.mjs)复用 Core 的 operation、scopedTools、studioCall 和 studioRead。正式 SDK 的全局工具审核只接受读取。本实验未改变这个边界，未对 CLI 或 MCP 增加写工具，也不证明第三方包可自行声明写权限。
+
+在 0e74fdc 上，原版首页收到 0 个工具。无参工具初测两路都被模型添加了额外字段。改成严格校验固定的 `source=user`，业务输入取用户原文。主实验两路各跑 24 组，均选对并重开 10/10 个目标工程，全程完成 6/10，有效追问 2/8。直接给动作共 58 次模型请求、31,123 输入 Token，先选能力共 94 次、46,372 Token。这两个包的规模下优先直接给动作。部分时段另有桌面回归，耗时仅供参考。
+
+补测两路各跑 14 组，有效追问均为 8/8，涉及创建的 4/4 全程完成。仅短剧停用或已有工程时，模型直接说明原因，未调用解释工具。全部停用时，界面前置说明正确，但模型仍承诺稍后创作。[纯文字对照](pi/discovery/empty.mjs)只跑 Pi 请求，替换系统提示后两次都生成故事，仍未稳定说明停用原因。保存状态应直接取自框架。
+
 ## Studio 草稿交接
 
 使用上节本机 Pi、MLX 和桌面环境，以及 FFmpeg 和 ffprobe。用 Qwen3-4B-Instruct-2507-4bit，温度 0，关闭思考。只使用临时 HOME、合成工程和本机回环。串行运行，脚本在统一对话里代点确认和拒绝。
