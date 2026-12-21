@@ -9,6 +9,7 @@ export const draftTools = {
   requiresApproval: true,
 } as const
 export type StudioReview = {
+  create?: { description: string }
   draft?: DraftSpec[]
   data?: import('../shared/studio.ts').DataAccess
   id: string
@@ -55,8 +56,13 @@ function validProperty(d: DraftSpec) {
 // Keep historical namespaces reserved even if their package is absent from the build.
 const aliases = new Map([['video', 'videopack']])
 const reserved = new Set(['workspace', 'compute', 'mcp', 'read', 'adjust'])
-export function validReview({ id, action, tools, data, draft }: StudioReview) {
+export function validReview({ id, action, tools, data, draft, create }: StudioReview) {
   return (
+    (create === undefined ||
+      (create && data !== 'read' &&
+        Object.keys(create).length === 1 && typeof create.description === 'string' &&
+        !!create.description.trim() && create.description.length <= 480 &&
+        !/[\x00-\x1f]/.test(create.description))) &&
     (draft === undefined ||
       (data !== 'read' &&
         Array.isArray(draft) &&

@@ -274,7 +274,7 @@ node --test --test-concurrency=1 tests/tools.test.ts tests/mcp.test.ts
 ```sh
 set -eo pipefail
 lab=$(mktemp -d /private/tmp/taichu-discovery.XXXXXX)
-git archive HEAD | tar -x -C "$lab"
+git archive 53c6040 | tar -x -C "$lab"
 ln -s "$PWD/node_modules" "$lab/node_modules"
 cd "$lab"
 npm run build
@@ -302,6 +302,22 @@ PILOT_CLARIFY=1 node experiments/pi/discovery/score.mjs "$second" > "$lab/clarif
 在 0e74fdc 上，原版首页收到 0 个工具。无参工具初测两路都被模型添加了额外字段。改成严格校验固定的 `source=user`，业务输入取用户原文。主实验两路各跑 24 组，均选对并重开 10/10 个目标工程，全程完成 6/10，有效追问 2/8。直接给动作共 58 次模型请求、31,123 输入 Token，先选能力共 94 次、46,372 Token。这两个包的规模下优先直接给动作。部分时段另有桌面回归，耗时仅供参考。
 
 补测两路各跑 14 组，有效追问均为 8/8，涉及创建的 4/4 全程完成。仅短剧停用或已有工程时，模型直接说明原因，未调用解释工具。全部停用时，界面前置说明正确，但模型仍承诺稍后创作。[纯文字对照](pi/discovery/empty.mjs)只跑 Pi 请求，替换系统提示后两次都生成故事，仍未稳定说明停用原因。保存状态应直接取自框架。
+
+## Host 7 首页新建验收
+
+使用同一台机器上的 Pi 1.10.0、Qwen3-4B-Instruct-2507-4bit、温度 0 和关闭思考。沿用[本机模型配置](../README.md#选择和添加模型)并设置 TAICHU_PI_DIR、TAICHU_PI_PORT、TAICHU_PI_MODEL_NAME。串行执行桌面用例。
+
+```sh
+lab=$(mktemp -d /private/tmp/taichu-creation.XXXXXX)
+npm run build
+node --test --test-name-pattern='^video$' experiments/pi/creation/desktop.mjs
+node experiments/pi/creation/assemble.mjs "$lab/sdk"
+npm --prefix "$lab/sdk/app" test
+npm --prefix "$lab/sdk/app" run test:saved
+TAICHU_CREATION_APP="$lab/sdk/app" node --test experiments/pi/creation/desktop.mjs
+```
+
+[桌面驱动](pi/creation/desktop.mjs)使用正式首页和临时工作区，通过实际确认控件创建工程。VideoPack 使用正式构建。播客在未修改宿主的 SDK 中与 VideoPack 一同组装，复用原包和业务保存方法。检查保存前修订、自动打开、同一对话、冷启动回读，以及取消、拒绝、并发手工保存和无可用动作时的讨论。证据目录由运行时打印。
 
 ## Studio 草稿交接
 

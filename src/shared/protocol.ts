@@ -100,6 +100,7 @@ export type ToolRequest = { workspaceId: string; epoch: string; accessKey?: stri
 )
 export type EditorRequest = { target: string } & (
   | { phase: 'read' }
+  | { phase: 'create'; summary: string }
   | { phase: 'review' | 'apply'; change: Adjustment; summary: string }
 )
 export type EditorResult =
@@ -124,6 +125,7 @@ export type Adjustment =
   | { kind: 'studio'; values: Record<string, number> }
 export type ChatRequest = {
   approvalVersion?: string
+  discover?: true
   approval?: ApprovalMode
   editor?: EditorState
   steer?: true
@@ -256,6 +258,7 @@ export type Result = {
   media?: StudioAsset
   operations?: OperationSpec[]
   modelResponded?: true
+  createdStudio?: string
   toolResult?: string
   snapshot: Snapshot
   offer?: Offer

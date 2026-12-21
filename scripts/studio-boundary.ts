@@ -181,6 +181,7 @@ export function boundaries(bindings: Binding[]) {
                     ([
                       'core/operations.ts',
                       'core/studio/host.ts',
+                      'core/studio/discovery.ts',
                       'core/defineOperation.ts',
                       'core/mcpClient.ts',
                       'core/mcpPolicy.ts',

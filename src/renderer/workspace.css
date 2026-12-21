@@ -275,6 +275,9 @@
   font-variant-numeric: tabular-nums;
   color: var(--accent);
 }
+.creationSummary {
+  white-space: pre-wrap;
+}
 .studioUndo {
   margin: 6px 0 0 24px;
   font-size: var(--caption);

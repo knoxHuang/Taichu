@@ -50,6 +50,7 @@ type Pending = {
   input: Input
   request: Omit<ChatRequest, 'files' | 'parent'>
   review: (offer: Offer, text: string) => void
+  creation?: { live: () => boolean; open: (generation: string) => void }
   stopping?: boolean
 }
 type Batch = {
@@ -74,6 +75,7 @@ export function useChat(
   activeEditor: { current: ActiveEditor | undefined },
   homeTarget: string | undefined,
   review: (offer: Offer, text: string) => void,
+  creation?: Pending['creation'],
 ) {
   const studio = useStudioSelection()
   const key = scope(s)
@@ -260,6 +262,12 @@ export function useChat(
             current.current === q.key &&
             approvalVersion.current === job.request.approvalVersion &&
             connected()
+          if (edit.phase === 'create') {
+            const here = () => live() && !!job.creation?.live()
+            if (!request.discover || edit.target !== q.target.workspaceId || !here())
+              return { error: 'CHANGED' }
+            return studio.request(job.id, edit.summary, here, 'create')
+          }
           const active = () =>
             job.editor?.state.kind === 'studio' ? studio.liveEditor.current : activeEditor.current
           if (!bound || !live() || active() !== bound || edit.target !== bound.state.target)
@@ -313,6 +321,8 @@ export function useChat(
         }
         q.parent = first.id
         q.jobs.shift()
+        if (result.createdStudio && current.current === q.key && first.creation?.live())
+          first.creation.open(result.createdStudio)
         if (result.offer) {
           if (current.current === q.key) first.review(result.offer, first.text)
           else
@@ -408,7 +418,9 @@ export function useChat(
       text: payload.text,
       stream: replyStream(),
       review,
+      creation,
       request: {
+        discover: creation && !source ? true : undefined,
         op: 'chat',
         approvalVersion: approval?.version,
         modelGeneration: s.modelGeneration,

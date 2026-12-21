@@ -20,7 +20,7 @@ export function execution(
   host: ReturnType<typeof providerHost>,
   snapshot: () => Snapshot,
   changed: () => void,
-  studio: (intent: RecordIntent, p: StudioProvider) => Promise<Result>,
+  studio: (intent: RecordIntent, p: StudioProvider, beforeWrite?: () => void) => Promise<Result>,
 ) {
   const jobs = new Map<
     string,

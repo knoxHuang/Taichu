@@ -280,6 +280,18 @@ function App() {
         setWaitingOffer({ text, offer: { ...offer, automaticVersion: undefined } })
       else review(offer, text)
     },
+    tab === 'home' && !state.temporary && !activeModal
+      ? {
+          live: () => currentScreen.current === screen,
+          open: (generation) => {
+            const provider = s?.studios?.find(p => p.generation === generation)
+            if (provider) {
+              openCapability(provider)
+              closePanel(false)
+            }
+          },
+        }
+      : undefined,
   )
   const busy = working
   const switching = working || chat.inFlight

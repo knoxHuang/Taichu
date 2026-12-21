@@ -80,7 +80,7 @@ function editorCall(socket: net.Socket, editor: EditorRequest, signal: AbortSign
         closed()
       }
     }
-    const timer = setTimeout(closed, editor.phase === 'review' ? 90000 : editorReplyTimeout + 500)
+    const timer = setTimeout(closed, editor.phase === 'review' || editor.phase === 'create' ? 90000 : editorReplyTimeout + 500)
     if (socket.destroyed || signal.aborted) return closed()
     signal.addEventListener('abort', closed, { once: true })
     socket.on('data', read)

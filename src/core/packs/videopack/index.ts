@@ -1,3 +1,4 @@
+import { create } from './create.ts'
 import { delivery } from './delivery.ts'
 import { anchorSchema, assessmentPlan, reviewKeys, validAssessment } from './assessment.ts'
 import { auditStory, plotReport } from './storyAudit.ts'
@@ -432,6 +433,7 @@ const tools: StudioPack['tools'] = (read, define) => {
   }))
 }
 export default {
+  create,
   parse: parseProject,
   delivery,
   title: (project) => (project as Project).name,

@@ -18,8 +18,16 @@ export function chatEditorBridge(
   const live = () => !finished.signal.aborted && connected()
   let approved: string | undefined
   const view: EditorBridge = async (edit) => {
-    if (!live() || x.op !== 'chat' || edit.target !== x.editor?.target) return { error: 'CHANGED' }
+    if (!live() || x.op !== 'chat') return { error: 'CHANGED' }
     if (x.approval === 'chat') return { error: 'DENIED' }
+    if (edit.phase === 'create') {
+      if (approved || !x.discover || x.editor || edit.target !== x.workspaceId)
+        return { error: 'DENIED' }
+      approved = 'create'
+      const result = await dispatch(80000)
+      return live() ? result : { error: 'CHANGED' }
+    }
+    if (edit.target !== x.editor?.target) return { error: 'CHANGED' }
     if (edit.phase === 'review') {
       if (approved) return { error: 'DENIED' }
       if (x.editor.kind === 'studio') {

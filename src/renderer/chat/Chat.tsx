@@ -180,22 +180,30 @@ export function Messages({
           <div className="answer">
             <Mark />
             {decision?.id === row.id ? (
-              <div className="studioDecision" role="group" aria-label="确认草稿调整">
+              <div
+                className="studioDecision"
+                role="group"
+                aria-label={decision.kind === 'create' ? '确认新建工程' : '确认草稿调整'}
+              >
                 <div className="line">
                   <SlidersHorizontal />
                   <b>等待确认</b>
                 </div>
-                <p>
-                  {'stream' in row && row.editor?.state.kind === 'studio' && row.editor.state.label}
-                </p>
-                <strong>{decision.summary}</strong>
-                <small>仅更新草稿，可撤销，不会自动保存。</small>
+                {decision.kind === 'preview' && (
+                  <p>{'stream' in row && row.editor?.state.kind === 'studio' && row.editor.state.label}</p>
+                )}
+                <strong className={decision.kind === 'create' ? 'creationSummary' : undefined}>
+                  {decision.summary}
+                </strong>
+                <small>
+                  {decision.kind === 'create' ? '确认后在当前工作区保存，并打开工程。' : '仅更新草稿，可撤销，不会自动保存。'}
+                </small>
                 <div className="line">
                   <div className="grow" />
                   <button onClick={() => decision.decide(false)}>拒绝</button>
                   <button className="primary" onClick={() => decision.decide(true)}>
                     <Check />
-                    确认预览
+                    {decision.kind === 'create' ? '确认创建' : '确认预览'}
                   </button>
                 </div>
               </div>

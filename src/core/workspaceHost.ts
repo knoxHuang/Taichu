@@ -79,8 +79,8 @@ export function workspaceHost(
   let catalog = skills.scan()
   const warning = publicationWarning(initial.directory, initial.artifacts)
   if (warning) diagnostics.push(warning)
-  const tasks = execution(store, host, snapshot, changed, async (i, p) => ({
-    studio: await projects.dispatch(i, p),
+  const tasks = execution(store, host, snapshot, changed, async (i, p, beforeWrite) => ({
+    studio: await projects.dispatch(i, p, beforeWrite),
     snapshot: snapshot(),
   }))
   const projects = studios(
@@ -140,7 +140,21 @@ export function workspaceHost(
     checkDraft: projects.checkDraft,
     diagnose: projects.diagnose,
   }
-  const chat = conversations(store, publishSnapshot, agent, snapshot, skills, operations)
+  const chat = conversations(store, publishSnapshot, agent, snapshot, skills, operations, temporary ? undefined : {
+    catalog: projects.creation,
+    async save(intent, check) {
+      check()
+      const { ticket } = await auth.handle({ op: 'authorize', intent }, agent)
+      if (!ticket) fail('DENIED')
+      const result = await auth.handle({ op: 'execute', ticket }, agent, check)
+      if (result.studio?.error) fail('ACTION_INPUT')
+      if (!result.studio) fail('PROTOCOL')
+      const { studio } = await projects.read({
+        op: 'studioRead', workspaceId: intent.workspaceId, epoch: initial.epoch, generation: intent.generation,
+      })
+      return studio?.state
+    },
+  })
   const suggestions = recordSuggestion(operations)
   const busy = () => !!local?.busy() || suggestions.busy() || agent.busy() || chat.busy()
   const model = modelSession(snapshot, busy, () => {

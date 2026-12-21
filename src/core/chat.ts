@@ -1,3 +1,4 @@
+import { studioDiscovery, type DiscoveryHost } from './studio/discovery.ts'
 import { plainMessage as plain, echoedQuestion, questionKey } from '../shared/chatContext.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { draftQuestions } from './studio/draftIntent.ts'
@@ -28,6 +29,7 @@ export function conversations(
   snapshot: () => Snapshot,
   library: ReturnType<typeof skillLibrary>,
   operations: OperationHost,
+  discoveryHost?: DiscoveryHost,
 ) {
   type Run = {
     request: ChatRequest
@@ -46,6 +48,7 @@ export function conversations(
   const manualStop = Symbol('stopChat')
   const running = new Map<string, Run>()
   const questions = draftQuestions()
+  const discovery = studioDiscovery(discoveryHost, snapshot)
   // Keep readings only for this Core and model generation, outside workspace files.
   const usage = new Map<string, ContextUsage & { turn: string }>()
   function output(x: ChatRequest, stream: (delta: string) => void) {
@@ -238,6 +241,16 @@ export function conversations(
     let proposalCommand: string | undefined
     try {
       const prior = questions.take(x)
+      const found = await discovery.run(
+        s, x, chatPrompt(history, x.text, x.files, context.preferences), view, attempt, run.first.onUsage,
+      )
+      if (found && 'reply' in found) {
+        if (attempt.aborted && !found.createdStudio) fail('CANCELLED')
+        run.first.save(found.reply, context.tags)
+        if (found.question) discovery.remember(x.thread, found.question)
+        return { modelResponded: true as const, createdStudio: found.createdStudio }
+      }
+      const unavailable = found?.unavailable
       if (context.native) {
         let responded = false
         const reply = await agentTurn(
@@ -310,7 +323,7 @@ export function conversations(
           attempt,
           {
             kind: 'chat',
-            system: chatSystem(s.agent),
+            system: chatSystem(s.agent) + (unavailable ? '\n' + unavailable + '可以继续文字讨论。不要承诺执行。' : ''),
             onText: run.first.append,
             onUsage: (value) => (run.saved ? run.next?.output : run.first)?.onUsage(value),
             steer: plain(x) ? run.port : undefined,
@@ -327,7 +340,10 @@ export function conversations(
         run.next.output.save(reply)
         run.next.resolve()
       } else {
-        run.first.save(reply, context.tags)
+        run.first.save(
+          unavailable && typeof reply === 'string' ? unavailable + '本轮未创建工程。\n\n' + reply : reply,
+          context.tags,
+        )
         run.next?.reject(Error(reply === manualStop ? 'CANCELLED' : 'CHAT_CHANGED'))
       }
       return { offer: proposed?.offer, modelResponded: !proposed || !!proposed.offer || undefined }
@@ -345,7 +361,10 @@ export function conversations(
     if (running.has(x.thread)) fail('CHAT_BUSY')
     store.changeThread(x)
     if (x.action === 'delete') usage.delete(x.thread)
-    if (x.action === 'archive' || x.action === 'delete') questions.forget(x.thread)
+    if (x.action === 'archive' || x.action === 'delete') {
+      questions.forget(x.thread)
+      discovery.forget(x.thread)
+    }
     published()
   }
   return {

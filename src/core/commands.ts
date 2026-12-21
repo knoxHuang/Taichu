@@ -102,7 +102,9 @@ export function commands(
   function canSave(id: string) {
     return !spentDraws.has(id) && !retired.has(id) && !tasks.find(id) && !claimed(id)
   }
-  async function handle(x: ExtensionRequest, agent: ReturnType<typeof proposals>): Promise<Result> {
+  async function handle(
+    x: ExtensionRequest, agent: ReturnType<typeof proposals>, beforeWrite?: () => void,
+  ): Promise<Result> {
     if (x.op === 'cancel') {
       const state = snapshot()
       if (
@@ -195,7 +197,7 @@ export function commands(
       if (i.previewSeq === undefined || t.saved) spentDraws.set(i.command, i.generation)
       return { snapshot: s, draw: { command: i.command, value: i.value, generation: i.generation } }
     }
-    if (p.kind === 'studio' && 'input' in i && !t.proposal) return tasks.studio(i, p)
+    if (p.kind === 'studio' && 'input' in i && !t.proposal) return tasks.studio(i, p, beforeWrite)
     if (t.proposal || p.kind !== 'record' || !('input' in i)) fail('DENIED')
     return tasks.execute(i, p, check)
   }

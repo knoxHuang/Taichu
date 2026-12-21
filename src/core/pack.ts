@@ -64,7 +64,16 @@ export type StudioPlan =
       }
     }
 export type StudioTask = Extract<StudioPlan, { task: unknown }>['task']
+// The host offers this only when the build review opts in to first save.
+export type StudioCreation =
+  | { question: string }
+  | { project: unknown; summary: string }
+
 export type StudioPack = {
+  create?: (
+    text: string,
+    context: { previous?: string; ask: (system: string, prompt: string) => Promise<string> },
+  ) => StudioCreation | Promise<StudioCreation>
   title?: (project: unknown) => string
   delivery?: (
     selection: unknown,

@@ -105,6 +105,7 @@ export type DesktopAction = { workspaceId: string } & (
 )
 
 export type ChatResult = {
+  createdStudio?: string
   error?: string
   settings?: { page: 'models'; id?: string } | { page: 'agents' }
   offer?: Offer

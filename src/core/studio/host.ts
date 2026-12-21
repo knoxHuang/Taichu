@@ -4,6 +4,7 @@ import { scopedTools } from '../toolCatalog.ts'
 import { operation } from '../defineOperation.ts'
 import { basename } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import {
   activeJob,
   type StudioInput,
@@ -401,7 +402,7 @@ export function studios(
       void run(q, q.controller)
     }
   }
-  async function dispatch(i: RecordIntent, p: StudioProvider): Promise<StudioResponse> {
+  async function dispatch(i: RecordIntent, p: StudioProvider, beforeWrite?: () => void): Promise<StudioResponse> {
     try {
       const call = unpack(i, epoch)
       const pack = await load(p)
@@ -526,6 +527,23 @@ export function studios(
             { ...state, services: serviceInfo(pack) },
             earlier && ((id) => earlier.preview(id, state.assets)),
           )
+      let confirmedProject: unknown
+      if (beforeWrite) {
+        if (
+          call.method !== 'save' ||
+          call.base !== 0 ||
+          earlier ||
+          state.project ||
+          !plan ||
+          !('project' in plan) ||
+          plan.sources?.length ||
+          plan.accepted
+        )
+          fail('CHANGED')
+        confirmedProject = pack.parse(plan.project, state.assets)
+        if (!isDeepStrictEqual(confirmedProject, call.args)) fail('BAD_OUTPUT')
+        beforeWrite()
+      }
       const db = open(p, pack, true)!
       if (plan && 'append' in plan) {
         const controller = tasks.reserve(i, true)
@@ -593,7 +611,9 @@ export function studios(
         if (db.head().revision !== call.base) fail('CONFLICT')
         if (move) db.change(call.base, { move })
         else if (plan && 'project' in plan) {
-          db.change(call.base, { data: pack.parse(plan.project, state.assets) })
+          db.change(call.base, {
+            data: beforeWrite ? confirmedProject : pack.parse(plan.project, state.assets),
+          })
           if (plan.accepted) {
             const job = state.jobs.find((j) => j.id === plan.accepted)
             if (!job || job.base !== call.base || job.phase !== 'ready') fail('CHANGED')
@@ -729,7 +749,35 @@ export function studios(
     }
     return all
   }
+  function creation(s: Snapshot) {
+    return (s.studios ?? []).flatMap((p) => {
+      const review = host.review(p.id)?.create
+      if (!review) return []
+      const reason = !p.enabled ? '已停用' : !p.ready ? '未就绪' :
+        p.data === 'read' ? '只读' : p.saved ? '已有工程' : undefined
+      return [{
+        provider: p,
+        name: p.action + '_create',
+        description: review.description,
+        reason,
+        async prepare(text: string, previous: string | undefined, signal: AbortSignal) {
+          const live = host.lookup(p.generation)
+          if (live.kind !== 'studio' || reason) fail('DENIED')
+          const pack = await load(live)
+          assertLive(live, p.generation)
+          if (!pack.create) fail('DENIED')
+          const output = await pack.create(text, {
+            previous,
+            ask: (system, prompt) => askPi(prompt, signal, { kind: 'chat', system, onText() {} }),
+          })
+          if ('question' in output) return output
+          return { ...output, project: pack.parse(output.project, []) }
+        },
+      }]
+    })
+  }
   return {
+    creation,
     diagnose,
     checkDraft(generation: string, base: number) {
       const p = host.lookup(generation)

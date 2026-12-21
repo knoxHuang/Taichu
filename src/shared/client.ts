@@ -129,7 +129,8 @@ function exchange(
             !view ||
             request.approval === 'chat' ||
             (!plainMessage(request) && !request.picks?.includes('/tools')) ||
-            !['read', 'review', 'apply'].includes(data.editor.phase)
+            !['read', 'review', 'apply', 'create'].includes(data.editor.phase) ||
+            (data.editor.phase === 'create' && request.discover !== true)
           ) {
             socket.destroy()
             return

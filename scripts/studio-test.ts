@@ -139,6 +139,7 @@ if (import.meta.main) {
       // Probe the compiled, statically approved entry. Never dispatch a tool outside Core.
       const pack = await bundled.find((b) => b.id === id)?.studio?.()
       assert(pack, id)
+      if (review.create) assert.equal(typeof pack.create, 'function', id + ': create review')
       const sample = join('src/core/packs', id, 'check.json')
       if (!fs.existsSync(sample) || review.data === 'read') {
         if (process.argv.includes('--saved'))

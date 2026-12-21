@@ -72,6 +72,8 @@ useLayoutEffect(() => {
 }, [register, item, position, state.revision, draftRevision, locked, busy, conflict])
 ```
 
+Host 7 支持从首页对话发起首次保存。经审核的包声明 `create.description`，并实现可选的 `StudioPack.create`。准备完成后返回工程数据和确认摘要，交由宿主确认、保存和回读。[契约说明](Taichu-Studio-SDK.md#host-7-的首页新建工程)。
+
 Host 6 支持在受审属性上声明可选的 `aliases`（最多 12 个不重复的单行别名，每个最多 40 字符）和 `deltaUnit`（相对调整的显示单位，最多 40 字符）。例如属性 `{"id":"gain","label":"原声音量","aliases":["原声","音量"],"unit":"%","deltaUnit":"个百分点","scale":1,"min":0,"max":200,"description":"调整原声"}`。增减单位与目标单位使用同一 scale。声明任一新字段时递增 release，设置 `minHost: 6`。未声明时使用原有标签和单位。多个属性共用的别名或单位不能单独确定目标。
 
 首次保存后，宿主按可见性和授权提供注册函数。target 使用稳定对象 ID（字母、数字、下划线、点、斜线或短横线，1 至 128 字符）。label 用简短单行名称，最长 80 字符，会随对话保存。可选 recent 填写最近手调的属性 id。每次本地编辑更新不可变草稿或递增 draftRevision。依赖项须稳定。返回注销函数，切换对象或改回原值也要重新注册。apply 复用手动校验并同步更新 React 草稿。undo 恢复应用前的状态。两者不保存、不发布。

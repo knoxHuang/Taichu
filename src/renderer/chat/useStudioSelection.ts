@@ -8,6 +8,7 @@ type Selection = StudioSelection & { generation: string }
 type Decision = {
   id: string
   summary: string
+  kind: 'preview' | 'create'
   live: () => boolean
   decide: (accept: boolean) => void
 }
@@ -58,11 +59,12 @@ export function useStudioSelection() {
   useLayoutEffect(() => {
     if (decision && !decision.live()) decision.decide(false)
   })
-  function request(id: string, summary: string, live: () => boolean) {
+  function request(id: string, summary: string, live: () => boolean, kind: Decision['kind'] = 'preview') {
     return new Promise<EditorResult>((resolve) => {
       const item: Decision = {
         id,
         summary,
+        kind,
         live,
         decide(accept) {
           review((old) => (old === item ? undefined : old))
