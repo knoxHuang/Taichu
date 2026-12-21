@@ -51,12 +51,13 @@ export function echoedQuestion(text: string, reply: string) {
 export function recentHistory(history: ChatTurn[]) {
   let truncated = false
   // Bound the context by whole pairs. Never silently replay file contents.
-  const recent: { user: string; assistant?: string }[] = []
+  const recent: { user: string; assistant?: string; stopped?: true }[] = []
   let remaining = 8000 - 2 // Reserve the JSON array brackets.
   for (const turn of history.slice(-6).reverse()) {
     const pair = {
       user: turn.text,
       assistant: echoedQuestion(turn.text, turn.reply) ? undefined : turn.reply,
+      stopped: turn.stopped,
     }
     remaining -= JSON.stringify(pair).length + (recent.length ? 1 : 0) // Comma between pairs.
     if (remaining < 0) {

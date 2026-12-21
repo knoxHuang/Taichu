@@ -41,6 +41,7 @@ export function parse(raw: string): Manifest {
           (name: unknown) => typeof name !== 'string' || !name || name.length > 255,
         ) ||
         (turn.plan !== undefined && turn.plan !== true) ||
+        (turn.stopped !== undefined && turn.stopped !== true) ||
         (turn.tags !== undefined &&
           (!Array.isArray(turn.tags) ||
             !turn.tags.length ||
@@ -50,8 +51,9 @@ export function parse(raw: string): Manifest {
                 typeof tag !== 'string' || tag.length > 260 || !/^(?:[$@].+|\/compact)$/.test(tag),
             ) ||
             (turn.tags.includes('/compact') &&
-              (turn.tags.length !== 1 || turn.plan || turn.files.length)))) ||
-        Object.keys(turn).length !== 5 + Number(!!turn.plan) + Number(!!turn.tags)
+              (turn.tags.length !== 1 || turn.plan || turn.stopped || turn.files.length)))) ||
+        Object.keys(turn).length !==
+          5 + Number(!!turn.plan) + Number(!!turn.tags) + Number(!!turn.stopped)
       )
         fail('INVALID')
       ids.add(turn.id)

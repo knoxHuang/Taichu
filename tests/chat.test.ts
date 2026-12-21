@@ -59,6 +59,8 @@ test('Chat: legacy workspace remains readable, damaged turns cannot be loaded', 
   for (const turns of [
     [turn, turn],
     [{ ...turn, reply: '' }],
+    [{ ...turn, stopped: false }],
+    [{ ...turn, stopped: true, tags: ['/compact'] }],
     [{ ...turn, files: [{ name: 'secret', text: 'raw' }] }],
     {},
   ]) {
@@ -73,6 +75,7 @@ test(
   async (t) => {
     const f = fixture(t)
     const bodies: string[] = []
+    let partial = ''
     let append!: (text: string) => void
     const server = createServer(async (req, res) => {
       let body = ''
@@ -94,7 +97,10 @@ test(
         }) +
         '\n\n'
       if (bodies.length === 1) {
-        append = (text) => res.write(chunk(text, null))
+        append = (text) => {
+          partial += text
+          res.write(chunk(text, null))
+        }
         append('未完成的回复')
         return
       }
@@ -198,35 +204,48 @@ test(
       assert.equal(f.manifest().turns, undefined)
       assert.ok(await input.evaluate((el) => el === document.activeElement))
       await input.press('Escape')
-      await page.getByRole('status').filter({ hasText: '已停止回复' }).waitFor()
-      assert.equal(await page.locator('.chatError').getByRole('button').count(), 1)
+      await log.getByText('已停止', { exact: true }).waitFor()
       assert.ok(await input.evaluate((el) => el === document.activeElement))
-      assert.equal(await input.inputValue(), '第一轮问题')
-      assert.equal(f.manifest().turns, undefined)
-      await hit('重试')
+      assert.equal(await input.inputValue(), '')
+      assert.equal(await page.locator('.chatError').count(), 0)
+      assert.deepEqual(await log.locator('.answer').allTextContents(), [partial])
+      const stopped = f.manifest().turns
+      assert.equal(stopped.length, 1)
+      assert.equal(stopped[0].stopped, true)
+      assert.equal(stopped[0].reply, partial)
+      assert.deepEqual(stopped[0].files, ['reference.txt'])
+      await input.fill('根据补充资料续写')
+      const [extra] = await Promise.all([page.waitForEvent('filechooser'), input.press('Meta+u')])
+      await extra.setFiles({
+        name: 'extra.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('补充原文'),
+      })
+      await page.locator('.refs').getByText('extra.txt').waitFor()
+      await input.press('Enter')
       await page
         .getByRole('alert')
         .filter({ hasText: /本地 Pi 未配置或未返回有效结果/ })
         .waitFor()
       assert.ok(await input.evaluate((el) => el === document.activeElement))
-      assert.equal(f.manifest().turns, undefined)
+      assert.deepEqual(f.manifest().turns, stopped)
       await hit('Agent 设置')
       await page.getByRole('heading', { name: 'Agent', exact: true }).waitFor()
       await hit('返回工作台')
-      await page.locator('.refs').getByText('reference.txt').waitFor()
-      assert.equal(await input.inputValue(), '第一轮问题')
+      await page.locator('.refs').getByText('extra.txt').waitFor()
+      assert.equal(await input.inputValue(), '根据补充资料续写')
       assert.equal(bodies.length, 2)
       await hit('重试')
-      await page.getByText('1 轮', { exact: true }).waitFor()
+      await page.getByText('2 轮', { exact: true }).waitFor()
       assert.ok(await input.evaluate((el) => el === document.activeElement))
-      assert.deepEqual(f.manifest().turns[0].files, ['reference.txt'])
-      assert.doesNotMatch(fs.readFileSync(f.file, 'utf8'), /仅限本轮|未完成的回复/)
+      assert.deepEqual(f.manifest().turns[1].files, ['extra.txt'])
+      assert.doesNotMatch(fs.readFileSync(f.file, 'utf8'), /仅限本轮|补充原文/)
       await input.fill('接着写')
       await input.press('Enter')
-      await page.getByText('2 轮', { exact: true }).waitFor()
+      await page.getByText('3 轮', { exact: true }).waitFor()
       const turns: ChatTurn[] = f.manifest().turns
-      assert.equal(turns.length, 2)
-      assert.equal(turns[0].thread, turns[1].thread)
+      assert.equal(turns.length, 3)
+      assert(turns.every((turn) => turn.thread === turns[0].thread))
       assert.equal(f.manifest().revision, 0)
       assert.equal(await page.locator('.messages').count(), 1)
       assert.deepEqual(
@@ -248,12 +267,19 @@ test(
       await input.press('Enter')
       await page.getByText('1 轮', { exact: true }).waitFor()
       assert.equal(bodies.length, 5)
-      assert.match(bodies[2], /仅限本轮的文件内容/)
+      assert.match(bodies[0], /仅限本轮的文件内容/)
+      for (const body of bodies.slice(1, 3)) {
+        assert.match(body, /补充原文/)
+        assert.doesNotMatch(body, /仅限本轮/)
+        const prompt = JSON.parse(body).messages.at(-1).content[0].text
+        const history = JSON.parse(prompt.match(/^本次对话历史：(.+)$/m)[1])
+        assert.deepEqual(history, [{ user: '第一轮问题', assistant: partial, stopped: true }])
+      }
       assert.match(bodies[3], /第一轮问题/)
       assert.match(bodies[3], /正式回复/)
-      assert.doesNotMatch(bodies[3], /仅限本轮|未完成的回复/)
-      assert.doesNotMatch(bodies[4], /第一轮问题|正式回复|仅限本轮/)
-      assert.equal(f.manifest().turns.length, 3)
+      assert.doesNotMatch(bodies[3], /仅限本轮|补充原文/)
+      assert.doesNotMatch(bodies[4], /第一轮问题|正式回复|仅限本轮|未完成的回复/)
+      assert.equal(f.manifest().turns.length, 4)
       assert.equal(await page.getByRole('button', { name: '设为创作目标' }).count(), 0)
       await hit('设置')
       const editor = page.getByRole('textbox', { name: '工作区指令' })
@@ -321,7 +347,9 @@ test(
     try {
       await offline.hit('第一轮问题')
       await offline.page.locator('.messages').waitFor()
+      await offline.page.getByText('已停止', { exact: true }).waitFor()
       assert.deepEqual(await offline.page.locator('.answer').allTextContents(), [
+        partial,
         '正式回复',
         '第二轮回复',
       ])

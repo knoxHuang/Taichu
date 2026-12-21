@@ -39,7 +39,8 @@ test(
           ],
         }) +
         '\n\n'
-      if (n === 1 || n === 4) {
+      if (n === 5) return res.flushHeaders()
+      if (n === 1 || n === 4 || n === 6 || n === 7) {
         res.write(chunk('正在写' + n, false))
         release = () => res.end(chunk('完成', true) + 'data: [DONE]\n\n')
       } else res.end(chunk('回复' + n, true) + 'data: [DONE]\n\n')
@@ -110,7 +111,35 @@ test(
       await p.getByText('恢复草稿').first().waitFor()
       assert.equal(await input.inputValue(), '另一个草稿')
       assert.equal(requests.length, 4)
-      assert.equal(f.manifest().turns.length, 3)
+      assert.equal(f.manifest().turns.length, 4)
+      assert.equal(f.manifest().turns[3].reply, '正在写4')
+      assert.equal(f.manifest().turns[3].stopped, true)
+      assert.equal(await p.getByText('恢复草稿').count(), 1)
+      await send('尚无正文')
+      for (let i = 0; i < 200 && requests.length < 5; i++) await sleep(20)
+      assert.equal(requests.length, 5)
+      assert.match(requests[4], /正在写4/)
+      await action.click()
+      await p.getByRole('status').filter({ hasText: '已停止回复' }).waitFor()
+      assert.equal(await input.inputValue(), '尚无正文')
+      assert.equal(f.manifest().turns.length, 4)
+      await send('继续起草')
+      await p.locator('.answer').getByText('正在写6').waitFor()
+      await send('只写结尾')
+      for (let i = 0; i < 100 && trace().split('steer queued').length < 3; i++) await sleep(20)
+      assert.equal(trace().split('steer queued').length, 3)
+      release()
+      await p.locator('.answer').getByText('正在写7').waitFor()
+      await action.click()
+      await p.getByText('6 轮', { exact: true }).waitFor()
+      assert.equal(await input.inputValue(), '')
+      const turns = f.manifest().turns
+      assert.equal(turns.length, 6)
+      assert.equal(turns[4].reply, '正在写6完成')
+      assert.equal(turns[4].stopped, undefined)
+      assert.equal(turns[5].text, '只写结尾')
+      assert.equal(turns[5].reply, '正在写7')
+      assert.equal(turns[5].stopped, true)
     } finally {
       await app.close()
     }

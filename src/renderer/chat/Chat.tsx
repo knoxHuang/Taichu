@@ -205,6 +205,7 @@ export function Messages({
               <Answer text={row.reply} />
             )}
           </div>
+          {'reply' in row && row.stopped && <small role="status">已停止</small>}
           {applied?.id === row.id && !pending && selection && (
             <button className="studioUndo" onClick={selection.undo}>
               <Undo2 />

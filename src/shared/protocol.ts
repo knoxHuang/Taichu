@@ -31,6 +31,7 @@ export type ChatTurn = {
   text: string
   files: string[]
   reply: string
+  stopped?: true
   plan?: true
 }
 export type ModelEndpoint = {

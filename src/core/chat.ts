@@ -5,11 +5,10 @@ import { agentTurn } from './agent/turn.ts'
 import type { OperationHost } from './operations.ts'
 import { editorCommand } from '../shared/editorCommand.ts'
 import { resolveContext } from './chatContext.ts'
-import { fail, validId, validApproval } from '../shared/protocol.ts'
+import { codeOf, fail, validId, validApproval } from '../shared/protocol.ts'
 import type {
   ChatRequest,
   ContextUsage,
-  UsageListener,
   StopChat,
   ThreadChange,
   Snapshot,
@@ -37,14 +36,14 @@ export function conversations(
     first: ReturnType<typeof output>
     next?: {
       request: ChatRequest
-      save: (reply: string) => void
-      onUsage: UsageListener
+      output: ReturnType<typeof output>
       resolve: () => void
       reject: (e: unknown) => void
       cleanup: () => void
     }
     saved: boolean
   }
+  const manualStop = Symbol('stopChat')
   const running = new Map<string, Run>()
   const questions = draftQuestions()
   // Keep readings only for this Core and model generation, outside workspace files.
@@ -52,20 +51,27 @@ export function conversations(
   function output(x: ChatRequest, stream: (delta: string) => void) {
     const question = /[?？]\s*$/u.test(x.text) ? questionKey(x.text) : ''
     let reading: ContextUsage | undefined
-    let prefix = ''
+    let text = ''
     let checking = !!question
     return {
       onUsage(value: ContextUsage | undefined) {
         reading = value
       },
       append(delta: string) {
+        text += delta
         if (!checking) return stream(delta)
-        prefix += delta
-        if (question.startsWith(questionKey(prefix))) return
+        if (question.startsWith(questionKey(text))) return
         checking = false
-        stream(prefix)
+        stream(text)
       },
-      save(reply: string, tags: string[] = []) {
+      save(result: string | typeof manualStop, tags: string[] = []) {
+        const stopped = result === manualStop
+        const reply = stopped ? text : result
+        if (stopped) {
+          // A possible question echo has not been shown. A partial summary cannot replace history.
+          if (checking || !text.trim()) fail('CANCELLED')
+          if (tags.includes('/compact')) tags = []
+        }
         if (echoedQuestion(x.text, reply)) fail('CHAT_ECHO')
         if (!reply.trim() || reply.length > 12000) fail('BAD_OUTPUT')
         if (
@@ -73,12 +79,13 @@ export function conversations(
           JSON.stringify([{ user: x.text, assistant: reply }]).length > 8000
         )
           fail('CHAT_COMPACT')
-        if (checking && prefix) stream(prefix)
+        if (checking && text) stream(text)
         store.appendTurn({
           id: x.id,
           thread: x.thread,
           text: x.text,
           reply,
+          ...(stopped ? { stopped: true as const } : {}),
           files: x.files.map((f) => f.name),
           ...(x.plan ? { plan: true as const } : {}),
           ...(tags.length ? { tags } : {}),
@@ -103,7 +110,7 @@ export function conversations(
         (r) => r.request.id === x.id || r.next?.request.id === x.id,
       )
       if (!active) fail('CHAT_CHANGED')
-      active.controller.abort()
+      active.controller.abort(manualStop)
       return
     }
     if (x.approval !== undefined && !validApproval(x.approval)) fail('APPROVAL')
@@ -189,8 +196,7 @@ export function conversations(
           request: x,
           resolve: () => resolve(undefined),
           reject,
-          save: follow.save,
-          onUsage: follow.onUsage,
+          output: follow,
           cleanup: () => signal.removeEventListener('abort', abort),
         }
       })
@@ -288,7 +294,7 @@ export function conversations(
           ? await agent.fromChat(selected, attempt)
           : undefined
       proposalCommand = proposed?.offer?.command
-      const reply =
+      const result =
         proposed?.reply ??
         (await askModel(
           chatPrompt(
@@ -305,17 +311,23 @@ export function conversations(
             kind: 'chat',
             system: chatSystem(s.agent),
             onText: run.first.append,
-            onUsage: (value) => (run.saved ? run.next : run.first)?.onUsage(value),
+            onUsage: (value) => (run.saved ? run.next?.output : run.first)?.onUsage(value),
             steer: plain(x) ? run.port : undefined,
           },
-        ))
-      if (attempt.aborted) fail('CANCELLED')
+        ).catch((error): typeof manualStop => {
+          if (attempt.reason !== manualStop || codeOf(error) !== 'CANCELLED') throw error
+          return manualStop
+        }))
+      if (attempt.aborted && (attempt.reason !== manualStop || signal.aborted || proposed))
+        fail('CANCELLED')
+      // The model can finish while its process is exiting. Keep only text already streamed.
+      const reply = attempt.aborted ? manualStop : result
       if (run.saved && run.next) {
-        run.next.save(reply)
+        run.next.output.save(reply)
         run.next.resolve()
       } else {
         run.first.save(reply, context.tags)
-        run.next?.reject(Error('CHAT_CHANGED'))
+        run.next?.reject(Error(reply === manualStop ? 'CANCELLED' : 'CHAT_CHANGED'))
       }
       return { offer: proposed?.offer, modelResponded: !proposed || !!proposed.offer || undefined }
     } catch (e) {
