@@ -54,7 +54,7 @@
   flex: 0 1 auto;
   min-height: 33px;
 }
-.workspaceList:has(.workspaceChoices:empty) {
+.workspaceList:has(.workspaceChoices:only-child:empty) {
   min-height: 0;
 }
 .workspaceChoices:empty {
@@ -147,6 +147,10 @@
 .sideScroll .sessions {
   min-height: 48px;
   flex: 1 1 85px;
+}
+.workspaceList .sessions {
+  min-height: 30px;
+  flex: 0 1 auto;
 }
 .nav .navsep {
   margin-block: 4px;

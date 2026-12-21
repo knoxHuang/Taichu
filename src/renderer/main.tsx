@@ -602,7 +602,7 @@ function App() {
     .filter(Boolean)
     .join(' · ')
   const [folded, setFolded] = useState<Set<string>>(() => new Set())
-  const expanded = !persistent || !folded.has(key)
+  const expanded = persistent ? !folded.has(key) : !threadSection.closed
   function toggleContents() {
     setFolded((old) => {
       const next = new Set(old)
@@ -739,6 +739,56 @@ function App() {
   const toolbar = !searching && collapsed && !inSettings && !focused && !inStudio
   const topPicker =
     !landing && !inSettings && !inStudio && (hidden || (!welcome && (!persistent || tab === 'home')))
+  const archiveButton = chatEntry && activePage('settings') && (
+    <button
+      className="icon"
+      aria-label="归档对话"
+      title="查看已归档的对话"
+      onClick={() => {
+        previousTab.current = tab
+        go('archive')
+      }}
+    >
+      <Archive />
+    </button>
+  )
+  const sessions = (
+    <div id="workspaceContents" className="sessions" hidden={!expanded || !hasContent} key={key}>
+      {chatEntry && !persistent && !!chat.threads.length && <small>临时对话</small>}
+      {persistent &&
+        saved.map(({ provider, title, view }) => (
+          <button
+            key={provider.id}
+            className="workspaceItem"
+            aria-pressed={inStudio && studioId === provider.id}
+            title={title}
+            disabled={!canOpen(provider)}
+            onClick={() => openCapability(provider)}
+          >
+            <FileText />
+            <span className="cut">{title}</span>
+            <small>{view.label}</small>
+          </button>
+        ))}
+      {persistent && items.length > 0 && (
+        <button className="workspaceItem" onClick={() => go('assets')}>
+          <Layers />
+          已发布产物<small>{items.length}</small>
+        </button>
+      )}
+      {chatEntry && (
+        <ThreadList
+          chat={chat}
+          busy={busy}
+          online={state.online}
+          home={tab === 'home'}
+          collapsed={hidden || compact || !expanded}
+          open={openChat}
+          actions={threads}
+        />
+      )}
+    </div>
+  )
   const turnCount = (!chat.pending || chat.turns.length > 0) && (
     <small className="turnCount">{chat.turns.length} 轮</small>
   )
@@ -988,7 +1038,7 @@ function App() {
                   {compact && !hidden && picker(true)}
                   {!hidden && !compact && (
                     <WorkspacePicker
-                      temporaryLabel={chatEntry ? '不使用工作区' : '临时工作区'}
+                      archive={persistent && archiveButton}
                       state={state}
                       busy={switching}
                       choose={choose}
@@ -1014,6 +1064,9 @@ function App() {
                               </strong>
                             )}
                             <WorkspaceMenu
+                              temporaryLabel={chatEntry ? '不使用工作区' : '临时工作区'}
+                              temporary={() => choose('temporary')}
+                              busy={switching}
                               records={() => show('工作区记录')}
                               instructions={
                                 activePage('settings')
@@ -1042,73 +1095,24 @@ function App() {
                               {state.online ? '暂无对话或工程' : '正在重新连接工作区'}
                             </small>
                           )}
+                          {sessions}
                         </>
                       )}
                     </WorkspacePicker>
                   )}
-                  {!compact && chatEntry && (
-                    <SectionTitle
-                      label="最近对话"
-                      id="workspaceContents"
-                      count={chat.threads.length}
-                      section={threadSection}
-                    >
-                      {activePage('settings') && (
-                        <button
-                          className="icon"
-                          aria-label="归档对话"
-                          onClick={() => {
-                            previousTab.current = tab
-                            go('archive')
-                          }}
-                        >
-                          <Archive />
-                        </button>
-                      )}
-                    </SectionTitle>
+                  {!compact && !persistent && chatEntry && (
+                    <>
+                      <SectionTitle
+                        label="最近对话"
+                        id="workspaceContents"
+                        count={chat.threads.length}
+                        section={threadSection}
+                      >
+                        {archiveButton}
+                      </SectionTitle>
+                      {sessions}
+                    </>
                   )}
-                  <div
-                    id="workspaceContents"
-                    className="sessions"
-                    hidden={
-                      compact || !expanded || !hasContent || (threadSection.closed && chatEntry)
-                    }
-                    key={key}
-                  >
-                    {chatEntry && !persistent && !!chat.threads.length && <small>临时对话</small>}
-                    {persistent &&
-                      saved.map(({ provider, title, view }) => (
-                        <button
-                          key={provider.id}
-                          className="workspaceItem"
-                          aria-pressed={inStudio && studioId === provider.id}
-                          title={title}
-                          disabled={!canOpen(provider)}
-                          onClick={() => openCapability(provider)}
-                        >
-                          <FileText />
-                          <span className="cut">{title}</span>
-                          <small>{view.label}</small>
-                        </button>
-                      ))}
-                    {persistent && items.length > 0 && (
-                      <button className="workspaceItem" onClick={() => go('assets')}>
-                        <Layers />
-                        已发布产物<small>{items.length}</small>
-                      </button>
-                    )}
-                    {chatEntry && (
-                      <ThreadList
-                        chat={chat}
-                        busy={busy}
-                        online={state.online}
-                        home={tab === 'home'}
-                        collapsed={hidden || compact || !expanded}
-                        open={openChat}
-                        actions={threads}
-                      />
-                    )}
-                  </div>
                 </div>
               </div>
               {searching && (

@@ -60,9 +60,15 @@ export function SectionTitle({
 export function WorkspaceMenu({
   records,
   instructions,
+  temporaryLabel,
+  temporary,
+  busy,
 }: {
   records: () => void
   instructions?: () => void
+  temporaryLabel: string
+  temporary: () => void
+  busy: boolean
 }) {
   const menu = useOverlay<true>(),
     root = useRef<HTMLDivElement>(null)
@@ -115,6 +121,17 @@ export function WorkspaceMenu({
               工作区指令
             </button>
           )}
+          <hr />
+          <button
+            disabled={busy}
+            onClick={() => {
+              menu.show(null)
+              temporary()
+            }}
+          >
+            <MessageSquare />
+            {temporaryLabel}
+          </button>
         </div>
       )}
     </div>
@@ -182,11 +199,11 @@ function CreateWorkspace({ state, busy, choose, cancel }: PickerProps & { cancel
 
 export function WorkspacePicker({
   state,
-  temporaryLabel,
+  archive,
   busy,
   choose,
   children,
-}: PickerProps & { temporaryLabel: string; children?: ReactNode }) {
+}: PickerProps & { archive?: ReactNode; children?: ReactNode }) {
   const section = useSection('taichu.spaces')
   const [creating, setCreating] = useState(false)
   const newSpace = useRef<HTMLButtonElement>(null)
@@ -200,6 +217,7 @@ export function WorkspacePicker({
   return (
     <>
       <SectionTitle label="工作区" count={state.recent.length} id="workspaceList" section={section}>
+        {archive}
         <button
           className="icon"
           disabled={busy}
@@ -225,20 +243,14 @@ export function WorkspacePicker({
       </SectionTitle>
       <div className="workspaceList" id="workspaceList" hidden={section.closed}>
         {creating && <CreateWorkspace state={state} busy={busy} choose={choose} cancel={cancel} />}
+        {children}
         <div className="workspaceChoices">
-          {children}
           {other.map((x) => (
             <button key={scope(x)} title={x.directory} disabled={busy} onClick={() => choose(x)}>
               <Folder />
               <span className="cut">{nameOf(x)}</span>
             </button>
           ))}
-          {state.snapshot && !state.temporary && (
-            <button disabled={busy} onClick={() => choose('temporary')}>
-              <MessageSquare />
-              {temporaryLabel}
-            </button>
-          )}
         </div>
       </div>
     </>

@@ -72,7 +72,7 @@ test('real workspace lists, pinned controls and groups', async (t) => {
       page.locator('aside').getByRole('button', { name, exact: true }).click()
     await nav('能力')
     assert.equal(await page.locator('.capLinks button').count(), 57)
-    assert.equal(await page.locator('.workspaceChoices > button').count(), 40)
+    assert.equal(await page.locator('.workspaceRow, .workspaceChoices > button').count(), 40)
     assert.equal(await page.locator('.threadRow').count(), 100)
     for (const [w, h] of [
       [1280, 800],
@@ -106,7 +106,7 @@ test('real workspace lists, pinned controls and groups', async (t) => {
       )
       await page.screenshot({ path: join(out, w + '.png'), scale: 'css', animations: 'disabled' })
     }
-    for (const name of ['能力列表', '工作区列表', '最近对话列表']) {
+    for (const name of ['能力列表', '工作区列表', 'workspace']) {
       await nav(name)
       assert.equal(await page.locator('dialog[open],.popup').count(), 0)
       await nav(name)
