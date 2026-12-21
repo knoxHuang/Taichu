@@ -355,7 +355,7 @@ export function Workflow({
         </small>
       </div>
       {!rows.length && (
-        <p>可在导演对话里起稿，或在资产页选择素材按顺序入剪。续写小说请在末尾空集导入下一卷。</p>
+        <p>可在太初 AI 里委托起稿，或在资产页选择素材按顺序入剪。续写小说请在末尾空集导入下一卷。</p>
       )}
       {rows
         .filter(

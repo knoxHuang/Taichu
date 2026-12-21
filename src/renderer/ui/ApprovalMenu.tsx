@@ -58,21 +58,14 @@ export function ApprovalMenu({
     const trigger = button.current!,
       popup = panel.current!
     const rect = trigger.getBoundingClientRect()
-    const owner = trigger.closest('.composer,.dd-input')
-    const area = owner?.getBoundingClientRect() ?? rect
+    const area = trigger.closest('.composer')?.getBoundingClientRect() ?? rect
     const max = window.innerHeight - 12
     const above = area.top - 48
     const below = max - area.bottom - 8
     const up = above >= Math.min(360, popup.scrollHeight + 2) || above >= below
     popup.style.maxHeight = Math.max(145, up ? above : below) + 'px'
     popup.style.left =
-      Math.max(
-        10,
-        Math.min(
-          innerWidth - popup.offsetWidth - 10,
-          owner?.matches('.dd-input') ? area.right - popup.offsetWidth : area.left,
-        ),
-      ) + 'px'
+      Math.max(10, Math.min(innerWidth - popup.offsetWidth - 10, area.left)) + 'px'
     popup.style.top =
       Math.max(
         38,

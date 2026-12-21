@@ -36,6 +36,7 @@ type Props = {
   newChat: () => void
   settings: () => void
   discard: () => void
+  studioControls?: import('react').ReactNode
 }
 export function Composer({
   chat,
@@ -47,6 +48,7 @@ export function Composer({
   discard,
   newChat,
   settings,
+  studioControls,
 }: Props) {
   const { state, models, agents } = connection
   const s = state.snapshot
@@ -106,6 +108,7 @@ export function Composer({
     !busy &&
     !chat.pending?.stopping &&
     !(chat.selected && chat.pending) &&
+    !chat.directorPending && (!chat.directing || chat.directing.ready) &&
     !shortcuts.active &&
     (!!text.trim() || compact)
   const wasPending = useRef(false)
@@ -199,6 +202,7 @@ export function Composer({
             ))}
         </div>
       )}
+      {studioControls}
       <div className="composeBlock">
         <ComposerBar
           controls={controls}
@@ -332,7 +336,11 @@ export function Composer({
             ref={field}
             maxLength={4000}
             placeholder={
-              chat.selected
+              chat.directorPending
+                ? '等待制作确认…'
+                : chat.directing
+                  ? '描述你想改哪一处…'
+                  : chat.selected
                 ? chat.pending
                   ? '等待本次操作结束…'
                   : '描述你想做的调整…'

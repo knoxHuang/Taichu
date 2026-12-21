@@ -37,6 +37,7 @@ export async function studioCall(
     base,
     file,
     link,
+    conversation: call.conversation,
   })
   if (input.length > 900000) fail('INPUT_LIMIT')
   const intent = {

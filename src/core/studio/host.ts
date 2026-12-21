@@ -18,6 +18,7 @@ import {
   fail,
   codeOf,
   errors,
+  validId,
   type Snapshot,
   type RecordIntent,
   type Result,
@@ -71,8 +72,15 @@ function unpack(i: RecordIntent, epoch: string): StudioInput {
     !c ||
     typeof c !== 'object' ||
     Object.keys(c).some(
-      (k) => !['method', 'base', 'args', 'file', 'epoch', 'command', 'link'].includes(k),
+      (k) => !['method', 'base', 'args', 'file', 'epoch', 'command', 'link', 'conversation'].includes(k),
     ) ||
+    (c.conversation !== undefined &&
+      (!c.conversation ||
+        !validId(c.conversation.thread) ||
+        (c.conversation.after !== undefined && !validId(c.conversation.after)) ||
+        (c.conversation.attached !== undefined &&
+          (c.conversation.attached !== true || !c.conversation.after)) ||
+        Object.keys(c.conversation).some((key) => !['thread', 'after', 'attached'].includes(key)))) ||
     !/^[a-z][a-zA-Z0-9]{0,39}$/.test(c.method) ||
     !Number.isSafeInteger(c.base) ||
     c.base < 0 ||
@@ -427,6 +435,7 @@ export function studios(
           call.method === 'checkDelivery' ? 'deliver' : call.method,
           call.args,
           call.file,
+          ...(call.conversation ? [call.conversation] : []),
         ]),
       )
       if (p.data && (call.method === 'deliver' || call.method === 'checkDelivery')) {
@@ -647,6 +656,8 @@ export function studios(
             phase: 'queued',
             progress: 0,
             provider: task.provider,
+            conversation: call.conversation ??
+              (task.retryOf ? state.jobs.find((j) => j.id === task.retryOf)?.conversation : undefined),
             recipe: task.recipe,
             retryOf: task.retryOf,
             cost: 0,

@@ -49,6 +49,7 @@ async function session(t) {
     })
     const page = await app.firstWindow()
     page.setDefaultTimeout(35000)
+    page.on('pageerror', (error) => t.diagnostic(error.message))
     await page.locator('.online').waitFor()
     return page
   }
@@ -60,7 +61,8 @@ async function session(t) {
       await app.evaluate(({ dialog }) => {
         const original = dialog.showMessageBox
         dialog.showMessageBox = (window, options) => {
-          if (!options.buttons?.includes('制作草片')) return original(window, options)
+          if (!options.buttons?.some((label) => ['制作草片', '生成提案'].includes(label)))
+            return original(window, options)
           globalThis.roughApproval = options
           return new Promise((resolve) => { globalThis.decideRough = resolve })
         }
@@ -75,7 +77,10 @@ async function session(t) {
       assert.fail('未收到制作确认')
     },
     approveProduction: (response) => app.evaluate((_, choice) => {
-      globalThis.decideRough({ response: choice, checkboxChecked: false })
+      const decide = globalThis.decideRough
+      delete globalThis.roughApproval
+      delete globalThis.decideRough
+      decide({ response: choice, checkboxChecked: false })
     }, response),
     read: (id) => f.cli('studio', f.dir, id, '{"method":"state"}'),
     async saveManually(id, project) {
@@ -161,7 +166,10 @@ async function createForRough(w) {
   await review(page).getByText(/另行确认制作本机有声草片/).waitFor()
   assert.deepEqual((await w.read('videopack')).jobs, [])
   await review(page).getByRole('button', { name: '确认创建' }).click()
-  await page.locator('.studioSurface:visible .vp-top').waitFor()
+  await page.locator('.studioSurface:visible .vp-top').waitFor().catch(async (error) => {
+    const body = (await page.locator('body').innerText()).slice(-1200)
+    throw new Error(body, { cause: error })
+  })
   await answer(page, '已创建并保存短剧制作工程')
   const saved = await w.read('videopack')
   assert.equal(saved.revision, 1)
@@ -176,15 +184,21 @@ test('rough from the same conversation', async (t) => {
   const w = await session(t)
   const { page } = w
   const saved = await createForRough(w)
-  const thread = w.manifest().turns.at(-1).thread
+  const initial = w.manifest().turns.at(-1)
+  const thread = initial.thread
+  assert.equal(await page.getByRole('textbox', { name: '对话消息', exact: true }).count(), 1)
+  assert.equal(await page.getByRole('textbox', { name: '导演消息', exact: true }).count(), 0)
   await w.approveProduction(1)
-  const ready = page.getByText('草片候选 · 尚未采用', { exact: true }).first()
+  const task = page.getByRole('log', { name: '对话记录' }).locator('.studioTaskCard').first()
+  await task.waitFor()
+  const ready = task.getByText('草片候选 · 尚未采用', { exact: true })
   const failed = page.locator('.dd-exchange .vp-error').first()
   await ready.or(failed).first().waitFor({ timeout: 120000 })
   if (!(await ready.isVisible())) assert.fail(await failed.textContent())
   const state = await w.read('videopack')
   const job = state.jobs.find((item) => item.method === 'produce' && item.phase === 'ready')
   assert(job?.media)
+  assert.deepEqual(job.conversation, { thread, after: initial.id, attached: true })
   assert.equal(job.target, saved.project.episodes[0].id)
   assert.equal(job.base, saved.revision)
   assert.equal(state.revision, saved.revision)
@@ -204,12 +218,45 @@ test('rough from the same conversation', async (t) => {
   ], { encoding: 'utf8' }))
   assert.deepEqual(probe.streams.map(({ codec_type }) => codec_type), ['video', 'audio'])
   assert(+probe.format.duration >= 3)
+  await task.getByRole('button', { name: '看草片', exact: true }).click()
   const playback = page.locator('.dd-stage video').first()
   await playback.waitFor({ timeout: 10000 })
   await playback.evaluate((video) => { video.muted = true })
   await page.getByTitle('播放整集', { exact: true }).first().click()
   await page.waitForFunction(() => document.querySelector('.dd-stage video')?.currentTime > 0.1)
+  await page.locator('.dd-canvas').getByRole('button', { name: '采用此版', exact: true }).waitFor()
   await screenshot(page, 'rough-playing')
+  await page.locator('.dd-shots button').first().click()
+  const target = page.getByLabel('导演目标', { exact: true })
+  assert.equal(await target.inputValue(), shots[0].id)
+  await page.getByRole('button', { name: '移除导演目标' }).click()
+  await page.getByRole('button', { name: '关联导演目标' }).click()
+  assert.equal(await target.inputValue(), shots[0].id)
+  await page.getByTitle('制作选项', { exact: true }).click()
+  await page.getByLabel('制作方式').selectOption('plan')
+  await page.getByLabel('仅允许修改镜名').check()
+  await send(page, '把当前第 1 镜改名为「潮声」，只改镜名。')
+  assert.equal((await w.productionPrompt()).message, '委托本机导演拟定方案？')
+  await w.approveProduction(1)
+  const followUp = page.getByRole('log', { name: '对话记录' }).locator('.studioTaskCard').nth(1)
+  await followUp.getByText('修改候选 · 尚未采用', { exact: true }).waitFor({ timeout: 60000 })
+  const changed = (await w.read('videopack')).jobs.find((j) =>
+    j.method === 'produce' && j.id !== job.id && j.phase === 'ready',
+  )
+  assert.equal(changed.recipe.request.focus, shots[0].id)
+  assert.deepEqual(changed.conversation, { thread, after: initial.id })
+  assert.equal(changed.output.candidate.episodes[0].shots[0].title, '潮声')
+  await page.getByRole('button', { name: '助手', exact: true }).click()
+  await page.getByRole('heading', { name: '导演助手' }).waitFor()
+  assert.equal(await page.getByRole('textbox', { name: '创作要求', exact: true }).count(), 0)
+  await send(page, '只分析当前镜头的画面动作，不修改工程。')
+  const analysis = page.getByRole('log', { name: '对话记录' }).locator('.studioTaskCard').nth(2)
+  await analysis.getByRole('status').waitFor({ timeout: 30000 })
+  await analysis.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden', timeout: 30000 })
+  const observation = (await w.read('videopack')).jobs.find((j) => j.method === 'direct')
+  assert.equal(observation.phase, 'ready', observation.detail)
+  assert.equal(observation.conversation.thread, thread)
+  assert.equal(observation.output.edits.length, 0)
   await page.getByRole('button', { name: '分镜', exact: true }).click()
   const field = page.getByLabel('时长 · 秒', { exact: true })
   await field.fill('6')

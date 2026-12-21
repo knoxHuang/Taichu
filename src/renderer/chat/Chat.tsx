@@ -1,6 +1,7 @@
 import type { Chat } from './useChat.ts'
 import { Answer, CopyButton } from './Markdown.tsx'
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import type { StudioConversationItem } from '../ui/StudioSlot.tsx'
 import {
   Paperclip,
   Lightbulb,
@@ -68,8 +69,12 @@ export function Messages({
   chat,
   propose,
   save,
+  studioItems = [],
+  studioHistory = [],
 }: {
   chat: Chat
+  studioItems?: StudioConversationItem[]
+  studioHistory?: StudioConversationItem[]
   propose?: (t: string) => void
   save?: (id: string) => void
 }) {
@@ -99,7 +104,7 @@ export function Messages({
     observer.observe(panel)
     if (request && panel.lastElementChild) observer.observe(panel.lastElementChild)
     return () => observer.disconnect()
-  }, [request, turns.length])
+  }, [request, turns.length, studioItems])
   const rows = streaming
     ? [
         ...turns,
@@ -114,6 +119,13 @@ export function Messages({
         },
       ]
     : turns
+  const cards = (items: StudioConversationItem[]) => items.map((item) => (
+    <article className="studioConversationItem" key={'task:' + item.id}>
+      {item.text && <div className="promptRow"><div className="question">{item.text}</div></div>}
+      {item.content}
+    </article>
+  ))
+  const rowIds = new Set(rows.map((row) => row.id))
   return (
     <div
       className="messages"
@@ -135,7 +147,8 @@ export function Messages({
         viewport.current.top = el.scrollTop
       }}
     >
-      {rows.map((row) => (
+      {cards(studioItems.filter((item) => !item.conversation?.after))}
+      {rows.flatMap((row) => [
         <article key={row.id} className={'stream' in row ? 'streaming' : undefined}>
           <div className="promptRow">
             <div className="question">
@@ -234,8 +247,16 @@ export function Messages({
               }
             />
           )}
-        </article>
-      ))}
+        </article>,
+        ...cards(studioItems.filter((item) => item.conversation?.after === row.id)),
+      ])}
+      {cards(studioItems.filter((item) => item.conversation?.after && !rowIds.has(item.conversation.after)))}
+      {!!studioHistory.length && (
+        <details className="studioConversationHistory">
+          <summary>本集其他制作记录</summary>
+          {cards(studioHistory)}
+        </details>
+      )}
     </div>
   )
 }

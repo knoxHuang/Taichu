@@ -1,5 +1,7 @@
 import type { ChatResult } from '../../desktop/bridge.ts'
 import { useStudioSelection } from './useStudioSelection.ts'
+import type { StudioConversation } from '../ui/StudioSlot.tsx'
+import type { StudioConversationRef } from '../../shared/studio.ts'
 import type { ActiveEditor } from '../ui/activeEditor.ts'
 import { supportsTools, canvasId, recentHistory } from '../../shared/chatContext.ts'
 import { useMemo, useState, useRef, useReducer, useLayoutEffect } from 'react'
@@ -52,7 +54,12 @@ type Pending = {
   review: (offer: Offer, text: string) => void
   creation?: {
     live: () => boolean
-    open: (generation: string, next: ChatResult['studioNext'], current: () => boolean) => void
+    open: (
+      generation: string,
+      next: ChatResult['studioNext'],
+      current: () => boolean,
+      conversation: StudioConversationRef,
+    ) => void
   }
   stopping?: boolean
 }
@@ -79,6 +86,7 @@ export function useChat(
   homeTarget: string | undefined,
   review: (offer: Offer, text: string) => void,
   creation?: Pending['creation'],
+  director?: StudioConversation,
 ) {
   const studio = useStudioSelection()
   const key = scope(s)
@@ -86,6 +94,7 @@ export function useChat(
   const [inputs, setInputs] = useState<Record<string, Input>>({})
   const drafts = useRef(inputs)
   const batches = useRef(new Map<string, Batch>())
+  const directorRequests = useRef(new Set<string>())
   const [, redraw] = useReducer((v: number) => v + 1, 0)
   const [held, setHeld] = useState<Record<string, Input[]>>({})
   const initial = useMemo(() => crypto.randomUUID(), [key])
@@ -149,6 +158,10 @@ export function useChat(
   const responding = (id: string) => batches.current.has(JSON.stringify([key, id]))
   const titles = useMemo(() => threadSummaries(s ?? {}, 'last'), [s?.turns, s?.threadMeta])
   const threads = new Map<string, { id: string; title: string; last?: string }>(titles)
+  for (const item of director?.items ?? []) {
+    const id = item.conversation?.thread
+    if (id && item.text && !threads.has(id)) threads.set(id, { id, title: item.text })
+  }
   function addDraft(k: string, title: string) {
     const [owner, id] = JSON.parse(k)
     if (owner === key && !threads.has(id)) threads.set(id, { id, title })
@@ -325,7 +338,9 @@ export function useChat(
         q.parent = first.id
         q.jobs.shift()
         if (!q.stopping && result.createdStudio && current.current === q.key && first.creation?.live())
-          first.creation.open(result.createdStudio, result.studioNext, () => current.current === q.key)
+          first.creation.open(result.createdStudio, result.studioNext, () => current.current === q.key, {
+            thread: first.thread, after: first.id, attached: true,
+          })
         if (result.offer) {
           if (current.current === q.key) first.review(result.offer, first.text)
           else
@@ -380,6 +395,9 @@ export function useChat(
     !textOnly &&
     s?.nativeTools
   const selected = attach ? studio.binding : undefined
+  const directing = director?.attached && !selected && !studio.detached && !textOnly &&
+    !input.plan && !input.picks.length && !input.files.length ? director : undefined
+  const directorPending = directorRequests.current.has(inputKey)
   function send(retryOf?: string, wait = false) {
     const source = retryOf ? turns.at(-1) : undefined
     const draft: Input = source
@@ -390,6 +408,19 @@ export function useChat(
     const compact = draft.picks.some((p) => p.item === '/compact')
     const payload = compact && !draft.text.trim() ? { ...draft, text: summaryPrompt } : draft
     if (!s?.chatEnabled || isArchived || !payload.text.trim()) return
+    if (directorRequests.current.has(inputKey)) return
+    if (directing && !retryOf) {
+      if (!directing.ready || batch) return
+      directorRequests.current.add(inputKey)
+      redraw()
+      void directing.send(payload.text, { thread, after: turns.at(-1)?.id }).then((sent) => {
+        if (sent && drafts.current[inputKey] === draft) put(inputKey, empty)
+      }).finally(() => {
+        directorRequests.current.delete(inputKey)
+        redraw()
+      })
+      return
+    }
     if (!s.modelGeneration)
       return edit(payload.text, payload.files, '当前 Core 不支持模型绑定，请重启工作区。')
     if (payload.picks.length && !s.shortcuts)
@@ -503,6 +534,8 @@ export function useChat(
   }
   return {
     studio,
+    directing,
+    directorPending,
     selected,
     thread,
     threads: Array.from(threads.values())
@@ -531,12 +564,15 @@ export function useChat(
         (pending.text !== summaryPrompt || !pending.request.picks?.includes('/compact'))
       )
         entries.unshift(pending.text)
-      return entries
+      const directorInputs = director?.items
+        .filter((item) => item.conversation?.thread === thread && !item.conversation.attached && item.text)
+        .map((item) => item.text!) ?? []
+      return [...directorInputs.reverse(), ...entries]
     },
     turns,
     input,
     pending,
-    inFlight: batches.current.size > 0,
+    inFlight: batches.current.size > 0 || directorRequests.current.size > 0,
     queued,
     responding,
     withdraw,

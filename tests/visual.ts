@@ -82,6 +82,9 @@ async function captureApp(root: string, expected?: string) {
         args: [
           join(root, 'dist/desktop/main.js'),
           dir,
+          // AppKit's automatic preference changes when mouse hardware or display state changes.
+          '-AppleShowScrollBars',
+          'Always',
           '--disable-gpu',
           '--force-device-scale-factor=1',
           '--disable-partial-raster',

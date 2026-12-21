@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
-import { ApprovalMenu } from '../ui/ApprovalMenu.tsx'
-import { useInputHistory } from '../ui/useInputHistory.ts'
-import { Sparkles, Check } from 'lucide-react'
-import { activeJob } from '../../shared/studio.ts'
+import { Check } from 'lucide-react'
+import type { StudioConversationItem } from '../ui/StudioSlot.tsx'
+import { activeJob, type StudioConversationRef } from '../../shared/studio.ts'
 import {
   scopes,
   editable,
@@ -13,22 +12,22 @@ import {
   type DirectorReply,
 } from '../../shared/video.ts'
 import type { Studio } from './useStudio.ts'
-import { Text, Field, Frames } from './Fields.tsx'
+import { Field, Frames } from './Fields.tsx'
 import { Thumb } from './Monitor.tsx'
 
-export function Director({ studio }: { studio: Studio }) {
-  const { e, p, selected: s, state, busy, perform } = studio
+export function useDirectorAssistant(studio: Studio, visible: boolean) {
+  const { selected: s, busy, perform } = studio
+  const p = studio.p!, e = studio.e!, state = studio.state!
   const [scope, choose] = useState<keyof typeof scopes>('shot')
   const [subject, focus] = useState('')
   const [field, permit] = useState<'read' | keyof typeof editable>('read')
-  const [instruction, type] = useState('')
   const textOnly = studio.approval?.mode === 'chat'
   const history =
     state?.jobs.filter(
       (j) => j.method === 'direct' && j.target === e?.id && j.recipe?.request?.chat !== 'desk',
     ) ?? []
   const automatic =
-    studio.approval?.mode === 'full' &&
+    visible && studio.approval?.mode === 'full' &&
     scope === 'shot' &&
     !['seconds', 'delay', 'read'].includes(field)
   const binding = JSON.stringify([
@@ -37,7 +36,7 @@ export function Director({ studio }: { studio: Studio }) {
     s?.id,
     scope,
     field,
-    instruction,
+    visible,
     studio.visible,
   ])
   const [pending, setPending] = useState<{ binding: string; job: string }>()
@@ -70,21 +69,9 @@ export function Director({ studio }: { studio: Studio }) {
         if (result) studio.warn('已应用单镜文字修改，可撤销。')
       })
   }, [pending, history, binding, busy, studio.draft, studio.conflict])
-  async function submit() {
-    const reply = await perform(
-      'direct',
-      textOnly
-        ? { episode: e!.id, chat: 'assistant', instruction }
-        : { ...selection, field, instruction },
-    )
-    if (automatic && reply?.job && live.current === binding && !reply.replayed)
-      setPending({ job: reply.job, binding })
-  }
-  const browse = useInputHistory(instruction, type, () => history.map((j) => j.recipe?.brief ?? ''))
   const selected = e && timeline(e).find((x) => x.shot.id === s?.id)
   const [start, begin] = useState(selected?.start ?? 0)
   const [end, finish] = useState(selected?.end ?? 0)
-  if (!p || !e || !state) return null
   const people = scope === 'cast' ? p.cast : scope === 'location' ? p.locations : undefined
   const selection = {
     episode: e.id,
@@ -100,13 +87,23 @@ export function Director({ studio }: { studio: Studio }) {
     !!state.services?.model &&
     !busy &&
     !studio.conflict &&
-    instruction.trim() &&
+    !working &&
     (textOnly ||
       (range.length > 0 &&
         range.length <= 40 &&
         (field === 'read' || !!editableRows.length) &&
         (scope !== 'range' || end > start)))
-  return (
+  async function submit(instruction: string, conversation: StudioConversationRef) {
+    if (!ready || instruction.trim().length > 1600) {
+      if (instruction.trim().length > 1600) studio.warn('导演助手一次最多接收 1600 字。')
+      return false
+    }
+    const reply = await perform('direct', { ...selection, field, instruction }, conversation)
+    if (automatic && reply?.job && live.current === binding && !reply.replayed)
+      setPending({ job: reply.job, binding })
+    return !!reply?.job
+  }
+  const panel = (
     <div className="vp-form">
       <div className="vp-toolbar">
         <h2>导演助手</h2>
@@ -117,7 +114,7 @@ export function Director({ studio }: { studio: Studio }) {
         <p>只发送本条文字，不发送镜头资料或修改工程。</p>
       ) : (
         <>
-          <p>下方范围只用于文字建议。要重拍、合成或审片，请展开导演对话并核对目标。</p>
+          <p>设置分析范围和允许建议修改的字段，然后在太初 AI 里发送消息。重拍或合成可在导演台委托。</p>
           <div className="vp-pair">
             <Field title="查看范围">
               <select
@@ -197,66 +194,21 @@ export function Director({ studio }: { studio: Studio }) {
           </div>
         </>
       )}
-      <Text
-        title="创作要求"
-        rows={3}
-        max={1600}
-        placeholder={
-          textOnly
-            ? '和导演助手讨论想法…'
-            : field === 'read'
-              ? '检查前后镜的服装设定和动作衔接。'
-              : '例如，将第 4 镜延长 1 秒，保留其他镜头。'
-        }
-        value={instruction}
-        onChange={type}
-        onKeyDown={browse}
-      />
-      <div className="vp-toolbar">
-        <ApprovalMenu
-          disabled={busy}
-          rule={
-            textOnly ? '仅对话' : automatic ? '自动改稿' : field === 'read' ? '仅分析' : '提案待审'
-          }
-          details={
-            textOnly
-              ? '只发送本条文字。'
-              : automatic
-                ? '仅对本次选中的单镜文字字段生效。'
-                : field === 'read'
-                  ? '分析选定范围的文字资料，不改稿。'
-                  : '修改工程前需要你采纳建议。'
-          }
-        />
-        <small>
-          {textOnly
-            ? '只回复文字。'
-            : automatic
-              ? '将自动应用本镜文字修改，可撤销。'
-              : field === 'read'
-                ? '仅分析文字，不改稿。'
-                : '先看差异，再决定是否应用。'}
-        </small>
-        <div className="grow" />
-        {working ? (
-          <button onClick={() => void perform('cancel', { id: working.id })}>停止</button>
-        ) : (
-          <button className="primary" disabled={!ready} onClick={() => void submit()}>
-            <Sparkles />
-            {textOnly ? '发送' : automatic ? '生成并应用' : field === 'read' ? '分析' : '生成建议'}
-          </button>
-        )}
-      </div>
-      {history.map((j) => {
+    </div>
+  )
+  const items: StudioConversationItem[] = history.map((j) => {
         const reply = j.output as DirectorReply | undefined
         const stale = !!studio.draft || state.revision !== j.base
-        return (
-          <div className="vp-card" key={j.id}>
+        return {
+          id: j.id,
+          created: j.created,
+          conversation: j.conversation,
+          text: j.recipe?.brief,
+          content: <div className="studioTaskCard">
             <small>
               {j.label} · R{j.base} · {new Date(j.created).toLocaleTimeString()}
             </small>
-            <b>{j.recipe?.brief}</b>
-            <p className={j.phase === 'failed' ? 'vp-error' : undefined}>
+            <p role="status" className={j.phase === 'failed' ? 'vp-error' : undefined}>
               {j.adoptedRevision ? '已应用 · R' + j.adoptedRevision : (reply?.answer ?? j.detail)}
             </p>
             {reply?.edits.map((edit) => (
@@ -268,6 +220,7 @@ export function Director({ studio }: { studio: Studio }) {
                 <div>新　{edit.after === '' ? '空' : edit.after}</div>
               </div>
             ))}
+            {activeJob(j) && <button onClick={() => void perform('cancel', { id: j.id })}>停止</button>}
             {!!reply?.edits.length && !j.adoptedRevision && (
               <>
                 <small>
@@ -286,9 +239,9 @@ export function Director({ studio }: { studio: Studio }) {
                 </button>
               </>
             )}
-          </div>
-        )
-      })}
-    </div>
-  )
+          </div>,
+        }
+  })
+  const label = scopes[scope] + ' · ' + (scope === 'shot' ? s?.title ?? '请选择镜头' : e.name)
+  return { panel, items, ready, submit, label }
 }

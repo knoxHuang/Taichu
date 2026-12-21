@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { join } from 'node:path'
 
 // Tests use a private source copy. Builds always regenerate the compiled list in dist.
-export const studioHostVersion = 8
+export const studioHostVersion = 9
 export function bundleActions(root: string, names: (string | StudioReview)[], compiled = false) {
   const out = join(root, compiled ? 'dist/core' : 'src/core')
   const extension = compiled ? 'js' : 'ts'

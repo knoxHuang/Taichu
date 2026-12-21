@@ -54,6 +54,13 @@ export function turnInfo(chat: Chat, s: Snapshot | undefined, connected: boolean
       readOnlyTools(text) ? '只读工具' : '修改前确认',
       '只提供当前选区的获准属性。改动需在对话中确认，可撤销，不自动保存。',
     )
+  if (chat.directing)
+    return result(
+      'proposal',
+      chat.directing.label,
+      '导演委托',
+      '按当前目标和制作选项提交。需要批准时会先显示范围，生成的候选由你决定是否采用。',
+    )
   const explicit = editorCommand(request, s)
   if (native)
     return readOnlyTools(text, explicit)

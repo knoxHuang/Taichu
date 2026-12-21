@@ -70,7 +70,9 @@ export type JobPhase =
   | 'failed'
   | 'cancelled'
   | 'unknown'
+export type StudioConversationRef = { thread: string; after?: string; attached?: true }
 export type StudioJob = {
+  conversation?: StudioConversationRef
   id: string
   command: string
   created: number
@@ -122,6 +124,7 @@ export type StudioScope = {
   id: string
 }
 export type StudioCall = {
+  conversation?: StudioConversationRef
   method: string
   args?: unknown
   command: string

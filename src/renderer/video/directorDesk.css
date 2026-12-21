@@ -1,29 +1,78 @@
 .dd {
   display: grid;
-  --default-chat: clamp(300px, 31%, 440px);
-  grid-template-columns: minmax(0, 1fr) clamp(
-    244px, var(--director-width, var(--default-chat)), min(600px, 100% - 320px)
-  );
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
   flex: 1;
   background: #111516;
   --accent: #a2ebcb;
   --chosen: #9bf4ca17;
 }
-.dd-chat,
+.directorControls {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 7px;
+}
+.directorControls > .line {
+  flex-wrap: wrap;
+}
+.directorControls select {
+  max-width: 100%;
+}
+.directorControls input[type='number'] {
+  width: 5em;
+}
+.directorControls .dd-more {
+  max-height: min(50vh, 340px);
+  overflow-y: auto;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 9px;
+}
+.directorControls .dd-options {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.studioTaskCard {
+  margin-top: 7px;
+  border: 1px solid var(--line);
+  background: var(--side);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.studioTaskCard .dd-by {
+  flex-wrap: wrap;
+}
+.studioTaskCard progress {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+  accent-color: var(--accent);
+}
+.studioTaskCard .dd-result {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 6px 0;
+}
+.studioTaskCard .dd-pending {
+  display: block;
+  margin: 6px 0;
+}
+.studioConversationHistory > summary,
+.studioTaskDetails > summary {
+  cursor: pointer;
+}
 .dd-canvas {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
 }
-.dd-chat {
-  background: #191d1e;
-  border-left: 1px solid var(--line);
-}
 .dd .dd-bar,
 .dd-controls,
-.dd-tools,
 .dd-by,
 .dd .dd-bar > strong,
 .dd .dd-controls > div {
@@ -57,19 +106,12 @@
 .dd-empty > svg {
   color: var(--accent);
 }
-.dd-history,
 .dd-doc {
   padding: 16px;
   overflow: auto;
   flex: 1;
   min-height: 0;
 }
-.dd-history {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-.dd-history p,
 .dd-doc p {
   font-size: 14px;
   color: #d4dcd9;
@@ -78,21 +120,6 @@
 }
 .dd-exchange {
   flex: none;
-}
-.dd-you {
-  width: fit-content;
-  margin: 0 0 18px auto;
-  max-width: 95%;
-  border-radius: 15px 15px 4px 15px;
-  background: #2b3031;
-  color: #f4f6f5;
-  font-size: 14px;
-  line-height: 1.7;
-  padding: 10px 14px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 190px;
-  overflow: auto;
 }
 .dd-result {
   background: #202526;
@@ -141,58 +168,6 @@
 .dd .dd-actions button,
 .dd .dd-result button {
   font-size: 12px;
-}
-.dd-write {
-  padding: 8px 13px 13px;
-  flex: none;
-}
-.dd-input {
-  background: #24292a;
-  border: 1px solid var(--frame, var(--rim));
-  border-radius: 16px;
-  padding: 9px 10px;
-}
-.dd-input:focus-within {
-  border-color: #7dc0a5;
-}
-.dd-input textarea {
-  width: 100%;
-  min-height: 40px;
-  max-height: 100px;
-  outline: 0;
-  resize: vertical;
-  font-size: 14px;
-  padding: 7px 3px;
-}
-.dd-input select,
-.dd-input button {
-  padding: 3px;
-  min-height: 26px;
-  background: transparent;
-  color: var(--sub);
-  font-size: 12px;
-  border: 0;
-}
-.dd-input > .vp-toolbar select {
-  color: var(--accent);
-  max-width: 85%;
-  background: var(--chosen);
-}
-.dd-input .vp-toolbar input {
-  width: 35%;
-  min-height: 24px;
-}
-.dd-tools {
-  gap: 3px;
-  flex-wrap: wrap;
-}
-.dd-input .dd-go {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  margin-left: auto;
-  color: #0d342a;
-  background: var(--accent);
 }
 .dd-more {
   margin-bottom: 10px;
@@ -370,27 +345,15 @@
   color: var(--danger);
 }
 @container video-editor (max-width:930px) {
-  .dd {
-    --default-chat: 280px;
-  }
   .dd .dd-bar {
     padding: 5px 7px;
     gap: 2px;
     flex-wrap: wrap;
   }
-  .dd-history {
-    padding: 11px;
-  }
   .dd .vp-tabs button,
   .dd .dd-bar button {
     padding: 3px 6px;
     font-size: 12px;
-  }
-  .dd-write {
-    padding: 8px;
-  }
-  .dd-tools {
-    gap: 1px;
   }
   .dd .dd-controls {
     padding: 5px 7px;
@@ -406,9 +369,6 @@
   }
 }
 @container video-editor (max-width:730px) {
-  .dd {
-    --default-chat: 244px;
-  }
   .dd .dd-bar > small {
     display: none;
   }
@@ -416,23 +376,6 @@
     max-width: 70px;
     white-space: nowrap;
     overflow: hidden;
-  }
-  .dd-input textarea {
-    height: 55px;
-  }
-  .dd-write {
-    padding: 5px;
-  }
-  .vp .dd .dd-tools select {
-    flex: 1;
-    min-width: 0;
-  }
-  .dd-tools {
-    flex-wrap: nowrap;
-  }
-  .dd-history p,
-  .dd-you {
-    font-size: 13px;
   }
   .vp .vp-top .vp-tabs button {
     padding: 3px 4px;
@@ -448,9 +391,6 @@
   }
   .dd-controls {
     min-height: 39px;
-  }
-  .dd-input textarea {
-    height: 44px;
   }
   .dd .dd-bar {
     min-height: 35px;
@@ -495,49 +435,13 @@
   max-height: 190px;
   overflow: auto;
 }
-.vp .dd .dd-input textarea {
-  border: 0;
-  outline: 0;
-  background: transparent;
-  box-shadow: none;
-  font-size: 14px;
-  line-height: 1.6;
-  padding: 8px 3px;
-}
-.vp .dd .dd-tools select,
 .vp .dd-options select,
-.vp .vp-start .vp-wrap select,
-.vp .dd-input > .vp-toolbar select {
+.vp .vp-start .vp-wrap select {
   width: auto;
   max-width: 100%;
   font-size: 12px;
   padding: 4px;
   min-height: 27px;
-}
-.vp .dd .dd-tools select {
-  background: transparent;
-  border: 0;
-  color: var(--sub);
-  max-width: 107px;
-}
-.vp .dd .dd-input > .vp-toolbar select {
-  color: var(--accent);
-  max-width: 80%;
-  background: var(--chosen);
-}
-.vp .dd .dd-input button {
-  padding: 4px;
-  gap: 4px;
-}
-.vp .dd .dd-tools .dd-go {
-  margin-left: auto;
-}
-.dd-tools button:not(.dd-go) {
-  font-size: 0;
-  gap: 0;
-}
-.dd-tools button:not(.dd-go) svg {
-  width: 15px;
 }
 .dd .dd-stage > video {
   cursor: pointer;
@@ -548,49 +452,6 @@
 }
 .vp-start .vp-wrap {
   justify-content: flex-start;
-}
-@container video-editor (max-width:830px) {
-  .vp .dd .dd-tools select {
-    max-width: 88px;
-    font-size: 11px;
-  }
-  .vp .dd .dd-input button {
-    padding: 3px;
-  }
-  .dd-tools button:not(.dd-go) {
-    width: 21px;
-  }
-}
-.dd[data-collapsed='true'] {
-  grid-template-columns: minmax(0, 1fr) 38px;
-}
-.dd .dd-expand {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-  flex-direction: column;
-  padding: 16px 5px;
-  border-radius: 0;
-  border-left: 1px solid var(--line);
-  background: var(--side);
-}
-.dd-expand span {
-  writing-mode: vertical-rl;
-  letter-spacing: 2px;
-}
-.dd-chat .dd-bar strong {
-  white-space: nowrap;
-}
-.dd .dd-chat .dd-bound {
-  display: block;
-  min-width: 0;
-  flex: 1;
-  text-align: right;
-}
-.dd-chat .dd-bar button {
-  padding: 4px;
-  color: var(--sub);
 }
 .dd-workspace {
   container: video-editor / inline-size;
@@ -794,10 +655,6 @@
 
 /* Keep the workspace and the director dock independent. A compact dock
    leaves all editing controls in the normal document flow. */
-.dd .dd-chat[hidden] {display:none}
-.dd .dd-expand {color:var(--accent);background:#1b2122;gap:12px}
-.dd .dd-expand:hover {background:var(--chosen)}
-.dd .dd-expand:focus-visible {outline-offset:-3px}
 .dd .dd-bar strong {font-size:14px}
 .dd .dd-bar {min-height:44px;padding:6px 12px}
 .dd .dd-canvas .dd-bar {background:#181d1e}
@@ -813,8 +670,6 @@
 .dd .dd-shots em {padding:5px 6px;font-size:12px}
 .dd .dd-controls > button {background:var(--accent)}
 .dd .dd-controls > div {display:flex;gap:2px}
-.dd .dd-history {scroll-padding-block:12px;overscroll-behavior:contain}
-.dd .dd-history .dd-result {padding:11px 13px;border:1px solid #ffffff0e}
 .dd .dd-result .dd-pending {display:block;color:var(--accent);margin:5px 0 8px}
 .dd .dd-result details p {font:13px/1.65 inherit;font-family:inherit}
 .dd .dd-exchange {overflow-wrap:anywhere}
@@ -822,7 +677,6 @@
 .dd .dd-exchange > .dd-actions {padding-top:4px}
 .dd .dd-exchange .dd-actions input {max-width:100%}
 .dd .dd-exchange .dd-actions details {min-width:0}
-.dd .dd-history .dd-by {margin-bottom:5px}
 .dd .dd-doc {padding:18px clamp(16px,2vw,32px) 32px;scroll-padding-top:62px}
 .dd .dd-doc h2 {font-size:20px;margin:0 0 10px}
 .dd .dd-doc .vp-review-note {display:flex;max-width:100%;white-space:normal;text-align:left;margin:6px 0;color:var(--warning)}
@@ -830,15 +684,6 @@
 .dd .dd-doc .dd-result p {margin:7px 0;font-size:14px}
 .dd .dd-doc .dd-result > button {color:var(--accent)}
 .dd .dd-doc > details > summary {padding:7px 0;cursor:pointer}
-.dd .dd-write {position:relative;background:var(--side);border-top:1px solid var(--line);padding:10px 12px;min-width:0}
-.dd .dd-file {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin:0 0 6px;color:var(--accent)}
-.dd .dd-input {border-radius:11px;background:#232829}
-.dd .dd-input > .vp-toolbar {gap:4px}
-.dd .dd-input .dd-tools {border-top:1px solid #ffffff12;padding-top:6px;gap:3px;flex-wrap:wrap}
-.dd .dd-input .dd-tools select {flex:1;min-width:0;max-width:115px;font-size:12px}
-.dd .dd-input .dd-tools button {width:28px;min-height:28px}
-.dd .dd-tools .dd-go {width:30px;height:30px}
-.dd .dd-input .dd-tools button.dd-go {color:#0c251d;background:var(--accent)}
 .dd .dd-more {position:absolute;z-index:6;inset:auto 9px 100%;margin-bottom:2px;
   max-height:min(53vh,460px);overflow:auto;background:#202526;border:1px solid #414b4c;
   box-shadow:0 14px 30px #0006;border-radius:13px;overscroll-behavior:contain}
@@ -903,8 +748,6 @@
  .dd-workspace .vp-work:is([data-page='分镜'],[data-page='审片'])>.vp-left{gap:3px;padding-inline:3px}
 }
 @container video-editor (max-width:930px) {
- .dd .dd-write {padding:6px}
- .dd .dd-input {padding:5px}
  .dd .dd-canvas .dd-bar {padding:4px 6px}
  .dd .dd-canvas .vp-tabs button {padding:4px 6px}
  .dd .dd-strip {padding:6px}
@@ -926,16 +769,4 @@
 .dd .vf-delivery .vf-line select { flex: 1 1 210px; min-width: 0; }
 .dd .vf-delivery .vf-line > label:first-child { flex: 0 1 130px; }
 .dd .vf-delivery input[type='checkbox'] { flex-shrink: 0; }
-.dd-input {container-type: inline-size}
-.vp .dd .dd-input .dd-tools .ruleButton {
-  width: auto;
-  margin-left: auto;
-  padding: 4px 6px;
-  gap: 4px;
-  font-size: 12px;
-}
-.vp .dd .dd-tools .ruleButton + .dd-go {margin-left: 0}
 .vp .dd .ruleButton[data-mode=full] {color: var(--warning)}
-@container (width < 410px) {
-  .vp .dd .dd-tools .ruleButton span {display:none}
-}

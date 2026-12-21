@@ -20,7 +20,6 @@ import { Text } from './Fields.tsx'
 import { Monitor, Thumb, Timeline } from './Monitor.tsx'
 import { Writer } from './Writer.tsx'
 import { Versions } from './Versions.tsx'
-import { Director } from './Director.tsx'
 import { Generate } from './Generate.tsx'
 import { Inspector } from './Inspector.tsx'
 import { useStudio, type Studio, type StudioProps } from './useStudio.ts'
@@ -92,7 +91,7 @@ function Start({ studio, open }: { studio: Studio; open: (view: string) => void 
             disabled={
               studio.busy || studio.approval?.mode === 'chat' || !idea.trim() || !studio.state?.services?.model
             }
-            title={studio.approval?.mode === 'chat' ? '仅对话模式下请先创建工程，进入导演对话。' : undefined}
+            title={studio.approval?.mode === 'chat' ? '仅对话模式下请先创建工程，再切换批准策略。' : undefined}
             onClick={() => {
               open('导演台')
               void studio.create(
@@ -343,7 +342,8 @@ export function VideoStudio(props: StudioProps) {
       ) : !p || !e ? (
         <Start studio={st} open={page} />
       ) : (
-        <DirectorDesk key={e.id} studio={st} view={view} open={page}>
+        <DirectorDesk key={e.id} studio={st} view={view} open={page} conversation={props.conversation}>
+          {(assistant) => <>
           {view !== '导演台' && (
             <div className="vp-work" data-page={view} data-rail={rail}>
               <div className="vp-left">
@@ -460,7 +460,7 @@ export function VideoStudio(props: StudioProps) {
               ) : view === '历史' ? (
                 <Versions studio={st} key={state.revision} />
               ) : view === '助手' ? (
-                <Director studio={st} key={e.id} />
+                assistant
               ) : view === '设定' ? (
                 <Setup studio={st} />
               ) : view === '审片' ? (
@@ -523,6 +523,7 @@ export function VideoStudio(props: StudioProps) {
             </div>
           )}
           {view === '分镜' && <Timeline studio={st} select={select} move={move} />}
+          </>}
         </DirectorDesk>
       )}
     </div>

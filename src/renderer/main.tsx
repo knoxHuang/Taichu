@@ -1,5 +1,5 @@
 import { studioViews } from './studioViews.ts'
-import { StudioSlot, studioEntry, type Entries } from './ui/StudioSlot.tsx'
+import { StudioSlot, studioEntry, type Entries, type StudioConversation } from './ui/StudioSlot.tsx'
 import { capabilityTitle, fileLabel, valueLabel, type Capability } from './ui/labels.ts'
 import { packIcons, libraryCall } from './extensions/libraryClient.ts'
 import { emptyDraft } from './extensions/wizardDraft.ts'
@@ -28,6 +28,7 @@ import {
   lazy,
   Suspense,
   type ReactNode,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -267,6 +268,19 @@ function App() {
     return () => clearTimeout(timer)
   }, [waitingOffer])
   const activeEditor = useRef<ActiveEditor | undefined>(undefined)
+  const [studioId, chooseStudio] = useState('')
+  const [studioConversation, setStudioConversation] = useState<{
+    generation: string
+    value: StudioConversation
+  }>()
+  const registerConversation = useCallback((generation: string, value: StudioConversation) => {
+    const entry = { generation, value }
+    setStudioConversation(entry)
+    return () => setStudioConversation((previous) => previous === entry ? undefined : previous)
+  }, [])
+  const director = tab === 'studio' && studioConversation && s?.studios?.some((p) =>
+    p.id === studioId && p.generation === studioConversation.generation && p.ready,
+  ) ? studioConversation.value : undefined
   const chat = useChat(
     s,
     state.approval,
@@ -283,7 +297,7 @@ function App() {
     tab === 'home' && !state.temporary && !activeModal
       ? {
           live: () => currentScreen.current === screen,
-          open: (generation, next, current) => {
+          open: (generation, next, current, conversation) => {
             const provider = s?.studios?.find((p) => p.generation === generation)
             if (!s || !provider || !canOpen(provider)) return
             openCapability(provider)
@@ -300,7 +314,7 @@ function App() {
                 approvalVersion: state.approval.version,
                 forceConfirm: true,
               },
-              { ...call, command: crypto.randomUUID() },
+              { ...call, command: crypto.randomUUID(), conversation },
             ).then(
               (result) => {
                 if (!current()) return
@@ -314,10 +328,30 @@ function App() {
           },
         }
       : undefined,
+    director,
   )
+  const prefill = useRef<(text: string, onlyIfEmpty?: boolean) => boolean>(() => false)
+  useLayoutEffect(() => {
+    prefill.current = (text, onlyIfEmpty) => {
+      if (!director || busy) return false
+      if (chat.input.text.trim()) {
+        if (onlyIfEmpty) return true
+        if (!window.confirm('用这条审片意见替换未发送的消息？')) return false
+      }
+      chat.edit(text)
+      setFocused(false)
+      closePanel(false)
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus(),
+      )
+      return true
+    }
+  })
+  const prefillConversation = useCallback((text: string, onlyIfEmpty?: boolean) =>
+    prefill.current(text, onlyIfEmpty), [])
   const busy = working
   const switching = working || chat.inFlight
-  const approvalControls = {
+  const approvalControls = useMemo(() => ({
     approval: state.approval,
     ready: !!(state.online && state.approval && s?.approvalSupported),
     busy: switching,
@@ -326,7 +360,7 @@ function App() {
       const result = await api.setApproval(state.approval.version, mode)
       if (result.error) warn(result.error)
     },
-  }
+  }), [state.approval, state.online, s?.approvalSupported, switching])
   const threads = useThreadActions({ chat, owner: s, busy, modal, show, run, warn })
   function discuss(note: string) {
     const draft = [chat.input.text, note].filter(Boolean).join('\n')
@@ -344,7 +378,6 @@ function App() {
   const clearing = modal === '清空项目偏好' ? 'project' : modal === '清空个性化' ? 'personal' : null
   const [entries, updateEntries] = useState<Entries>(() => new Map())
   const [opened, setOpened] = useState<string[]>([])
-  const [studioId, chooseStudio] = useState('')
   const studios = (s?.studios ?? []).flatMap((provider) => {
     const view = studioViews.get(provider.id)
     if (!view) return []
@@ -380,10 +413,11 @@ function App() {
   const editor = tab === 'project'
   const inStudio = tab === 'studio'
   const [panelClosed, closePanel] = useState<boolean>()
-  const studioChat = inStudio && chatEntry && !(panelClosed ?? narrow) && !focused
+  const studioChatAvailable = chatEntry || !!director
+  const studioChat = inStudio && studioChatAvailable && !(panelClosed ?? narrow) && !focused
   const sideChat = editor || studioChat
   useEffect(() => {
-    if (!inStudio || !chatEntry) return
+    if (!inStudio || !studioChatAvailable) return
     function toggle(event: KeyboardEvent) {
       if (
         (event.metaKey || event.ctrlKey) &&
@@ -399,7 +433,7 @@ function App() {
     }
     window.addEventListener('keydown', toggle)
     return () => window.removeEventListener('keydown', toggle)
-  }, [inStudio, chatEntry, studioChat])
+  }, [inStudio, studioChatAvailable, studioChat])
   const missingStudio = inStudio && state.online && !activeStudio
   useLayoutEffect(() => {
     if (missingStudio) go('home')
@@ -412,7 +446,16 @@ function App() {
     !activePage('settings') &&
     !capabilities.some((p) => p.enabled) &&
     !localEntries.length
-  const hasMessages = chatEntry && !!(chat.turns.length || chat.pending)
+  const directorLog = director?.items.toSorted((a, b) => a.created - b.created) ?? []
+  const recentProjectJob = directorLog.findLast((item) => !item.conversation)
+  const directorItems = directorLog.filter((item) =>
+    item.conversation?.thread === chat.thread || item === recentProjectJob,
+  )
+  const directorHistory = directorLog.filter((item) =>
+    item.conversation?.thread !== chat.thread && item !== recentProjectJob,
+  )
+  const hasMessages = (chatEntry && !!(chat.turns.length || chat.pending)) ||
+    !!(directorItems.length || directorHistory.length)
   const welcome = tab === 'home' && !hasMessages
   const title = chat.threads.find((t) => t.id === chat.thread)?.title ?? '新对话'
   const pageName =
@@ -633,7 +676,11 @@ function App() {
   function openChat(id?: string) {
     if (busy) return
     chat.select(id ?? crypto.randomUUID())
-    focusInput()
+    if (id && director?.items.some((item) => item.conversation?.thread === id)) {
+      setFocused(false)
+      closePanel(false)
+      requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus())
+    } else focusInput()
     if (!id && !hidden) setSidebar('open')
   }
   const canvas = s?.pi
@@ -689,6 +736,8 @@ function App() {
       }
       key={'log:' + key + chat.thread}
       chat={chat}
+      studioItems={directorItems}
+      studioHistory={directorHistory}
       propose={
         canvas && !busy
           ? (text) => {
@@ -722,6 +771,7 @@ function App() {
       connection={connection}
       busy={busy}
       editor={editor}
+      studioControls={chat.studio.selection ? undefined : director?.controls}
       newChat={() => openChat()}
       settings={() => settings('general')}
       manage={manage}
@@ -928,7 +978,7 @@ function App() {
             {focused ? '退出专注' : '专注模式'}
           </button>
         )}
-        {inStudio && chatEntry && (
+        {inStudio && studioChatAvailable && (
           <button
             aria-label={studioChat ? '收起太初对话' : '展开太初对话'}
             title="切换太初对话 ⌘ J"
@@ -1380,6 +1430,8 @@ function App() {
                               ? chat.studio.register
                               : undefined
                           }
+                          registerConversation={registerConversation}
+                          prefill={prefillConversation}
                           online={state.online}
                           update={updateEntries}
                         />
@@ -1474,7 +1526,7 @@ function App() {
                       </section>
                     </PageBoundary>
                   )}
-                  {chatEntry && (s || state.notice || missing) && (tab === 'home' || sideChat) && (
+                  {(chatEntry || studioChat) && (s || state.notice || missing) && (tab === 'home' || sideChat) && (
                     <PageBoundary back={manage}>
                       <ConversationSurface
                         key={key + chat.thread}
@@ -1520,7 +1572,9 @@ function App() {
                               {studioChat
                                 ? chat.selected
                                   ? '可以查询当前读数，或描述想做的调整。修改前会请你确认。'
-                                  : '在这里继续对话。关联选区后可调整草稿。'
+                                  : director
+                                    ? '选择当前集或镜头，在这里委托导演。'
+                                    : '在这里继续对话。关联选区后可调整草稿。'
                                 : '点击画布标注位置，或在这里描述要调整的细节。'}
                             </div>
                           )

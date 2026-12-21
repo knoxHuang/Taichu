@@ -183,7 +183,12 @@ export function useStudio({ s, provider, online, dirty, visible, report }: Studi
     edit((p) => p.episodes.find((x) => x.id === e.id)!.shots.push(created))
     shotSelect(created.id)
   }
-  async function call(method: string, args?: unknown, base = current.current?.revision ?? 0) {
+  async function call(
+    method: string,
+    args?: unknown,
+    base = current.current?.revision ?? 0,
+    conversation?: import('../../shared/studio.ts').StudioConversationRef,
+  ) {
     if (!alive.current || bound.current !== scope) return
     const result = await window.taichu.studio(
       { ...scope(base), approvalVersion: approval?.version },
@@ -191,13 +196,18 @@ export function useStudio({ s, provider, online, dirty, visible, report }: Studi
         method,
         args,
         command: crypto.randomUUID(),
+        conversation,
       },
     )
     if (!alive.current || bound.current !== scope || result.cancelled) return
     if (result.error) throw Error(result.error)
     return result
   }
-  async function perform(method = 'save', args?: unknown) {
+  async function perform(
+    method = 'save',
+    args?: unknown,
+    conversation?: import('../../shared/studio.ts').StudioConversationRef,
+  ) {
     if (writing.current || !online || !provider.ready || !state || bound.current !== scope) return
     writing.current = true
     pending(true)
@@ -262,7 +272,7 @@ export function useStudio({ s, provider, online, dirty, visible, report }: Studi
       }
       const base =
         d && method !== 'cancel' && method !== 'pause' ? d.base + 1 : current.current?.revision
-      const result = await call(method, args, base)
+      const result = await call(method, args, base, conversation)
       if (!result) return
       await refresh()
       if (

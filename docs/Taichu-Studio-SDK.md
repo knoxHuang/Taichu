@@ -18,6 +18,10 @@
 
 后续兼容扩展应允许现有包按原声明运行，不扩大既有授权。删除或收窄已承诺的输入、改变结果含义、提高必需权限或破坏既有工程回读时，先提出新契约版本和迁移办法。保留 v1 标签及原验收样例，禁止用新预期覆盖旧基线。
 
+## Host 9 的 Studio 对话与制作任务
+
+Studio 可通过 `StudioProps.conversation.register` 把操作范围、发送回调和任务卡接到统一对话。注销函数随挂载和可见性清理。发送回调沿用桌面 Studio 方法和批准策略。`StudioCall.conversation` 可以把任务关联到一条会话，以及已有消息的位置。引用随任务记录回读，实际执行仍以方法参数、工作区和工程修订为准。使用此接口的包设置 `minHost: 9` 并递增 release。
+
 ## Host 8 的新建后继续制作
 
 受信包可以在 `create.next` 登记一个已有的制作方法。`StudioPack.create` 可随工程和摘要返回 `next: { method, args }`。方法必须与审核项一致，参数只描述业务目标。使用该扩展的包设置 `minHost: 8` 并递增 release。
@@ -153,6 +157,7 @@ TAICHU_PI_DIR=disabled npm --prefix "$out/app" start -- "$out/work"
 
 | 组合 | 支持范围 |
 |---|---|
+| Host 9 | 可在统一对话中提交 Studio 委托并阅读关联任务。VideoPack release 7 使用该扩展。 |
 | Host 8 | 允许在新建确认后请求独立制作确认。VideoPack release 6 使用该扩展。 |
 | Host 7 | 首页可确认并首次保存 Studio 工程。VideoPack release 5 使用该扩展。 |
 | Host 6 | 允许属性别名与增减单位。VideoPack release 4 需要 Host 6。 |

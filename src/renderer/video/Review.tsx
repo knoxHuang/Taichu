@@ -219,7 +219,7 @@ function Notes({
             )}
             <p>{n.text}</p>
             {enabled && item && !item.closed && pos !== undefined && shot && !shot.locked && (
-              <button onClick={() => send(shot.id, n.text, item.id)}>带到导演对话</button>
+              <button onClick={() => send(shot.id, n.text, item.id)}>带到太初 AI</button>
             )}
             {item && (
               <details>

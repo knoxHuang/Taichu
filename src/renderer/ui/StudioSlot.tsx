@@ -1,17 +1,39 @@
 import {
   Suspense,
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   type ComponentType,
+  type ReactNode,
   type Dispatch,
   type SetStateAction,
 } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { Snapshot } from '../../shared/protocol.ts'
-import type { StudioSelection, StudioProvider, StudioState } from '../../shared/studio.ts'
+import type { StudioConversationRef, StudioSelection, StudioProvider, StudioState } from '../../shared/studio.ts'
+
+export type StudioConversationItem = {
+  id: string
+  created: number
+  conversation?: StudioConversationRef
+  text?: string
+  content: ReactNode
+}
+export type StudioConversation = {
+  label: string
+  attached: boolean
+  ready: boolean
+  controls: ReactNode
+  items: StudioConversationItem[]
+  send: (text: string, conversation: StudioConversationRef) => Promise<boolean>
+}
+export type StudioConversationPort = {
+  register: (item: StudioConversation) => () => void
+  prefill: (text: string, onlyIfEmpty?: boolean) => boolean
+}
 
 export type StudioProps = {
   s: Pick<Snapshot, 'workspaceId' | 'epoch'>
@@ -21,6 +43,7 @@ export type StudioProps = {
   dirty: (changed: boolean) => void
   report: (state?: StudioState) => void
   registerSelection?: (item: StudioSelection) => () => void
+  conversation?: StudioConversationPort
 }
 export type StudioView = {
   label: string
@@ -47,17 +70,21 @@ export function studioEntry(
 }
 
 // Keep an opened editor across page changes. Reject reports from a previous grant or workspace.
-export function StudioSlot({
+export const StudioSlot = memo(function StudioSlot({
   s,
   provider,
   view,
   visible,
   online,
   register,
+  registerConversation,
+  prefill,
   opened,
   update,
-}: Omit<StudioProps, 'dirty' | 'report' | 'registerSelection'> & {
+}: Omit<StudioProps, 'dirty' | 'report' | 'registerSelection' | 'conversation'> & {
   register?: (generation: string, item: StudioSelection) => () => void
+  registerConversation: (generation: string, item: StudioConversation) => () => void
+  prefill: StudioConversationPort['prefill']
   view: StudioView
   opened: boolean
   update: Dispatch<SetStateAction<Entries>>
@@ -122,6 +149,13 @@ export function StudioSlot({
     () => register && ((item: StudioSelection) => register(generation, item)),
     [register, generation, workspaceId, epoch],
   )
+  const conversation = useMemo(
+    () => visible && readable ? {
+      register: (item: StudioConversation) => registerConversation(generation, item),
+      prefill,
+    } : undefined,
+    [visible, readable, registerConversation, generation, prefill],
+  )
   if (!opened) return null
   const { Editor } = view
   return (
@@ -133,6 +167,7 @@ export function StudioSlot({
         online={online}
         dirty={dirty}
         report={report}
+        conversation={conversation}
         registerSelection={
           visible && readable && provider.enabled && Array.isArray(provider.draft)
             ? registerSelection
@@ -141,4 +176,4 @@ export function StudioSlot({
       />
     </Suspense>
   )
-}
+})
