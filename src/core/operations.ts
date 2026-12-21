@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { components, textAction } from '../shared/composition.ts'
+import { components, textAction, textInputs } from '../shared/composition.ts'
 import { inputLimit } from '../shared/capabilities.ts'
 import type { Snapshot } from '../shared/protocol.ts'
 import type { execution } from './execution.ts'
@@ -49,7 +49,7 @@ export function headless(host: OperationHost, state: Snapshot) {
         description,
         'compute',
         z.strictObject({
-          input: z.string().min(1).max(inputLimit),
+          input: z.string().min(1).max(inputLimit).describe('按示例序列化为 JSON 字符串。'),
         }),
         async ({ input }, signal) => {
           // The same pack validates, runs and verifies both preview and publication.
@@ -84,7 +84,9 @@ export function headless(host: OperationHost, state: Snapshot) {
           'text_' + p.id,
           components[action] + '。仅处理本轮提供的文本，不读写文件。',
           'compute',
-          z.strictObject({ input: z.string().min(1).max(inputLimit) }),
+          z.strictObject({
+            input: z.string().min(1).max(inputLimit).describe(textInputs[action] ?? '待处理的原文。'),
+          }),
           ({ input }) => ({ output: textAction(action, input) }),
         ),
       })

@@ -59,14 +59,14 @@ export async function toolCatalog(
   }
   const [workspace, ...records] = headless(host, s)
   admit(workspace.owner, [workspace.op])
-  if (editor && !allowed)
-    admit(
-      'editor',
-      editorOperations(host, s, editor.request, (query) => {
-        ensureCurrent(host, s, signal)
-        return editor.bridge(query)
-      }),
-    )
+  const focus =
+    editor && !allowed
+      ? editorOperations(host, s, editor.request, (query) => {
+          ensureCurrent(host, s, signal)
+          return editor.bridge(query)
+        })
+      : undefined
+  if (focus) admit('editor', focus.ops)
   for (const { owner, review, ops: group, check } of (await host.studioTools?.()) ?? []) {
     try {
       if (
@@ -95,13 +95,40 @@ export async function toolCatalog(
   const visible = allowed
     ? ops.filter((op) => allowed(bindings.get(op.spec.name)!.owner, op.spec))
     : ops
-  return scopedTools(visible, signal, (name) => {
+  function check(name: string) {
     ensureCurrent(host, s, signal)
     const binding = bindings.get(name) ?? fail('MISSING')
     if (accessKey !== undefined && !exportPolicy(s, accessKey)(binding.owner, binding.spec))
       fail('DENIED')
     binding.check?.()
-  })
+  }
+  const tools = scopedTools(visible, signal, check)
+  const used = new Set<string>()
+  let observed = false
+  return {
+    specs: tools.specs,
+    async invoke(callId: string, name: string, args: unknown) {
+      const result = await tools.invoke(callId, name, args)
+      used.add(name)
+      return result
+    },
+    async baseline(selected: Operation['spec'][]) {
+      // Only disclose a reading when both view operations survived this turn's filters.
+      if (!focus || !focus.ops.every((op) => selected.includes(op.spec))) return
+      const reading = await focus.current()
+      ensureCurrent(host, s, signal)
+      observed = true
+      return reading
+    },
+    async recheck() {
+      // The user can still edit while the model is composing its final answer.
+      if (focus && (observed || focus.ops.some((op) => used.has(op.spec.name)))) {
+        await focus.current()
+        ensureCurrent(host, s, signal)
+      }
+      for (const name of used) check(name)
+    },
+  }
 }
 
 // Reuse validation, receipt limits and trace for per-run tools. Callers own the grant.

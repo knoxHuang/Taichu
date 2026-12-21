@@ -257,10 +257,12 @@ bash experiments/run.sh m0-reconnect
 npm run build
 node experiments/pi/native.mjs
 node experiments/pi/native.mjs --model
+node --test --test-timeout=240000 experiments/pi/handoff.ts
 node --test --test-concurrency=1 tests/tools.test.ts tests/mcp.test.ts
 ```
 
 - [协议对照](pi/native.mjs)在独立沙箱中只提供一个读取工具。固定回环、真实推理各对照工具关闭、读数 2、读数 3。核对派发数和下一次模型请求的工具结果。此组自身不验证编辑器。
+- [人工接管与交回](pi/handoff.ts)用本机 Qwen3-4B-Instruct-2507-4bit、温度 0、关闭思考和真实桌面。临时登记数值与色调控件，检查两个手调起点、只读问句、选项修改和撤销。脚本代点预览确认。另用正式构建的 VideoPack 和受控模型，在工具返回后通过 CLI 保存新稿，检查旧解读失效和下轮回读。结果打印到终端，工作区随测试清理。
 - [工具测试](../tests/tools.test.ts)使用可控模型流，覆盖回执身份、拒绝、过期、取消、画面不符及技能缺失。[MCP 测试](../tests/mcp.test.ts)启用临时策略，以独立本机 HTTP 对端和 stdio 客户端核对导入、导出、掉线及撤权。测试不访问外部账号。
 
 ## 工作区端到端性能对照

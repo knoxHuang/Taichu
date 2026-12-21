@@ -6,7 +6,10 @@ import { fixture } from '../support.ts'
 
 type Frame = { tool: string; result?: { output?: string; value?: number }; error?: string }
 type Choice = string | { name: string; args: object }
-export async function model(t: TestContext, choose: (previous: Frame[], tools: string[]) => Choice) {
+export async function model(
+  t: TestContext,
+  choose: (previous: Frame[], tools: string[], prompt: string) => Choice | Promise<Choice>,
+) {
   const f = fixture(t)
   const requests: Frame[][] = []
   const server = createServer(async (req, res) => {
@@ -17,9 +20,10 @@ export async function model(t: TestContext, choose: (previous: Frame[], tools: s
       .filter((m: { role: string }) => m.role === 'tool')
       .map((m: { content: string }) => JSON.parse(m.content))
     requests.push(previous)
-    const choice = choose(
+    const choice = await choose(
       previous,
       tools.map((v: { function: { name: string } }) => v.function.name),
+      messages.find((m: { role: string }) => m.role === 'user').content[0].text,
     )
     const event = (delta: unknown, finish_reason: string | null) =>
       'data: ' +

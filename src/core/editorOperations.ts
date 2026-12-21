@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isDeepStrictEqual } from 'node:util'
+import { valueLabel } from '../shared/controls.ts'
 import {
   fail,
   validId,
@@ -18,7 +19,7 @@ export function editorOperations(
   view: EditorBridge,
 ) {
   const editor = x.editor
-  if (!editor) return []
+  if (!editor) return
   if (!validId(editor.target)) fail('CHAT_INVALID')
   const target = editor.target
   let expected: Adjustment
@@ -41,14 +42,18 @@ export function editorOperations(
   }
   if (editor.kind !== 'canvas') fail('CHAT_INVALID')
   const visible = x.canvases?.filter((c) => c?.target === target && !c.background) ?? []
-  if (visible.length !== 1) return []
+  if (visible.length !== 1) return
   const c = visible[0] ?? fail('CHAT_INVALID')
   const p = state.extensions?.find((provider) => provider.generation === c.generation)
-  if (!p?.ready || !p.enabled || p.kind !== 'canvas' || c.revision !== state.revision) return []
+  if (!p?.ready || !p.enabled || p.kind !== 'canvas' || c.revision !== state.revision) return
   expected = { kind: 'canvas', value: c.value }
-  const { label, unit } = p.control
+  const { label, unit, description, options } = p.control
   const action = p.action
-  async function canvas(next?: number) {
+  const format = (n: number) => {
+    const display = valueLabel(p, n)
+    return display === String(n) ? display : display + '（' + n + '）'
+  }
+  const canvas = async (next?: number) => {
     if (expected.kind !== 'canvas') fail('BAD_OUTPUT')
     const value = next ?? expected.value
     const intent = {
@@ -64,27 +69,34 @@ export function editorOperations(
     const apply = next !== undefined && value !== expected.value
     const result = await read(
       apply ? { kind: 'canvas', value } : undefined,
-      apply ? label + ' ' + expected.value + ' → ' + value : undefined,
+      apply ? label + ' ' + format(expected.value) + ' → ' + format(value) : undefined,
     )
     host.check(intent)
     if (result.kind !== 'canvas') fail('BAD_OUTPUT')
+    const display = valueLabel(p, result.value)
     return {
       label,
       value: result.value,
       unit,
+      ...(display !== String(result.value) ? { display } : {}),
       ...(next !== undefined && !apply ? { unchanged: true } : {}),
     }
   }
-  return [
+  const choices = options?.map((name, i) => [p.min + i, name])
+  const parameter =
+    `${label}的目标整数值（非增量），范围 ${p.min} 到 ${p.max}` +
+    (choices ? '。数值和选项 ' + JSON.stringify(choices) : '')
+  const ops = [
     operation('read_canvas', '读取当前画布的实际' + label + '。无参数。', 'read', empty, () =>
       canvas(),
     ),
     operation(
       'adjust_canvas',
-      '调整当前画布的' + label + '。单位 ' + unit + '，仅更新预览。',
+      description + '。调整当前画布的' + label + '，单位 ' + unit + '。仅更新预览，不保存。',
       'preview',
-      z.strictObject({ value: z.int().min(p.min).max(p.max).describe(label) }),
+      z.strictObject({ value: z.int().min(p.min).max(p.max).describe(parameter) }),
       ({ value }) => canvas(value),
     ),
   ]
+  return { ops, current: () => canvas() }
 }

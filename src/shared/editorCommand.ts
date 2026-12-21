@@ -101,6 +101,8 @@ export function route(x: { text: string; plan?: boolean; files: { length: number
 export function readOnlyTools(text: string, explicit?: Command) {
   return (
     !!(explicit && !explicit.adjustment) ||
+    // Native turns have no history. A bare resume cannot identify an edit to authorize.
+    /^(?:请)?(?:继续|接着做|继续操作)(?:吧)?[。!！]*$/u.test(text.trim()) ||
     /[?？]|如何|怎么|为什么|不要|禁止|取消|别改|不用|do not|don't|^how /i.test(text)
   )
 }

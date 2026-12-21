@@ -200,15 +200,27 @@ test(
   async (t) => {
     let wantsEdit = true
     let readOnly = true
-    const { f, requests } = await model(t, (frames, tools) => {
+    let takeOver: (() => Promise<void>) | undefined
+    let resumedFrom: number | undefined
+    const { f, requests } = await model(t, async (frames, tools, prompt) => {
       if (readOnly) {
         assert.deepEqual(tools.sort(), ['read_canvas', 'workspace_status'])
+        assert.doesNotMatch(prompt, /本轮起始读数/)
         return frames.length
           ? '当前数值 ' + frames[0].result!.value
           : { name: 'read_canvas', args: {} }
       }
       assert.deepEqual(tools.sort(), ['adjust_canvas', 'read_canvas', 'workspace_status'])
+      if (!frames.length && prompt.includes('再加一档')) {
+        const start = prompt.split('\n').find((line) => line.startsWith('本轮起始读数'))
+        if (!start) return '没有起始读数'
+        const { value } = JSON.parse(start.slice(start.indexOf('{')))
+        assert.equal(typeof value, 'number')
+        resumedFrom = value
+        return { name: 'adjust_canvas', args: { value: value + 1 } }
+      }
       if (!frames.length && wantsEdit) return { name: 'adjust_canvas', args: { value: 3 } }
+      if (frames.length && takeOver) await takeOver()
       return '我声称已经发布了文件'
     })
     await f.core(f.dir, 'view-order', controlHost(f).entry).ready
@@ -255,7 +267,7 @@ test(
       const hit = (name: string) => p.getByRole('button', { name, exact: true }).click()
       const input = p.getByLabel('对话消息')
       const level = p.locator('.liveControl input:enabled')
-      const send = async (text = '数值调到 3') => {
+      const send = async (text = '数值调到 3', automatic = false) => {
         const n = await p.locator('.messages article').count()
         await input.fill('/tools')
         await p.getByRole('option', { name: /^\/tools/ }).click()
@@ -263,7 +275,7 @@ test(
         const rule = p.getByRole('button', { name: '批准策略' })
         assert.equal(
           await rule.getAttribute('aria-description'),
-          readOnly ? '只读工具' : '预览前确认',
+          readOnly ? '只读工具' : automatic ? '自动预览' : '预览前确认',
         )
         assert.equal(
           await p.getByRole('button', { name: '查看上下文' }).getAttribute('aria-description'),
@@ -304,8 +316,12 @@ test(
       await reading.evaluate((el) => {
         el.textContent = 'wrong'
       })
+      const beforeCorrupt = requests.length
       const corrupt = await send()
-      assert.doesNotMatch(await corrupt.innerText(), /已核对预览|我声称/)
+      const rejected = await corrupt.innerText()
+      assert.doesNotMatch(rejected, /已核对预览|我声称/)
+      assert.match(rejected, /无法核对/)
+      assert.equal(requests.length, beforeCorrupt)
       assert.equal(await level.inputValue(), '1')
       await reading.evaluate((el) => {
         el.textContent = '1'
@@ -374,6 +390,31 @@ test(
         .waitFor()
       assert.equal(await reading.innerText(), '3')
       assert.equal(requests.at(-1)![0].result?.value, 3)
+      // Human input after tool delivery but before the final model reply wins.
+      takeOver = async () => {
+        await level.press('Home')
+        await p.locator('.viewer').getByText('数值 1', { exact: true }).waitFor()
+      }
+      await level.press('ArrowLeft')
+      await p.locator('.viewer').getByText('数值 2', { exact: true }).waitFor()
+      const resume = async () => (await send('按我手调后的数值再加一档', true)).innerText()
+      const superseded = await resume()
+      assert.equal(resumedFrom, 2)
+      assert.equal(requests.at(-1)![0].result?.value, 3)
+      assert.equal(await reading.innerText(), '1')
+      assert.match(superseded, /已变化/)
+      assert.doesNotMatch(superseded, /可撤销|我声称/)
+      takeOver = undefined
+      assert.match(await resume(), /已核对预览.*1 → 2/)
+      assert.equal(resumedFrom, 1)
+      assert.equal(requests.at(-1)![0].result?.value, 2)
+      assert.equal(await reading.innerText(), '2')
+      await hit('撤销应用')
+      await p.locator('.viewer').getByText('数值 1', { exact: true }).waitFor()
+      assert.equal(f.manifest().artifacts, undefined)
+      readOnly = true
+      assert.match(await (await send('继续', true)).innerText(), /当前数值 1/)
+      assert.equal(await reading.innerText(), '1')
     } finally {
       await app.close()
     }

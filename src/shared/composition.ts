@@ -120,6 +120,13 @@ export function validSheet(s: unknown): s is Sheet {
     )
   )
 }
+
+export const textInputs: Partial<Record<Part, string>> = {
+  json: '待格式化的 JSON 字符串。',
+  dedupe: '保留原文换行，完全相同的行只保留首次出现的一行。',
+  count: '待统计的原文。按 Unicode 码点计数，忽略空白字符。',
+}
+
 export function textAction(part: Part, input: string) {
   if (typeof input !== 'string' || !input.trim() || input.length > 4000) throw Error('ACTION_INPUT')
   if (part === 'dedupe') return Array.from(new Set(input.split(/\r?\n/))).join('\n')
