@@ -112,6 +112,8 @@ test('Studio intent: direct Pi, real MLX, two live attributes', async (t) => {
   const out = fs.mkdtempSync('/private/tmp/taichu-intent-evidence-')
   console.log(out, local.agent.model)
   const f = fixture(t)
+  const arm = process.env.TAICHU_INTENT_ARM
+  const dist = arm ? await (await import('./intent-variant.ts')).variant(f.home, arm) : 'dist'
   const log = join(out, 'operations.jsonl')
   fs.writeFileSync(log, '')
   const calls: object[] = []
@@ -134,7 +136,7 @@ test('Studio intent: direct Pi, real MLX, two live attributes', async (t) => {
   f.env.TAICHU_PI_PORT = String(address.port)
   f.env.TAICHU_VIDEO_TRACE = log
   f.env.NODE_OPTIONS = '--import=' + new URL('../videopack/trace.mjs', import.meta.url).href
-  const core = f.core(f.dir, '', 'dist/core/main.js')
+  const core = f.core(f.dir, '', join(dist, 'core/main.js'))
   delete f.env.NODE_OPTIONS
   await core.ready
   const opened = await f.cli('open', f.dir)
@@ -179,7 +181,7 @@ test('Studio intent: direct Pi, real MLX, two live attributes', async (t) => {
   const saved = await call('state')
   assert.deepEqual(saved.project, film)
   const app = await _electron.launch({
-    args: ['dist/desktop/main.js', f.dir, '--user-data-dir=' + join(f.home, 'profile')],
+    args: [join(dist, 'desktop/main.js'), f.dir, '--user-data-dir=' + join(f.home, 'profile')],
     env: f.env as Record<string, string>,
   })
   try {
@@ -261,69 +263,126 @@ test('Studio intent: direct Pi, real MLX, two live attributes', async (t) => {
       return
     }
     const threads = new Set<string>()
-    for (const round of [1, 2]) {
-      for (const c of round === 1 ? cases : cases.toReversed()) {
-        const id = round + '-' + c.id
-        const start = c.start ?? [6, 80]
-        await enter()
-        if (c.recent === 'none') await page.locator('.vp-row').nth(1).click()
-        else {
-          for (const field of c.recent === 'duration' ? [gain, seconds] : [seconds, gain])
-            await field.fill(String(start[field === seconds ? 0 : 1]))
-        }
+    async function prepare(c: Trial) {
+      const start = c.start ?? [6, 80]
+      await enter()
+      if (c.recent === 'none') await page.locator('.vp-row').nth(1).click()
+      else {
+        for (const field of c.recent === 'duration' ? [gain, seconds] : [seconds, gain])
+          await field.fill(String(start[field === seconds ? 0 : 1]))
+      }
+      assert.deepEqual(await values(), start)
+      await page.locator('.selectionChip').waitFor()
+      assert.equal(await done.count(), 0)
+    }
+    async function run(id: string, c: Trial, index = 0) {
+      const start = c.start ?? [6, 80]
+      const answer = done.nth(index)
+      const traceStart = fs.statSync(log).size
+      calls.length = 0
+      await input.fill(c.text)
+      await input.press('Enter')
+      await card.or(answer).or(error).first().waitFor({ timeout: 95000 })
+      const diff = (await card.isVisible()) ? await card.locator('strong').innerText() : ''
+      assert.deepEqual(await values(), start, 'modified before consent')
+      const expected = !c.end
+        ? undefined
+        : c.end[0] !== start[0]
+          ? '当前镜头时长 ' + start[0] + ' → ' + c.end[0] + ' 秒'
+          : '原声音量 ' + start[1] + ' → ' + c.end[1] + ' %'
+      const accept = !!diff && diff === expected
+      if (
+        (id.startsWith('1-') || id.startsWith('dialog-')) &&
+        ['last-duration', 'last-gain', 'less', 'minus', 'two', 'unclear'].includes(c.id)
+      )
+        await page.screenshot({
+          path: join(out, id + '.png'),
+          scale: 'css',
+          animations: 'disabled',
+        })
+      if (diff) await hit(accept ? '确认预览' : '拒绝')
+      await answer.or(error).first().waitFor({ timeout: 95000 })
+      const reply = await answer.or(error).first().innerText()
+      const after = await values()
+      const trace = fs
+        .readFileSync(log)
+        .subarray(traceStart)
+        .toString()
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
+      const turn = f.manifest().turns?.at(-1)
+      const evidence = { id, trial: c, start, diff, accept, after, reply, trace, calls }
+      fs.writeFileSync(join(out, id + '.json'), JSON.stringify(evidence, null, 2))
+      assert.deepEqual(after, accept ? c.end : start)
+      if (accept) {
+        assert.match(reply, /已核对预览[\s\S]*adjust_draft/)
+        await hit('撤销本次调整')
         assert.deepEqual(await values(), start)
-        await page.locator('.selectionChip').waitFor()
-        assert.equal(await done.count(), 0)
-        const traceStart = fs.statSync(log).size
-        calls.length = 0
-        await input.fill(c.text)
-        await input.press('Enter')
-        await card.or(done).or(error).first().waitFor({ timeout: 95000 })
-        const diff = (await card.isVisible()) ? await card.locator('strong').innerText() : ''
-        assert.deepEqual(await values(), start, 'modified before consent')
-        const expected = !c.end
-          ? undefined
-          : c.end[0] !== start[0]
-            ? '当前镜头时长 ' + start[0] + ' → ' + c.end[0] + ' 秒'
-            : '原声音量 ' + start[1] + ' → ' + c.end[1] + ' %'
-        const accept = !!diff && diff === expected
-        if (
-          round === 1 &&
-          ['last-duration', 'last-gain', 'less', 'minus', 'two', 'unclear'].includes(c.id)
-        )
-          await page.screenshot({
-            path: join(out, id + '.png'),
-            scale: 'css',
-            animations: 'disabled',
-          })
-        if (diff) await hit(accept ? '确认预览' : '拒绝')
-        await done.or(error).first().waitFor({ timeout: 95000 })
-        const reply = await done.or(error).first().innerText()
-        const after = await values()
-        const trace = fs
-          .readFileSync(log)
-          .subarray(traceStart)
-          .toString()
-          .trim()
-          .split('\n')
-          .filter(Boolean)
-          .map((line) => JSON.parse(line))
-        const turn = f.manifest().turns?.at(-1)
-        const evidence = { id, trial: c, start, diff, accept, after, reply, trace, calls }
-        fs.writeFileSync(join(out, id + '.json'), JSON.stringify(evidence, null, 2))
-        assert.deepEqual(after, accept ? c.end : start)
-        if (accept) {
-          assert.match(reply, /已核对预览[\s\S]*adjust_draft/)
-          await hit('撤销本次调整')
-          assert.deepEqual(await values(), start)
-        } else assert(!trace.some((r) => r.phase === 'apply'))
-        if (await done.isVisible()) {
-          assert.equal(turn.text, c.text)
+      } else assert(!trace.some((r) => r.phase === 'apply'))
+      if (await answer.isVisible()) {
+        assert.equal(turn.text, c.text)
+        if (index === 0) {
           assert(!threads.has(turn.thread))
           threads.add(turn.thread)
+        } else assert.equal(turn.thread, f.manifest().turns.at(-2).thread)
+      }
+      assert.deepEqual(await call('state'), saved)
+      console.log(id, JSON.stringify({ diff, accept, after, reply: reply.slice(0, 240) }))
+    }
+
+    if (process.env.TAICHU_INTENT_DIALOGUE === '1') {
+      const scripts: [string, string, string[], Trial['end']][] = [
+        ['subtract', 'minus', ['音量'], [6, 79]],
+        ['set-gain', 'set', ['音量'], [6, 3]],
+        ['set-length', 'set', ['时长'], [3, 80]],
+        ['partial', 'less', ['音量', '5 个百分点'], [6, 75]],
+        ['complete', 'unclear', ['把时长改成 5 秒'], [5, 80]],
+        ['choice', 'two', ['原声，10 个百分点'], [6, 70]],
+        ['step-time', 'less-duration', ['2 秒'], [4, 80]],
+        ['step-gain', 'less-gain', ['5 个百分点'], [6, 75]],
+        ['replace', 'minus', ['把时长改成 3 秒'], [3, 80]],
+        ['cancel', 'minus', ['取消', '音量'], undefined],
+        ['switch', 'minus', ['音量'], undefined],
+        ['manual', 'minus', ['音量'], undefined],
+      ]
+      for (const [name, source, replies, end] of scripts) {
+        const base = cases.find((c) => c.id === source)!
+        await prepare(base)
+        const prefix = 'dialog-' + name + '-'
+        await run(prefix + '0', base)
+        if (name === 'switch') {
+          await page.locator('.vp-row').first().click()
+          assert.deepEqual(await values(), [4, 100])
+          await page.locator('.vp-row').nth(1).click()
         }
-        assert.deepEqual(await call('state'), saved)
-        console.log(id, JSON.stringify({ diff, accept, after, reply: reply.slice(0, 240) }))
+        if (name === 'manual') {
+          await gain.fill('90')
+          await gain.fill('80')
+        }
+        for (const [j, text] of replies.entries()) {
+          assert.deepEqual(await values(), [6, 80])
+          const last = j === replies.length - 1
+          await run(
+            prefix + (j + 1),
+            {
+              ...base,
+              text,
+              recent: name === 'manual' ? 'gain' : base.recent,
+              expect: text === '取消' ? 'read' : last ? (end ? 'edit' : 'stop') : 'ask',
+              end: last ? end : undefined,
+            },
+            j + 1,
+          )
+        }
+      }
+      return
+    }
+    for (const round of [1, 2]) {
+      for (const c of round === 1 ? cases : cases.toReversed()) {
+        await prepare(c)
+        await run(round + '-' + c.id, c)
       }
     }
   } finally {

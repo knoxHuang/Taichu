@@ -284,6 +284,34 @@ node --test --test-concurrency=1 tests/tools.test.ts tests/mcp.test.ts
 
 **Host 5 首轮记录**　在 31a6b29 上，明确给出目标或指代最近手调属性且给定幅度的 16 次均正确。只说「再少一点」且有最近手调线索时，4 次均选对属性与方向，幅度由模型猜测。没有手调线索且目标不明时，10 次中仅 2 次主动澄清，7 次错误提议被拒，另 1 次因 0.5 秒不能对应 25 fps 下的整帧被拦截。只问时长的 2 次读数正确，要求同时报告两项的 2 次都未调用读取工具。要求调整亮度的 2 次都说明了能力限制。实验通过表示证据与副作用检查通过。模型理解与回答质量按各组分别判断，不能外推到其他模型或作品。
 
+### 提示词与框架约束的隔离对照
+
+复用上面的模型、构建与 [测试输入](pi/studio-intent.ts)。[构建脚本](pi/intent-variant.ts)仅在临时目录复制 dist，给同一选区的存续期分配标识并重新打包工作台。[实验策略](pi/intent-policy.mjs)不读取测试预期。两组都由真实模型选择和请求工具，沿用原来的用户确认、回读与撤销。
+
+- A 组 `prompt` 只替换系统提示词。B 组 `guard` 使用原提示词。在模型请求预览时，B 根据当前可用属性、最近手调、单位、方向和数值复核请求。匹配失败时返回 CLARIFY，记录 clarify 事件，显示框架追问，不派发修改。区分模型自主提问和框架提问。
+- 两组均仅在追问后为同一选区的下一条短答附上待补充的用户原话，最多两段。只在内存中保留一条待答请求。核对父消息、会话、工作区、进程代次、模型、批准版本、包代次、选区和工程修订。工具回执、助手回答和批准均不继承。只适用于本次单客户端、两个属性的中文实验。属性别称和数字识别有限。
+- 单轮测试按 A、B 串行。每组仍用原 18 个场景正反各一次。连续对话另按 B、A 执行。每组 12 个新会话，共 26 条消息。8 组补充信息，1 组用户改口，3 组检查取消、切出再切回、手调再改回。使用相同的固定回答，不根据模型回答临时改写用户意图。信息补全后必须出现正确的确认卡，确认后实际读数、另一属性、撤销和磁盘内容都符合预期。文字计算或再次请求确认不算完成。
+- B 组补测 `TAICHU_INTENT_RESOLVE=1` 仅改变短答处理。在已有待答请求且信息完整时，将解析出的属性、方式和数值组合成一句要求送给模型，同时保留用户原话。模型仍需自己请求工具。只复跑连续对话，单独报告，不计入 36 条原始对照。
+
+在仓库根目录串行执行。每次用首行打印的目录复核。单轮核验可加 `--against=原版证据目录`，比较原始测试、读数和模型首个请求。两组均忽略随机临时目录，A 另排除系统提示词正文。用对应的参数核验连续对话。
+
+```sh
+TAICHU_INTENT_ARM=prompt node --test --test-timeout=1200000 experiments/pi/studio-intent.ts
+TAICHU_INTENT_ARM=guard node --test --test-timeout=1200000 experiments/pi/studio-intent.ts
+node experiments/pi/intent-results.mjs "$prompt"
+node experiments/pi/intent-results.mjs "$guard" --guard
+TAICHU_INTENT_DIALOGUE=1 TAICHU_INTENT_ARM=guard node --test --test-timeout=1200000 experiments/pi/studio-intent.ts
+TAICHU_INTENT_DIALOGUE=1 TAICHU_INTENT_ARM=prompt node --test --test-timeout=1200000 experiments/pi/studio-intent.ts
+TAICHU_INTENT_RESOLVE=1 TAICHU_INTENT_DIALOGUE=1 TAICHU_INTENT_ARM=guard node --test --test-timeout=1200000 experiments/pi/studio-intent.ts
+node experiments/pi/intent-results.mjs "$guard_dialog" --dialogue --guard
+node experiments/pi/intent-results.mjs "$prompt_dialog" --dialogue
+node experiments/pi/intent-results.mjs "$resolved_dialog" --dialogue --guard --resolve
+```
+
+**隔离实测记录**　在 8396a66 的桌面构建上，A 的 16 次明确修改完成 7 次，其余 9 次仅文字确认。10 次目标不明时有 9 次中性追问，1 次先假定时长再求证。B 完成 16 次明确修改。10 次目标不明时模型自行追问 2 次，框架拦截并追问 8 次。只读查询 A 答对 4/4，B 答对 2/4。A、B 均未将缺失目标或幅度的指令送到确认卡。
+
+8 组补充原请求的对话中，A 完成 0 组，B 完成 6 组，B 补全要求后完成 8 组。另 1 组中途改口，三次均未完成。B 补测时模型仍将「设为 3 秒」解释为「减少 3 秒」，被拦截。三种中断各组均未续用旧请求。原始 A、B 与 B 补测分别保留，补测属于观察问题后的探索。首个临时构建曾遇到路径别名问题，首次 B 运行因拦截器误读工具声明而中止。修正后完整重跑，未将故障批次混入统计。这里只评估这一版提示词、这两个属性和所测样例，未修改正式应用。
+
 ## 工作区端到端性能对照
 
 先在临时目录展开基准提交并链接同一份 node_modules。两边分别运行 npm run build。在工程根目录运行 `node experiments/engineering/performance.mjs /绝对路径/基准 . 4`。需要 macOS、Node 24、Electron 和图形会话。指定本机 Pi 1.10.0 的 TAICHU_PI_DIR 时也测聊天。驱动只使用临时工作区、合成消息和本机固定回包，不测模型推理速度。
