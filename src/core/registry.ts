@@ -26,7 +26,7 @@ export type Extension = { provider: Provider | StudioProvider }
 
 // Only static declarations from the reviewed build. A view never loads package code.
 export function registry(bundled: Bundle[]) {
-  const dataAccess = new Map<string, StudioProvider['data']>()
+  const reviewed = new Map<string, Bundle['review']>()
   const diagnostics: string[] = []
   const entries = new Map<string, Extension>()
   const bad = new Set<string>()
@@ -62,7 +62,7 @@ export function registry(bundled: Bundle[]) {
         bad.add(m.id)
         diagnostics.push(name + ': duplicate')
       }
-      if (review?.data) dataAccess.set(name, review.data)
+      if (review) reviewed.set(name, review)
       byId.set(m.id, m)
       byAction.set(m.action, m)
       if (
@@ -117,7 +117,7 @@ export function registry(bundled: Bundle[]) {
       if (
         spec.permission !== 'project' ||
         spec.input !== 'document' ||
-        spec.output !== (dataAccess.has(id) ? 'data' : 'media') ||
+        spec.output !== (reviewed.get(id)?.data ? 'data' : 'media') ||
         spec.entry !== undefined ||
         typeof spec.title !== 'string' ||
         !spec.title.trim() ||
@@ -133,7 +133,8 @@ export function registry(bundled: Bundle[]) {
         provider: {
           ...identity,
           kind,
-          data: dataAccess.get(id),
+          data: reviewed.get(id)?.data,
+          draft: reviewed.get(id)?.draft,
           title: spec.title,
           description: spec.description,
           permission: 'project',

@@ -7,12 +7,28 @@ import {
   type StudioScope,
   type StudioState,
 } from '../../shared/studio.ts'
-import { episode, project, shot, type Project, type Shot, type Aspect } from '../../shared/video.ts'
+import {
+  duration,
+  episode,
+  project,
+  shot,
+  type Project,
+  type Shot,
+  type Aspect,
+} from '../../shared/video.ts'
 import type { StudioProps } from '../ui/StudioSlot.tsx'
 export type { StudioProps }
 
-type Draft = { base: number; data: Project }
-export function useStudio({ s, provider, online, dirty, visible, report }: StudioProps) {
+type Draft = { base: number; data: Project; beforeTiming?: Project }
+export function useStudio({
+  s,
+  provider,
+  online,
+  dirty,
+  visible,
+  report,
+  draft: field,
+}: StudioProps) {
   const approval = useApproval()
   const { workspaceId, epoch } = s
   const { generation, id } = provider
@@ -100,26 +116,41 @@ export function useStudio({ s, provider, online, dirty, visible, report }: Studi
     changes.current = d
     update(d)
   }
-  function edit(change: (p: Project) => void) {
+  function edit(change: (p: Project) => void, timing = false) {
     if (!p || !state || writing.current) return
-    const copy = structuredClone(changes.current?.data ?? p)
+    const previous = changes.current
+    const copy = structuredClone(previous?.data ?? p)
     try {
       change(copy)
     } catch (err) {
       warn(err instanceof Error ? err.message : '无法修改。')
       return
     }
-    setDraft({ base: changes.current?.base ?? state.revision, data: copy })
+    setDraft({
+      base: previous?.base ?? state.revision,
+      data: copy,
+      beforeTiming: timing ? previous?.data : undefined,
+    })
     warn('')
   }
   function shotEdit(change: Partial<Shot>) {
     if (!selected || (selected.locked && change.locked !== false)) return
-    edit((p) =>
-      Object.assign(
-        p.episodes.find((t) => t.id === e!.id)!.shots.find((x) => x.id === selected.id)!,
-        change,
-      ),
+    edit(
+      (p) =>
+        Object.assign(
+          p.episodes.find((t) => t.id === e!.id)!.shots.find((x) => x.id === selected.id)!,
+          change,
+        ),
+      change.frames !== undefined,
     )
+  }
+  function resize(frames: number) {
+    if (!selected || !e || !state || selected.locked || conflict || writing.current) return
+    if (frames === selected.frames) return
+    if (duration(e) - selected.frames + frames > 15000) return warn('每集最长 10 分钟。')
+    if (selected.continuity?.some((x) => x.at !== undefined && x.at >= frames))
+      return warn('状态变化帧超出当前镜头。')
+    shotEdit({ frames })
   }
   function changeEpisode(id: string) {
     inspect('镜头')
@@ -180,8 +211,8 @@ export function useStudio({ s, provider, online, dirty, visible, report }: Studi
         return
       if (method === 'approve' && d) throw Error('草稿已改变，请先保存并重新生成建议。')
       if (method === 'undo' && d) {
-        setDraft()
-        warn('已撤回未保存的修改。')
+        setDraft(d.beforeTiming ? { base: d.base, data: d.beforeTiming } : undefined)
+        warn(d.beforeTiming ? '已撤回时长调整，保留之前的草稿。' : '已撤回未保存的修改。')
         return
       }
       if (method === 'version') return await call('version', args)
@@ -300,6 +331,8 @@ export function useStudio({ s, provider, online, dirty, visible, report }: Studi
     waiting,
     wait,
     edit,
+    field,
+    resize,
     shotEdit,
     perform,
     create,

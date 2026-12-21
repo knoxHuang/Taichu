@@ -3,6 +3,14 @@
     "id": "videopack",
     "action": "video",
     "feature": "video",
+    "draft": {
+      "label": "当前镜头时长",
+      "description": "从尾部调整当前镜头时长，起点不变，后续镜头和随镜声音会移动。",
+      "unit": "秒",
+      "min": 1,
+      "max": 15000,
+      "scale": 25
+    },
     "sharedRuntime": true,
     "imports": [
       "node:crypto", "node:path", "node:fs", "node:child_process",

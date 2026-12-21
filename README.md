@@ -6,7 +6,7 @@
 
 正式构建在持久工作区提供「短剧制作」。源码直接启动的 Core 与临时对话保持空基座。工作台和 CLI 复用同一个 Core。MCP 的两个方向默认关闭。
 
-**[基座开发契约 v1](docs/Taichu-Studio-SDK.md) 已冻结**，独立标签为 `taichu-dev-contract-v1`。参考实现为 Studio Host 3。见[冻结决定、验收与回退](docs/Taichu-dev-contract-v1.md)。桌面应用单独版本化。历史 [M0 基座](docs/M0-testing.md) 使用 `taichu-foundation-v1.0`。
+**[基座开发契约 v1](docs/Taichu-Studio-SDK.md) 已冻结**，独立标签为 `taichu-dev-contract-v1`。冻结参考宿主为 Host 3，当前 Host 4 增加了受审的数值草稿试调。见[冻结决定、验收与回退](docs/Taichu-dev-contract-v1.md)。桌面应用单独版本化。历史 [M0 基座](docs/M0-testing.md) 使用 `taichu-foundation-v1.0`。
 
 无需模型即可使用工作区、草稿和历史。配置可用的 Agent 和模型后可聊天。临时工作区在关闭窗口且最后一个客户端断开后清理。需要保留记录时请打开正式工作区。
 
@@ -79,6 +79,8 @@
 - 工作台壳层用 style.css，消息与输入用 conversation.css，设置用 settings.css，素材和面板用 workspace.css，能力视图用 extensions/studio.css。加载、重试、空列表和禁用条件由功能组件持有。沿用 role=status、role=alert、原生 disabled 和 aria-label。声明式 Control 仅用于能力参数。
 
 ### 独立专业包
+
+独立开发者和 AI 只需预编译的 `kit/`。先运行 `node kit/scripts/team.js --inspect`，再读[套件入口](docs/Studio-START.md)与随附的创建 Skill。见[仅用套件开发的播客音量样例](experiments/engineering/independence/podcast/README.md)。它不在正式名单中。
 
 维护者用 `npm run video:review -- <交付包.tgz>` 审查差异，用 `npm run video:integrate -- <交付包.tgz> --out <仓库外的新目录>` 组装[当前锁定版本](integration/packs.lock.json)。需要 Python 3.10+。升级、回退、完整回归和交付边界见[维护者流程](docs/Taichu-Studio-SDK.md#独立交付与回集成)。日常 `npm run build` 仍编译工作区源码。
 
@@ -219,7 +221,9 @@ npm start
 
 **手动修改后交回 AI。** 在已挂载的单值画布中手动调好控件，再选一次 `/tools`，说「按我手调后的数值再加一档」。本轮同时允许读取和预览时，太初先核对控件，并把名称、值、单位及可用的显示文字发给模型。只说「继续」不会开放预览。若回复前又手调了控件，旧读数失效，请按当前状态重新发出明确指令。撤销本次预览可回到手调值。
 
-单值画布需另行接入受审控件包，与创建页的便签画布不同。正式 VideoPack 的全局工具只查已保存的工程。手改后请先保存，再用 `/tools` 查询。专业制作仍从短剧工作室发起。
+单值画布需另行接入受审控件包，与创建页的便签画布不同。VideoPack 的全局工具只查已保存的工程。
+
+**试调未保存的镜头。** 启用通用对话，连接本机直连 Pi，使用允许工具的批准策略。打开「短剧制作 → 分镜 → 镜头」，选一个未锁定的镜头。把时长从 4 秒改到 6 秒，在时长下方输入「再缩短一秒」，点击「试调」。确认 6 → 5 秒后只改草稿，立即点顶部「撤销」可回到 6 秒。点「保存工程」才提交版本。此入口自动选择本轮工具，始终要求确认。指令与回执留在当前对话。
 
 用 `npm run cli -- tools <工作区>` 列出无界面操作。用 `npm run cli -- call <工作区> workspace_status '{}'` 核对工作区状态。受信计算工具只返回结果，发布需另行授权。见[工具与 MCP 配置](docs/Taichu-capability-architecture.md)。
 

@@ -191,7 +191,10 @@ export function useChat(
     error: string,
     settings?: ChatResult['settings'],
   ) {
-    const items = jobs.map((job) => ({ ...job.input, error, settings, retry: true }))
+    // A draft command is local to its Studio selection. Never replay it in global chat.
+    const items = jobs
+      .filter((job) => job.editor?.state.kind !== 'studio')
+      .map((job) => ({ ...job.input, error, settings, retry: true }))
     if (!items.length) return
     if (!hasDraft(drafts.current[queue.key] ?? empty)) put(queue.key, items.shift()!)
     if (items.length)
@@ -253,7 +256,7 @@ export function useChat(
             edit.target !== bound.state.target
           )
             return { error: 'CHANGED' }
-          if (edit.phase === 'review' || edit.phase === 'direct') return { error: 'DENIED' }
+          if (edit.phase === 'review') return { error: 'DENIED' }
           if (edit.phase === 'apply') {
             if (!(await bound.apply(edit.change, live)) || !live()) return { error: 'UNKNOWN' }
             bound = activeEditor.current
@@ -333,11 +336,18 @@ export function useChat(
           )
     return { canvases, editor: activeEditor.current?.state }
   }
-  function send(retryOf?: string, wait = false) {
+  function send(retryOf?: string, wait = false, studioText?: string) {
+    if (
+      studioText !== undefined &&
+      (!studioText || textOnly || activeEditor.current?.state.kind !== 'studio' || batch)
+    )
+      return
     const source = retryOf ? turns.at(-1) : undefined
-    const draft: Input = source
-      ? { ...empty, text: source.text, plan: source.plan }
-      : (drafts.current[inputKey] ?? empty)
+    const draft: Input = studioText
+      ? { ...empty, text: studioText, picks: [{ item: '/tools', label: '草稿', description: '' }] }
+      : source
+        ? { ...empty, text: source.text, plan: source.plan }
+        : (drafts.current[inputKey] ?? empty)
     const compact = draft.picks.some((p) => p.item === '/compact')
     const payload = compact && !draft.text.trim() ? { ...draft, text: summaryPrompt } : draft
     if (!s?.chatEnabled || isArchived || !payload.text.trim()) return
@@ -391,7 +401,7 @@ export function useChat(
     }
     const q = batches.current.get(inputKey)
     if (q?.stopping) return
-    put(inputKey, empty)
+    if (!studioText) put(inputKey, empty)
     if (q) {
       q.jobs.push(job)
       if (
@@ -417,6 +427,7 @@ export function useChat(
     }
     batches.current.set(inputKey, next)
     void drain(next)
+    return id
   }
   function revise(text: string) {
     edit(text, [], undefined, false, false, [])

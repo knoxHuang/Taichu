@@ -1,5 +1,6 @@
 import { studioViews } from './studioViews.ts'
 import { StudioSlot, studioEntry, type Entries } from './ui/StudioSlot.tsx'
+import { DraftEditor } from './chat/DraftEditor.tsx'
 import { capabilityTitle, fileLabel, valueLabel, type Capability } from './ui/labels.ts'
 import { packIcons, libraryCall } from './extensions/libraryClient.ts'
 import { emptyDraft } from './extensions/wizardDraft.ts'
@@ -1152,6 +1153,19 @@ function App() {
                   view={view}
                   visible={inStudio && studioId === provider.id}
                   opened={opened.includes(provider.id)}
+                  draft={
+                    chatEntry && !busy && s.nativeTools && !chat.textOnly && state.approval
+                      ? (field) => (
+                          <DraftEditor
+                            key={provider.generation + ':' + field.target}
+                            provider={provider}
+                            field={field}
+                            editor={activeEditor}
+                            chat={chat}
+                          />
+                        )
+                      : undefined
+                  }
                   online={state.online}
                   update={updateEntries}
                 />

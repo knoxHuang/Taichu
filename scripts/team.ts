@@ -2,9 +2,8 @@
 import fs from 'node:fs'
 import { join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { assemble, reviews, type ReviewedStudio } from './assemble.ts'
-import { boundaries } from './studio-boundary.ts'
-import { validReview } from '../src/core/publicTools.ts'
+import type { ReviewedStudio } from './assemble.ts'
+import { draftTools, validReview } from '../src/core/publicTools.ts'
 
 export function paths({ id, feature }: ReviewedStudio) {
   return [
@@ -50,13 +49,35 @@ export const appScripts = {
 }
 
 async function main() {
+  const kit = resolve(import.meta.dirname, '..')
+  if (process.argv.length === 3 && process.argv[2] === '--inspect') {
+    const pkg = JSON.parse(fs.readFileSync(join(kit, 'package.json'), 'utf8'))
+    console.log(
+      JSON.stringify(
+        {
+          contract: pkg.studioContractVersion,
+          host: pkg.studioHostVersion,
+          entries: Object.keys(pkg.exports),
+          declarations: pkg.exports['./studio'].types,
+          guide: 'START.md',
+          skill: 'skills/taichu-create-capability/SKILL.md',
+          checks: [appScripts.test, appScripts['test:saved']],
+          draft: draftTools,
+        },
+        null,
+        2,
+      ),
+    )
+    return
+  }
+  const { assemble, reviews } = await import('./assemble.ts')
+  const { boundaries } = await import('./studio-boundary.ts')
   const project = process.argv.length === 3 && process.argv[2] === '--project'
   const [approval, packs, output, ...extra] = project
     ? ['review.json', 'packs', '.studio']
     : process.argv.slice(2)
   if (!approval || !packs || !output || extra.length)
     throw Error('team.js REVIEW.json PACKS NEW_DIRECTORY')
-  const kit = resolve(import.meta.dirname, '..')
   const root = resolve(output)
   const entries = reviews(approval)
   const studios = entries.map((e) => {
@@ -65,7 +86,7 @@ async function main() {
       const bad = Array.isArray(e.tools) && e.tools.find((t) => t?.effect !== 'read')
       const issue = bad
         ? bad.name + ' expects read, got ' + bad.effect
-        : 'check id, action and tools'
+        : 'check id, action, tools and draft declaration (write access required)'
       throw Error('Invalid reviewed studio: ' + e.id + ' — ' + issue)
     }
     return e

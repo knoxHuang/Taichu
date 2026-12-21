@@ -16,6 +16,7 @@ export type ToolGroup = {
 export type OperationHost = {
   snapshot: () => Snapshot
   studioTools?: () => Promise<ToolGroup[]>
+  checkDraft: (generation: string, base: number) => void
   diagnose?: (owner: string, reason: string) => void
   compute: ReturnType<typeof execution>['compute']
   check: ReturnType<typeof commands>['check']

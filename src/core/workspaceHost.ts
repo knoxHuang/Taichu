@@ -137,6 +137,7 @@ export function workspaceHost(
     snapshot,
     check,
     studioTools: projects.tools,
+    checkDraft: projects.checkDraft,
     diagnose: projects.diagnose,
   }
   const chat = conversations(store, publishSnapshot, agent, snapshot, skills, operations)

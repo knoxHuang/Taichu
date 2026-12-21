@@ -11,6 +11,7 @@ import {
 } from '../shared/protocol.ts'
 import type { OperationHost } from './operations.ts'
 import { operation } from './defineOperation.ts'
+import { draftTools } from './publicTools.ts'
 const empty = z.strictObject({})
 export function editorOperations(
   host: OperationHost,
@@ -23,6 +24,9 @@ export function editorOperations(
   if (!validId(editor.target)) fail('CHAT_INVALID')
   const target = editor.target
   let expected: Adjustment
+  const checkDraft = () => {
+    if (editor.kind === 'studio') host.checkDraft(editor.generation, editor.base)
+  }
   async function read(change?: Adjustment, summary?: string): Promise<Adjustment> {
     if (change && summary) {
       // Validate the target twice. A dialog may outlive the selected view or its grant.
@@ -30,6 +34,7 @@ export function editorOperations(
       const response = await view({ target, phase: 'review', change, summary })
       if (!('approved' in response) || response.approved !== true) fail('DENIED')
     }
+    checkDraft()
     const reply = await view(
       change && summary ? { target, phase: 'apply', change, summary } : { target, phase: 'read' },
     )
@@ -37,8 +42,52 @@ export function editorOperations(
       fail(reply.error === 'CHANGED' || reply.error === 'DENIED' ? reply.error : 'UNKNOWN')
     if (!('reading' in reply)) fail('BAD_OUTPUT')
     if (!isDeepStrictEqual(reply.reading, change ?? expected)) fail('BAD_OUTPUT')
+    checkDraft()
     expected = reply.reading
     return expected
+  }
+  if (editor.kind === 'studio') {
+    const provider = state.studios?.find((p) => p.generation === editor.generation)
+    if (!provider?.enabled || !provider.ready || !provider.draft) fail('DENIED')
+    const { label, description, scale, unit, min, max } = provider.draft
+    const valid = (n: number) => Number.isSafeInteger(n) && n >= min && n <= max
+    if (!valid(editor.value)) fail('INVALID_INPUT')
+    expected = { kind: 'studio', value: editor.value }
+    const reading = (value: number) => ({ label, value: value / scale, unit })
+    const current = async () => reading((await read()).value)
+    const adjust = operation(
+      draftTools.preview,
+      `${description} 只预览${label}，不保存。范围 ${min / scale} 到 ${max / scale}${unit}。`,
+      'preview',
+      z.strictObject({
+        mode: z
+          .enum(['subtract', 'add', 'set'])
+          .describe('减少用 subtract，增加用 add，改到目标值用 set'),
+        amount: z.number().describe('单位为' + unit + '。增减时填写正数幅度，设置时填写目标值。'),
+      }),
+      async ({ mode, amount }) => {
+        const ticks = Math.round(amount * scale)
+        if (
+          !Number.isSafeInteger(ticks) ||
+          Math.abs(amount * scale - ticks) > 1e-7 ||
+          (mode !== 'set' && ticks <= 0)
+        )
+          fail('ACTION_INPUT')
+        const from = expected.value
+        const value = mode === 'set' ? ticks : from + (mode === 'add' ? ticks : -ticks)
+        if (!valid(value)) fail('ACTION_INPUT')
+        if (value === from) return { ...(await current()), unchanged: true }
+        const summary = `${label} ${from / scale} → ${value / scale} ${unit}`
+        return reading((await read({ kind: 'studio', value }, summary)).value)
+      },
+    )
+    return {
+      current,
+      ops: [
+        operation(draftTools.read, '读取草稿的' + label + '。', 'read', empty, current),
+        adjust,
+      ],
+    }
   }
   if (editor.kind !== 'canvas') fail('CHAT_INVALID')
   const visible = x.canvases?.filter((c) => c?.target === target && !c.background) ?? []

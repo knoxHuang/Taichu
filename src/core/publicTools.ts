@@ -1,7 +1,14 @@
 import type { OperationSpec } from '../shared/protocol.ts'
+import type { DraftSpec } from '../shared/studio.ts'
 
 export type ToolContract = Pick<OperationSpec, 'name' | 'version' | 'effect'>
+export const draftTools = {
+  read: 'read_draft',
+  preview: 'adjust_draft',
+  requiresApproval: true,
+} as const
 export type StudioReview = {
+  draft?: DraftSpec
   data?: import('../shared/studio.ts').DataAccess
   id: string
   action: string
@@ -11,8 +18,19 @@ export type StudioReview = {
 // Keep historical namespaces reserved even if their package is absent from the build.
 const aliases = new Map([['video', 'videopack']])
 const reserved = new Set(['workspace', 'compute', 'mcp', 'read', 'adjust'])
-export function validReview({ id, action, tools, data }: StudioReview) {
+export function validReview({ id, action, tools, data, draft }: StudioReview) {
   return (
+    (draft === undefined ||
+      (data !== 'read' &&
+        !!draft &&
+        Object.keys(draft).length === 6 &&
+        [draft.label, draft.unit, draft.description].every(
+          (s) => typeof s === 'string' && !!s.trim() && s.length <= 160 && !/[\x00-\x1f]/.test(s),
+        ) &&
+        [draft.min, draft.max, draft.scale].every(Number.isSafeInteger) &&
+        draft.min < draft.max &&
+        draft.scale > 0 &&
+        draft.scale <= 10000)) &&
     (data === undefined || data === 'read' || data === 'write' || data === 'export') &&
     typeof id === 'string' &&
     typeof action === 'string' &&

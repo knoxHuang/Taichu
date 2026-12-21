@@ -1,7 +1,24 @@
 // Professional workspaces extend the reviewed registry, never the user's manifest with code.
 export type DataAccess = 'read' | 'write' | 'export'
+// One reviewed scalar in the active editor. Bounds and values use integer ticks.
+export type DraftSpec = {
+  label: string
+  unit: string
+  scale: number
+  min: number
+  max: number
+  description: string
+}
+export type DraftField = {
+  target: string
+  base: number
+  revision: number | object
+  value: number
+  apply: (value: number) => void
+}
 export const jsonAssetLimit = 64 * 1024
 export type StudioProvider = {
+  draft?: DraftSpec
   data?: DataAccess
   id: string
   version: number

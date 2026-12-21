@@ -731,6 +731,13 @@ export function studios(
   }
   return {
     diagnose,
+    checkDraft(generation: string, base: number) {
+      const p = host.lookup(generation)
+      if (p.kind !== 'studio' || !p.draft || p.data === 'read') fail('DENIED')
+      assertLive(p, generation)
+      if (!Number.isSafeInteger(base) || base < 1 || dbs.get(p.id)?.head().revision !== base)
+        fail('CHANGED')
+    },
     list,
     claimed,
     read,

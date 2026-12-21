@@ -24,6 +24,8 @@ export function resolveContext(s: Snapshot, x: ChatRequest, library?: Library) {
   const picks = x.picks === undefined ? [] : x.picks
   if (!Array.isArray(picks) || picks.length > maxPicks) fail('CHAT_INVALID')
   const native = picks.includes('/tools')
+  if (x.editor?.kind === 'studio' && (!native || picks.length !== 1 || x.canvases?.length))
+    fail('TOOL_MODE')
   if (native && (!s.nativeTools || x.retryOf || !supportsTools(picks, x.files.length, x.plan)))
     fail('TOOL_MODE')
   const tags: string[] = []

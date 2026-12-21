@@ -57,6 +57,12 @@ test('registry rejects incompatible, duplicate, cyclic and missing declarations'
     assert.equal(registry([{ ...notes, review: grant }]).entries.size, 0)
     const p = registry([{ ...data, review: grant }]).entries.get('notes')?.provider
     assert(p?.kind === 'studio' && p.data === access)
+    const draft = { label: '亮度', unit: '档', min: 1, max: 4, scale: 1, description: '调整亮度' }
+    const register = (patch: object) =>
+      registry([{ ...data, review: { ...grant, draft: { ...draft, ...patch } } }]).entries
+    assert.equal(register({}).size, access === 'read' ? 0 : 1)
+    for (const invalid of [{ scale: 0 }, { min: 4 }, { label: '' }, { script: 'x' }])
+      assert.equal(register(invalid).size, 0)
   }
   const collision = { id: one.id, manifest: JSON.stringify({ ...one, action: 'notes' }) }
   for (const order of [

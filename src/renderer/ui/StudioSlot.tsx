@@ -6,12 +6,13 @@ import {
   useMemo,
   useRef,
   type ComponentType,
+  type ReactNode,
   type Dispatch,
   type SetStateAction,
 } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { Snapshot } from '../../shared/protocol.ts'
-import type { StudioProvider, StudioState } from '../../shared/studio.ts'
+import type { DraftField, StudioProvider, StudioState } from '../../shared/studio.ts'
 
 export type StudioProps = {
   s: Pick<Snapshot, 'workspaceId' | 'epoch'>
@@ -20,6 +21,7 @@ export type StudioProps = {
   online: boolean
   dirty: (changed: boolean) => void
   report: (state?: StudioState) => void
+  draft?: (field: DraftField) => ReactNode
 }
 export type StudioView = {
   label: string
@@ -52,6 +54,7 @@ export function StudioSlot({
   view,
   visible,
   online,
+  draft,
   opened,
   update,
 }: Omit<StudioProps, 'dirty' | 'report'> & {
@@ -126,6 +129,7 @@ export function StudioSlot({
         online={online}
         dirty={dirty}
         report={report}
+        draft={visible && online && provider.ready && provider.saved && provider.draft ? draft : undefined}
       />
     </Suspense>
   )

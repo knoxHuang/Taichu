@@ -265,6 +265,14 @@ node --test --test-concurrency=1 tests/tools.test.ts tests/mcp.test.ts
 - [人工接管与交回](pi/handoff.ts)用本机 Qwen3-4B-Instruct-2507-4bit、温度 0、关闭思考和真实桌面。临时登记数值与色调控件，检查两个手调起点、只读问句、选项修改和撤销。脚本代点预览确认。另用正式构建的 VideoPack 和受控模型，在工具返回后通过 CLI 保存新稿，检查旧解读失效和下轮回读。结果打印到终端，工作区随测试清理。
 - [工具测试](../tests/tools.test.ts)使用可控模型流，覆盖回执身份、拒绝、过期、取消、画面不符及技能缺失。[MCP 测试](../tests/mcp.test.ts)启用临时策略，以独立本机 HTTP 对端和 stdio 客户端核对导入、导出、掉线及撤权。测试不访问外部账号。
 
+## Studio 草稿交接
+
+使用上节本机 Pi、MLX 和桌面环境。先用 Qwen3-4B-Instruct-2507-4bit，温度 0，关闭思考。仅使用临时 HOME、合成工程和本机回环。串行运行，测试脚本代点原生确认。
+
+1. 执行 `npm run build`。执行 `node --test --test-timeout=240000 experiments/pi/studio-draft.ts` 核对 VideoPack。已保存 4 秒，手调 6 秒，再说「再缩短一秒」。检查差异、实际 5 秒、未落盘、撤销回 6、再次试调后显式保存、重开和第二镜不变。受控模型另测只读、越界、半帧、拒绝、改回同值、换镜头和并发保存。
+2. 执行 `npm run studio:sdk -- "$out/release"`，其中 out 指向新建的项目外临时目录。只将 kit 和已锁定依赖提供给独立开发者。见[播客包](engineering/independence/podcast/README.md)的组装步骤。把该目录的 review.json、packs、verify.mjs 复制到 kit 旁边执行。第二个包通过同一草稿入口，未加入正式构建。
+3. 用 `TAICHU_PODCAST_APP="$out/release/app" node --test --test-timeout=240000 experiments/pi/studio-draft.ts` 增测 75 → 60 → 50 点、撤销和保存。用 `TAICHU_PREVIOUS_APP` 指向在独立目录构建的 Host 3（提交 2c787f0），还会由旧宿主创建视频工程，当前宿主按原号重放，最后退回旧宿主回读。不要用生产工程。
+
 ## 工作区端到端性能对照
 
 先在临时目录展开基准提交并链接同一份 node_modules。两边分别运行 npm run build。在工程根目录运行 `node experiments/engineering/performance.mjs /绝对路径/基准 . 4`。需要 macOS、Node 24、Electron 和图形会话。指定本机 Pi 1.10.0 的 TAICHU_PI_DIR 时也测聊天。驱动只使用临时工作区、合成消息和本机固定回包，不测模型推理速度。

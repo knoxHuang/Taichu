@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { studioHostVersion } from './bundle-actions.ts'
 import { reviews, resources } from './assemble.ts'
-import { appScripts, copyPack, paths } from './team.ts'
+import { copyPack, paths } from './team.ts'
 import { boundaries } from './studio-boundary.ts'
 import { validReview } from '../src/core/publicTools.ts'
 
@@ -61,9 +61,15 @@ for (const path of ignores) {
 resources(resolve('src/renderer'), join(kit, 'src/renderer'), ignores)
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
 pkg.studioHostVersion = studioHostVersion
+pkg.studioContractVersion = 1
 pkg.exports['./studio'].types = './src/studio.d.ts'
-pkg.exports['./testing'] = './tools/studio-test.js'
-pkg.scripts = appScripts
+pkg.exports['./studio'].default = './src/studio.js'
+pkg.exports['./testing'] = './scripts/studio-test.js'
+pkg.scripts = { inspect: 'node scripts/team.js --inspect' }
+fs.copyFileSync('docs/Studio-START.md', join(kit, 'START.md'))
+fs.cpSync('.agents/skills/taichu-create-capability', join(kit, 'skills/taichu-create-capability'), {
+  recursive: true,
+})
 fs.writeFileSync(join(kit, 'package.json'), JSON.stringify(pkg, null, 2))
 for (const file of ['package-lock.json', 'tsconfig.json']) fs.copyFileSync(file, join(kit, file))
 console.log('Studio SDK', root)

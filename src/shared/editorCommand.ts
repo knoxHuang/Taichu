@@ -15,7 +15,7 @@ export function editorCommand(
   s: Snapshot,
 ): Command | undefined {
   const editor = x.editor
-  if (!editor || x.text.length > 500) return
+  if (!editor || editor.kind === 'studio' || x.text.length > 500) return
   const text = x.text
     .normalize('NFKC')
     .trim()

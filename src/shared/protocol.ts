@@ -99,7 +99,6 @@ export type ToolRequest = { workspaceId: string; epoch: string; accessKey?: stri
 )
 export type EditorRequest = { target: string } & (
   | { phase: 'read' }
-  | { phase: 'direct'; change: Adjustment }
   | { phase: 'review' | 'apply'; change: Adjustment; summary: string }
 )
 export type EditorResult =
@@ -107,8 +106,10 @@ export type EditorResult =
   | { reading: Adjustment }
   | { error: 'CHANGED' | 'DENIED' | 'UNKNOWN' }
 export type EditorBridge = (request: EditorRequest, signal?: AbortSignal) => Promise<EditorResult>
-export type EditorState = { kind: 'canvas'; target: string }
-export type Adjustment = { kind: 'canvas'; value: number }
+export type EditorState =
+  | { kind: 'canvas'; target: string }
+  | { kind: 'studio'; target: string; generation: string; base: number; value: number }
+export type Adjustment = { kind: EditorState['kind']; value: number }
 export type ChatRequest = {
   approvalVersion?: string
   approval?: ApprovalMode

@@ -44,9 +44,7 @@ try {
 
   const kit = join(release, 'kit')
   const sdk = read(join(kit, 'package.json'))
-  sdk.exports['./studio'].default = './src/studio.js'
-  sdk.exports['./testing'] = './scripts/studio-test.js'
-  sdk.studioContractVersion = 1
+  fs.cpSync(join(kit, 'skills'), join(root, '.agents/skills'), { recursive: true })
   // The assembled host and the Studio run in the same project. Pin their shared runtime.
   const versions = { ...sdk.dependencies, ...sdk.devDependencies }
   sdk.peerDependencies = {}

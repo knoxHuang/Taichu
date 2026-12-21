@@ -57,8 +57,6 @@ export async function toolCatalog(
       ops.push(op)
     }
   }
-  const [workspace, ...records] = headless(host, s)
-  admit(workspace.owner, [workspace.op])
   const focus =
     editor && !allowed
       ? editorOperations(host, s, editor.request, (query) => {
@@ -66,31 +64,39 @@ export async function toolCatalog(
           return editor.bridge(query)
         })
       : undefined
-  if (focus) admit('editor', focus.ops)
-  for (const { owner, review, ops: group, check } of (await host.studioTools?.()) ?? []) {
-    try {
-      if (
-        review.id !== owner ||
-        !validReview(review) ||
-        review.tools.length !== group.length ||
-        !group.every(({ spec }) =>
-          review.tools.some(
-            (t) => t.name === spec.name && t.version === spec.version && t.effect === spec.effect,
-          ),
+  if (editor?.request.editor?.kind === 'studio') {
+    // A live draft has its own target. Never mix in saved queries or other editors.
+    if (!focus) fail('CHANGED')
+    admit('editor', focus.ops)
+  } else {
+    const [workspace, ...records] = headless(host, s)
+    admit(workspace.owner, [workspace.op])
+    if (focus) admit('editor', focus.ops)
+    for (const { owner, review, ops: group, check } of (await host.studioTools?.()) ?? []) {
+      try {
+        if (
+          review.id !== owner ||
+          !validReview(review) ||
+          review.tools.length !== group.length ||
+          !group.every(({ spec }) =>
+            review.tools.some(
+              (t) => t.name === spec.name && t.version === spec.version && t.effect === spec.effect,
+            ),
+          )
         )
-      )
-        fail('DENIED')
-      admit(owner, group, check)
-    } catch {
-      host.diagnose?.(owner, 'invalid public tools')
+          fail('DENIED')
+        admit(owner, group, check)
+      } catch {
+        host.diagnose?.(owner, 'invalid public tools')
+      }
     }
+    for (const { owner, op } of records) {
+      if (allowed && owner.startsWith('composition.')) continue
+      admit(owner, [op])
+    }
+    if (!allowed)
+      admit('mcp', await imported(s, signal, () => ensureCurrent(host, s, signal)).catch(() => []))
   }
-  for (const { owner, op } of records) {
-    if (allowed && owner.startsWith('composition.')) continue
-    admit(owner, [op])
-  }
-  if (!allowed)
-    admit('mcp', await imported(s, signal, () => ensureCurrent(host, s, signal)).catch(() => []))
   ensureCurrent(host, s, signal)
   const visible = allowed
     ? ops.filter((op) => allowed(bindings.get(op.spec.name)!.owner, op.spec))

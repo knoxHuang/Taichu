@@ -106,12 +106,7 @@ export function Inspector({ studio, generate }: { studio: Studio; generate?: Rea
                   onChange={(title) => shotEdit({ title })}
                 />
                 <div className="vp-pair">
-                  <Frames
-                    title="时长"
-                    min={1}
-                    value={s.frames}
-                    change={(frames) => shotEdit({ frames })}
-                  />
+                  <Frames title="时长" min={1} value={s.frames} change={studio.resize} />
                   <Frames
                     title="素材入点"
                     value={s.trim}
@@ -119,6 +114,16 @@ export function Inspector({ studio, generate }: { studio: Studio; generate?: Rea
                     change={(trim) => shotEdit({ trim })}
                   />
                 </div>
+                {!s.locked &&
+                  !studio.busy &&
+                  !studio.conflict &&
+                  studio.field?.({
+                    target: s.id,
+                    base: state.revision,
+                    revision: p,
+                    value: s.frames,
+                    apply: studio.resize,
+                  })}
                 <FileChoice
                   title="当前画面"
                   files={media}

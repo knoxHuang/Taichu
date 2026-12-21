@@ -19,21 +19,26 @@ export function chatEditorBridge(
   let approved: string | undefined
   const view: EditorBridge = async (edit) => {
     if (!live() || x.op !== 'chat' || edit.target !== x.editor?.target) return { error: 'CHANGED' }
-    if (x.approval === 'chat' || edit.phase === 'direct') return { error: 'DENIED' }
+    if (x.approval === 'chat') return { error: 'DENIED' }
     if (edit.phase === 'review') {
       if (approved) return { error: 'DENIED' }
-      if (!autoPreview(x.approval ?? 'ask')) {
+      const draft = x.editor.kind === 'studio'
+      if (draft || !autoPreview(x.approval ?? 'ask')) {
         const decision = await dialog.showMessageBox(win, {
           type: 'question',
-          message: x.picks?.includes('/tools')
-            ? '应用 Agent 提议的预览调整？'
-            : '应用本次画布调整？',
+          message: draft
+            ? '应用到当前 Studio 草稿？'
+            : x.picks?.includes('/tools')
+              ? '应用 Agent 提议的预览调整？'
+              : '应用本次画布调整？',
           detail: [
             edit.summary,
-            '只更改当前预览，可撤销。不会写入原文件。',
+            draft
+              ? '仅修改当前草稿，可撤销。不会保存工程。'
+              : '只更改当前预览，可撤销。不会写入原文件。',
             '本轮请求：' + x.text.slice(0, 300),
           ].join('\n'),
-          buttons: ['取消', '应用预览'],
+          buttons: ['取消', draft ? '应用到草稿' : '应用预览'],
           defaultId: 0,
           cancelId: 0,
           signal: finished.signal,
