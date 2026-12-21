@@ -279,6 +279,24 @@ main {
   top: 6px;
   bottom: 6px;
 }
+.workspaceList .sessions :is(.workspaceItem, .threadRow .child)::before {
+  --tree-line: color-mix(in srgb, var(--sub) 50%, transparent);
+  --branch-color: var(--tree-line);
+  inset-block: 0;
+  width: 7px;
+  border-left: 1px solid var(--tree-line);
+  background: linear-gradient(var(--branch-color), var(--branch-color)) left center / 100% 1px
+    no-repeat;
+}
+.workspaceList .sessions .child[aria-pressed='true']::before {
+  --branch-color: var(--accent);
+}
+.workspaceList .sessions :is(.workspaceItem:last-child, .threadRow:last-child .child)::before {
+  bottom: calc(50% - 1px);
+  border-bottom: 1px solid var(--branch-color);
+  border-bottom-left-radius: 5px;
+  background: none;
+}
 .threadRow .child[aria-pressed='true'] {
   color: var(--ink);
   background: var(--hover);
