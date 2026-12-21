@@ -125,6 +125,11 @@ export function conversations(
       fail('CHAT_CHANGED')
     if (x.plan !== undefined && typeof x.plan !== 'boolean') fail('CHAT_INVALID')
     if (
+      x.personalization !== undefined &&
+      (typeof x.personalization !== 'string' || x.personalization.length > 4000)
+    )
+      fail('CHAT_INVALID')
+    if (
       !validId(x.thread) ||
       typeof x.text !== 'string' ||
       !x.text.trim() ||
@@ -173,10 +178,11 @@ export function conversations(
         active.request.approval !== x.approval ||
         active.request.approvalVersion !== x.approvalVersion ||
         active.request.goalRevision !== x.goalRevision ||
+        active.request.personalization !== x.personalization ||
         agent.routesToCanvas(x)
       )
         fail('CHAT_WAIT')
-      const message = chatPrompt([], x.text, [], '', false, agent.observed(x))
+      const message = chatPrompt([], x.text, [], undefined, false, agent.observed(x))
       const follow = output(x, stream)
       return new Promise<undefined>((resolve, reject) => {
         const abort = () => active.controller.abort()
@@ -297,15 +303,10 @@ export function conversations(
       const result =
         proposed?.reply ??
         (await askModel(
-          chatPrompt(
-            history,
-            x.text,
-            x.files,
-            !context.compact && x.goalRevision !== undefined ? s.goal.text : '',
-            x.plan,
-            observed,
-            { ...context, editor: !!x.editor },
-          ),
+          chatPrompt(history, x.text, x.files, context.preferences, x.plan, observed, {
+            ...context,
+            editor: !!x.editor,
+          }),
           attempt,
           {
             kind: 'chat',

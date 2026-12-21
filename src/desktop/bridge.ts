@@ -45,6 +45,7 @@ export type Publication = {
   generation: string
 } & ({ phase: 'pending' | 'uncertain' } | { phase: 'published'; resultId: string })
 export type DesktopState = {
+  personalization?: { text: string; enabled: boolean }
   approval?: Approval
   reuseTurns?: true
   publications?: Publication[]
@@ -124,6 +125,7 @@ export interface Desktop {
   ): Promise<import('../shared/studio.ts').StudioResponse>
   listen(fn: (v: DesktopState) => void): () => void
   choose(target: Destination): Promise<Workspace | 'temporary' | undefined>
+  savePersonalization(text: string, enabled: boolean): Promise<{ error?: string }>
   save(
     target: Workspace,
     id: string,

@@ -84,8 +84,7 @@ export function resolveContext(s: Snapshot, x: ChatRequest, library?: Library) {
             .slice(0, 32) ?? [],
       })
     } else if (id === 'goal:' + s.revision && s.goal.text.trim()) {
-      tags.push('@工作区指令')
-      if (x.goalRevision === undefined) references.push({ 工作区指令: s.goal.text })
+      tags.push('@项目偏好')
     } else if (id.startsWith('canvas:')) {
       const canvas = x.canvases?.find((c) => c && canvasId(c) === id)
       const provider = s.extensions?.find((p) => p.generation === canvas?.generation)
@@ -119,10 +118,18 @@ export function resolveContext(s: Snapshot, x: ChatRequest, library?: Library) {
   }
   if (Buffer.byteLength(guidance.join('\n')) > 49152) fail('SKILL_LIMIT')
   const compact = seen.has('/compact')
+  const includeProject = x.goalRevision !== undefined || seen.has('goal:' + s.revision)
   const selected = picks.length ? canvases : x.canvases
   if (tags.some((tag) => tag.length > 260 || /[\r\n\u2028\u2029]/.test(tag))) fail('CHAT_INVALID')
   return {
     tags,
+    preferences:
+      native || compact
+        ? undefined
+        : {
+            personal: x.personalization,
+            project: includeProject ? s.goal.text : undefined,
+          },
     guidance,
     references,
     compact,

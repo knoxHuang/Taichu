@@ -53,7 +53,7 @@ const commands: Partial<Record<Action, [string, string]>> = {
   plan: ['计划模式', '仅规划步骤，不执行操作'],
   compact: ['压缩对话', '根据最近上下文生成摘要，保留原消息'],
   new: ['新建对话', '保留当前草稿，开始新话题'],
-  settings: ['设置', '管理偏好与工作区指令'],
+  settings: ['设置', '管理个性化和项目偏好'],
   context: ['查看上下文', '查看本轮会使用的资料和模型'],
   help: ['快捷输入帮助', '查看用法和键盘操作'],
 }
@@ -194,7 +194,12 @@ export function choicesFor(
       '项目',
     )
     if (s.goal.text.trim())
-      add('workspace', 'goal:' + s.revision, '@工作区指令', '本轮引用已保存的指令 · R' + s.revision)
+      add(
+        'workspace',
+        'goal:' + s.revision,
+        '@项目偏好',
+        '本轮引用已保存的项目偏好 · R' + s.revision,
+      )
     for (const a of [...(s.artifacts ?? [])].reverse()) {
       add(
         'file',

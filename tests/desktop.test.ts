@@ -37,17 +37,22 @@ async function desktop(f: ReturnType<typeof fixture>, dir?: string) {
     return initial
   })
   page.setDefaultTimeout(6000)
-  const goal = page.locator('textarea')
+  const goal = page.locator('.composer textarea, #workspaceInstructions')
   const hit = (name: string) => page.getByRole('button', { name, exact: true }).click()
   const records = () => hit('工作区记录')
   if (dir) {
     await page.locator('.online').waitFor()
     await hit('展开侧栏')
     await hit('设置')
-    await page.getByRole('textbox', { name: '工作区指令' }).waitFor()
+    await page.getByRole('textbox', { name: '项目偏好' }).waitFor()
   }
   async function shows(value: string) {
-    await page.waitForFunction((v) => document.querySelector('textarea')?.value === v, value)
+    await page.waitForFunction(
+      (v) =>
+        document.querySelector<HTMLTextAreaElement>('.composer textarea, #workspaceInstructions')
+          ?.value === v,
+      value,
+    )
   }
   async function close() {
     await app
@@ -123,9 +128,11 @@ test('G1 desktop: create, save, refuse damaged workspace and preserve the sessio
     await page.locator('.workspaceRow').getByText('workspace').waitFor()
     await shows('')
     await page.locator('.online').waitFor()
-    await page.getByRole('button', { name: '设置' }).click()
+    await page.getByRole('button', { name: '当前工作区操作' }).click()
+    await page.getByRole('button', { name: '项目偏好', exact: true }).click()
+    await page.waitForFunction(() => document.activeElement?.id === 'workspaceInstructions')
     await goal.fill('桌面第一次保存')
-    await page.getByRole('button', { name: /保存指令/ }).click()
+    await page.getByRole('button', { name: /保存项目偏好/ }).click()
     await page.getByText('修订 1', { exact: true }).waitFor()
     assert.equal((await f.cli('open', f.dir)).goal.text, '桌面第一次保存')
     const broken = join(f.home, 'damaged')
@@ -172,7 +179,7 @@ test('G2 desktop: dirty editor, CLI conflict, bidirectional deliveries, Core dea
     try {
       const stream = createInterface({ input: watch.stdout })[Symbol.asyncIterator]()
       assert.equal(JSON.parse((await stream.next()).value!).snapshot.revision, 2)
-      await page.getByRole('button', { name: /保存指令/ }).click()
+      await page.getByRole('button', { name: /保存项目偏好/ }).click()
       const event = JSON.parse((await stream.next()).value!)
       assert.equal(event.snapshot.goal.text, '不丢掉我的输入')
       assert.equal(event.added.length, 1)
@@ -279,6 +286,17 @@ test('Workbench: empty launch, temporary drafts, scoped saves and workspace swit
   const menu = () => page.locator('.where .workspace').click()
   try {
     await hit('展开侧栏')
+    await hit('设置')
+    const personal = page.getByRole('textbox', { name: '个性化' })
+    assert(
+      (await page.evaluate(() => window.taichu.savePersonalization('长'.repeat(4001), true))).error,
+    )
+    await personal.fill('先给结论')
+    assert.equal(await page.getByRole('textbox', { name: '项目偏好' }).count(), 0)
+    await page.getByLabel('启用个性化').check()
+    await personal.press('Meta+s')
+    await page.getByRole('button', { name: '取消编辑个性化' }).waitFor({ state: 'hidden' })
+    await hit('返回工作台')
     await hit('收起侧栏')
     await page.locator('aside').waitFor({ state: 'hidden' })
     const main = await page.locator('main').boundingBox()
@@ -397,6 +415,8 @@ test('Workbench: empty launch, temporary drafts, scoped saves and workspace swit
     await hit('设置')
     await shows('')
     await goal.fill('第一份指令')
+    assert.equal(await personal.inputValue(), '先给结论')
+    assert(await page.getByLabel('启用个性化').isChecked())
     await goal.press('Meta+s')
     await page.getByText('修订 1', { exact: true }).waitFor()
     const first = f.manifest()
@@ -414,6 +434,8 @@ test('Workbench: empty launch, temporary drafts, scoped saves and workspace swit
     await shows('')
     await hit('设置')
     await shows('另一个目标')
+    assert.equal(await personal.inputValue(), '先给结论')
+    assert.doesNotMatch(fs.readFileSync(f.file, 'utf8'), /先给结论/)
     const result = await page.evaluate(
       ({ directory, workspaceId }) =>
         window.taichu.save({ directory, workspaceId }, 'wrong', 1, '错误的工作区'),
@@ -435,7 +457,7 @@ test('Workbench: empty launch, temporary drafts, scoped saves and workspace swit
     await hit('设置')
     await shows('工作区内未保存的输入')
     await page.locator('.conflict').waitFor()
-    assert(await page.getByRole('button', { name: '保存指令' }).isDisabled())
+    assert(await page.getByRole('button', { name: '保存项目偏好' }).isDisabled())
     await hit('采用新版本')
     await shows('命令行更新')
     await hit('返回工作台')
@@ -458,12 +480,12 @@ test('Workbench: empty launch, temporary drafts, scoped saves and workspace swit
     await hit('设置')
     await shows('另一个目标')
     await goal.fill('')
-    await hit('清空指令')
-    await page.getByRole('dialog', { name: '清空工作区指令' }).waitFor()
+    await hit('清空项目偏好')
+    await page.getByRole('dialog', { name: '清空项目偏好' }).waitFor()
     await page.locator('dialog[open]').getByText('取消').click()
     assert.equal((await f.cli('open', other)).goal.text, '另一个目标')
     await goal.fill('确认更新的目标')
-    await hit('保存指令')
+    await hit('保存项目偏好')
     await page.getByText('修订 2', { exact: true }).waitFor()
     assert.equal((await f.cli('open', other)).goal.text, '确认更新的目标')
     assert.equal(f.manifest().goal.text, '命令行更新')
@@ -498,6 +520,12 @@ test('Workbench: chat attachments stay separate from optional settings and never
     await page.locator('.refs').getByText('local-reference.txt').waitFor()
     await page.getByRole('button', { name: '设置' }).click()
     await goal.fill('第一行')
+    await page.getByRole('textbox', { name: '个性化' }).fill('应用级偏好')
+    await page.getByLabel('启用个性化').check()
+    await page.getByRole('button', { name: '保存个性化' }).click()
+    await page.getByRole('button', { name: '取消编辑个性化' }).waitFor({ state: 'hidden' })
+    assert.equal(await goal.inputValue(), '第一行')
+    await goal.press('End')
     await goal.press('Shift+Enter')
     await goal.pressSequentially('draft')
     await goal.press('Meta+s')
@@ -510,16 +538,28 @@ test('Workbench: chat attachments stay separate from optional settings and never
   const second = await desktop(f, f.dir)
   try {
     await second.shows('第一行\ndraft')
+    const personal = second.page.getByRole('textbox', { name: '个性化' })
+    assert.equal(await personal.inputValue(), '应用级偏好')
+    assert(await second.page.getByLabel('启用个性化').isChecked())
+    assert.doesNotMatch(fs.readFileSync(f.file, 'utf8'), /应用级偏好/)
     assert.equal(await second.page.locator('.refs').count(), 0)
     await second.records()
     assert.equal(await second.page.locator('dialog li').count(), 1)
     await second.page.keyboard.press('Escape')
     await second.goal.fill('')
-    await second.page.getByRole('button', { name: '清空指令' }).click()
+    await second.page.getByRole('button', { name: '清空项目偏好' }).click()
     await second.page.getByRole('button', { name: '确认清空' }).click()
     await second.page.getByText('修订 2', { exact: true }).waitFor()
     assert.equal(f.manifest().goal.text, '')
     assert.equal(f.manifest().useGoalInChat, undefined)
+    assert.equal(await personal.inputValue(), '应用级偏好')
+    await personal.fill('')
+    await second.page.getByRole('button', { name: '清空个性化' }).click()
+    await second.page.getByRole('dialog', { name: '清空个性化' }).waitFor()
+    await second.page.getByRole('button', { name: '确认清空' }).click()
+    await second.page.locator('dialog[open]').waitFor({ state: 'hidden' })
+    assert(!(await second.page.getByLabel('启用个性化').isChecked()))
+    assert.equal(f.manifest().revision, 2)
   } finally {
     await second.close()
   }

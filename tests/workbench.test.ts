@@ -46,8 +46,8 @@ test('Workbench: saved workspace data and independent artifact tiles survive nav
   const { app, page, button, close, shot } = await desktop(f, mixed(f), 'navigation')
   try {
     await button('设置').click()
-    await page.getByRole('textbox', { name: '工作区指令' }).fill('把数值调到 3')
-    await button('保存指令').click()
+    await page.getByRole('textbox', { name: '项目偏好' }).fill('把数值调到 3')
+    await button('保存项目偏好').click()
     await page.getByText('修订 1', { exact: true }).waitFor()
     await button('返回工作台').click()
     await button('项目').click()

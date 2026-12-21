@@ -31,7 +31,7 @@ async function main() {
   } = args
   if (!op || op === 'help') {
     console.log(
-      'taichu init|open|watch|capture <目录>\ntaichu studio <目录> <包名> <操作 JSON 或 -> [--file 文件] [--revision 版本] [--id 命令编号]\ntaichu tools <目录>\ntaichu call <目录> <工具> <JSON>\ntaichu run <目录> <动作> <JSON> [--revision 版本] [--id 命令编号]\ntaichu result <目录> <产物编号>\ntaichu save <目录> <工作区指令> [--revision 版本] [--id 命令编号]',
+      'taichu init|open|watch|capture <目录>\ntaichu studio <目录> <包名> <操作 JSON 或 -> [--file 文件] [--revision 版本] [--id 命令编号]\ntaichu tools <目录>\ntaichu call <目录> <工具> <JSON>\ntaichu run <目录> <动作> <JSON> [--revision 版本] [--id 命令编号]\ntaichu result <目录> <产物编号>\ntaichu save <目录> <项目偏好> [--revision 版本] [--id 命令编号]',
     )
     return
   }

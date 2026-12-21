@@ -5,6 +5,7 @@ import { inferenceLabel } from '../../shared/models.ts'
 import { nameOf } from '../workspace.ts'
 
 export function GeneralPage({
+  focusProject,
   state,
   busy,
   manage,
@@ -13,13 +14,14 @@ export function GeneralPage({
   instructions,
   saveInstructions,
 }: {
+  focusProject: boolean
   state: DesktopState
   busy: boolean
   manage: () => void
   models: () => void
   records: () => void
   instructions: ReturnType<typeof useInstructions>
-  saveInstructions: () => void
+  saveInstructions: (level: 'personal' | 'project') => void
 }) {
   const s = state.snapshot
   const name = s ? nameOf(s) : ''
@@ -60,80 +62,38 @@ export function GeneralPage({
             能力管理器
           </button>
         </div>
-        {s && !state.temporary && (
-          <div className="instructions">
-            <label htmlFor="workspaceInstructions">
-              工作区指令 <small>可选</small>
-            </label>
-            <p>填写长期偏好，例如受众、风格或用词。启用后，后续对话会把这些内容发送给当前模型。</p>
-            <textarea
-              id="workspaceInstructions"
-              aria-label="工作区指令"
-              rows={3}
-              maxLength={4000}
-              value={instructions.text}
-              placeholder="留空即可直接对话"
-              readOnly={busy}
-              onChange={(e) => instructions.edit(e.target.value)}
-              onKeyDown={(e) => {
-                if (
-                  !e.nativeEvent.isComposing &&
-                  (e.ctrlKey || e.metaKey) &&
-                  e.key.toLowerCase() === 's'
-                ) {
-                  e.preventDefault()
-                  saveInstructions()
-                }
-              }}
-            />
-            {instructions.conflict && (
-              <div className="conflict" role="alert">
-                其他入口已更新工作区指令。<pre>{s.goal.text || '（空）'}</pre>
-                <div className="line">
-                  <button onClick={instructions.reset}>采用新版本</button>
-                  <button
-                    className="outline"
-                    onClick={() =>
-                      instructions.edit(instructions.text, instructions.enabled, s.revision)
-                    }
-                  >
-                    保留我的输入，继续编辑
-                  </button>
-                </div>
-              </div>
-            )}
-            <div className="line">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={!!instructions.text.trim() && instructions.enabled}
-                  disabled={busy || !instructions.text.trim()}
-                  onChange={(e) => instructions.edit(instructions.text, e.target.checked)}
-                />
-                用于后续对话
-              </label>
-              <div className="grow" />
-              {instructions.draft && (
-                <button disabled={busy} onClick={instructions.reset}>
-                  取消
-                </button>
-              )}
-              <button
-                className="primary"
-                onClick={() => saveInstructions()}
-                disabled={
-                  busy ||
-                  !state.online ||
-                  instructions.conflict ||
-                  !instructions.draft ||
-                  (!s.goal.text && !instructions.text.trim())
-                }
-              >
-                {s.goal.text && !instructions.text.trim() ? '清空指令' : '保存指令'}
-              </button>
-            </div>
-          </div>
+      </section>
+      <section className="block">
+        <h3>对话偏好</h3>
+        {state.personalization ? (
+          <PreferenceField
+            id="personalization"
+            label="个性化"
+            scope="所有工作区和临时对话"
+            placeholder="例如，用中文回答，先给结论，再说明细节。"
+            value={instructions.personal}
+            busy={busy}
+            save={() => saveInstructions('personal')}
+          />
+        ) : (
+          <p role="alert">无法读取本机个性化设置。已保留原文件，当前不会发送个性化内容。</p>
         )}
+        {s && !state.temporary ? (
+          <PreferenceField
+            id="workspaceInstructions"
+            autoFocus={focusProject}
+            label="项目偏好"
+            scope={'仅当前工作区 · ' + name}
+            placeholder="例如，面向青少年观众，台词简短，场景描写突出画面感。"
+            value={instructions.project}
+            busy={busy}
+            offline={!state.online}
+            save={() => saveInstructions('project')}
+          />
+        ) : (
+          <p>选择工作区后，可以为该项目单独设置偏好。</p>
+        )}
+        <p>启用并保存后，普通对话会将偏好发送给当前模型。项目偏好优先于个性化。</p>
       </section>
       <section className="block">
         <h3>AI 对话</h3>
@@ -165,5 +125,98 @@ export function GeneralPage({
         </p>
       </section>
     </section>
+  )
+}
+
+function PreferenceField({
+  id,
+  autoFocus,
+  label,
+  scope,
+  placeholder,
+  value,
+  busy,
+  offline,
+  save,
+}: {
+  id: string
+  autoFocus?: boolean
+  label: string
+  scope: string
+  placeholder: string
+  value: ReturnType<typeof useInstructions>['project']
+  busy: boolean
+  offline?: boolean
+  save: () => void
+}) {
+  const { text, enabled, edit, saved, draft, conflict, reset, revision } = value
+  const empty = !text.trim()
+  const disabled = busy || offline || conflict || !draft || (!saved && empty)
+  return (
+    <div className="instructions">
+      <label htmlFor={id}>
+        {label}{' '}
+        <small className="cut" title={scope}>
+          {scope}
+        </small>
+      </label>
+      <textarea
+        id={id}
+        autoFocus={autoFocus}
+        aria-label={label}
+        rows={3}
+        maxLength={4000}
+        value={text}
+        placeholder={placeholder}
+        readOnly={busy}
+        onChange={(e) => edit(e.target.value)}
+        onKeyDown={(e) => {
+          if (
+            !e.nativeEvent.isComposing &&
+            (e.ctrlKey || e.metaKey) &&
+            e.key.toLowerCase() === 's'
+          ) {
+            e.preventDefault()
+            if (!disabled) save()
+          }
+        }}
+      />
+      {conflict && (
+        <div className="conflict" role="alert">
+          其他入口已更新{label}。<pre>{saved || '（空）'}</pre>
+          <div className="line">
+            <button onClick={reset}>采用新版本</button>
+            <button className="outline" onClick={() => edit(text, enabled, revision)}>
+              保留我的输入，继续编辑
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="line">
+        <label>
+          <input
+            type="checkbox"
+            checked={!empty && enabled}
+            disabled={busy || empty}
+            onChange={(e) => edit(text, e.target.checked)}
+          />
+          启用{label}
+        </label>
+        <div className="grow" />
+        {draft && (
+          <button disabled={busy} onClick={reset} aria-label={'取消编辑' + label}>
+            取消
+          </button>
+        )}
+        <button
+          className="primary"
+          aria-label={(saved && empty ? '清空' : '保存') + label}
+          onClick={save}
+          disabled={disabled}
+        >
+          {saved && empty ? '清空' : '保存'}
+        </button>
+      </div>
+    </div>
   )
 }

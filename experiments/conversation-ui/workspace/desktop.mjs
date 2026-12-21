@@ -110,7 +110,7 @@ try {
   await project.waitFor()
   await hit('当前工作区操作')
   await shot('manage')
-  await hit('工作区指令')
+  await hit('项目偏好')
   await p.locator('#workspaceInstructions').waitFor()
   await hit('返回工作台')
   await hit('素材')

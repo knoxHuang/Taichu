@@ -118,7 +118,7 @@ export function WorkspaceMenu({
               }}
             >
               <Settings />
-              工作区指令
+              项目偏好
             </button>
           )}
           <hr />

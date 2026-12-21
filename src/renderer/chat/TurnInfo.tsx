@@ -148,7 +148,8 @@ export function ContextInfo({
     s.goal.text.trim() &&
     !picks.some((p) => p.item.startsWith('goal:'))
   )
-    labels.unshift('工作区指令')
+    labels.unshift('项目偏好')
+  if (info.history && !compact && chat.personalized) labels.unshift('个性化')
   if (info.history && !picks.length)
     for (const c of info.canvases) {
       const p = s?.extensions?.find((p) => p.generation === c.generation)
@@ -214,7 +215,7 @@ export function ContextInfo({
             <p>引导消息沿用当前请求。排队时，历史会在轮到这条消息时重新计算。</p>
           )}
           {info.local ? (
-            <p>太初在本机处理，不会将本轮消息、历史或工作区指令发给模型。</p>
+            <p>太初在本机处理，不会将本轮消息、历史或偏好发给模型。</p>
           ) : !s?.agent || info.mode === 'blocked' ? (
             <p>{info.details}</p>
           ) : (
@@ -222,15 +223,16 @@ export function ContextInfo({
               {info.mode === 'tools' && chat.selected ? (
                 <p>
                   选区内可补充上次缺少的信息。只向模型发送本轮查询或补全后的要求、工具说明和必要读数。
-                  新指令会结束上次追问。不会附带完整对话或工作区指令。
+                  新指令会结束上次追问。不会附带完整对话或偏好。
                 </p>
               ) : info.mode === 'tools' ? (
                 <p>
-                  仅本轮消息、所选技能、获准工具说明和必要结果。不带历史与工作区指令。
-                  {info.canvases.length > 0 && '画布读取和预览工具均可用时，会带上当前控件的核验读数。'}
+                  仅本轮消息、所选技能、获准工具说明和必要结果。不带历史与偏好。
+                  {info.canvases.length > 0 &&
+                    '画布读取和预览工具均可用时，会带上当前控件的核验读数。'}
                 </p>
               ) : info.mode === 'proposal' ? (
-                <p>仅本轮要求与画布动作、控件及读数。不带历史与工作区指令。</p>
+                <p>仅本轮要求与画布动作、控件及读数。不带历史与偏好。</p>
               ) : (
                 <p>
                   {compact ? '摘要要求' : '本轮消息'}

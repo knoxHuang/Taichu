@@ -138,6 +138,7 @@ export type ChatRequest = {
   parent: string | null
   plan?: boolean
   goalRevision?: number
+  personalization?: string
   retryOf?: string
   text: string
   files: { name: string; text: string }[]
@@ -314,8 +315,8 @@ export const errors = {
   UNKNOWN: '连接中断，发布结果待核对。',
   BUSY: '工作区已由另一 Core 管理。',
   DENIED: '未获准连接该工作区。',
-  INVALID_INPUT: '请求无效。工作区指令最多 4000 个字符。',
-  CONFLICT: '其他入口已更新工作区指令。你的输入已保留，请核对后再保存。',
+  INVALID_INPUT: '请求无效。项目偏好最多 4000 个字符。',
+  CONFLICT: '其他入口已更新项目偏好。你的输入已保留，请核对后再保存。',
   ID_MISMATCH: '同一命令编号不能用于不同输入。',
   DISABLED: '扩展未就绪或已停用。',
   CANCELLED: '任务已取消，未发布结果。',

@@ -41,6 +41,7 @@ const desktop: import('./bridge.ts').Desktop = {
   studio: (scope, call, read) => ipcRenderer.invoke('studio', scope, call, read),
   extension: (data) => ipcRenderer.invoke('extension', data),
   choose: (target) => ipcRenderer.invoke('choose', target),
+  savePersonalization: (text, enabled) => ipcRenderer.invoke('save-personalization', text, enabled),
   save: (target, id, base, text, useInChat) =>
     ipcRenderer.invoke('save', target, id, base, text, useInChat),
   changeThread: (target, change) => ipcRenderer.invoke('thread', target, change),

@@ -102,7 +102,7 @@ declare global {
 }
 const api = window.taichu
 const narrowStudio = window.matchMedia('(width < 980px)')
-type Modal = ThreadModal | '工作区记录' | '清空工作区指令'
+type Modal = ThreadModal | '工作区记录' | '清空项目偏好' | '清空个性化'
 const pages = {
   home: '首页',
   project: '项目工作空间',
@@ -203,6 +203,7 @@ function App() {
       })
   }
   const previousTab = useRef<Page>('home')
+  const [focusProject, setFocusProject] = useState(false)
   const [modelTarget, locateModel] = useState<string>()
   useEffect(() => {
     if (tab !== 'models') locateModel(undefined)
@@ -269,6 +270,7 @@ function App() {
   const chat = useChat(
     s,
     state.approval,
+    state.personalization?.enabled ? state.personalization.text : undefined,
     !!state.temporary,
     views,
     activeEditor,
@@ -304,7 +306,8 @@ function App() {
     })
     return true
   }
-  const instructions = useInstructions(s)
+  const instructions = useInstructions(s, state.personalization)
+  const clearing = modal === '清空项目偏好' ? 'project' : modal === '清空个性化' ? 'personal' : null
   const [entries, updateEntries] = useState<Entries>(() => new Map())
   const [opened, setOpened] = useState<string[]>([])
   const [studioId, chooseStudio] = useState('')
@@ -462,13 +465,14 @@ function App() {
   function changeLayout(compact: boolean) {
     if (compact !== list && grid.current) rearrangeCards(grid.current, () => setList(compact))
   }
-  function settings(area: 'general' | 'models' | 'agents') {
+  function settings(area: 'general' | 'models' | 'agents', project = false) {
     if (!activePage('settings')) {
       manage()
       warn('请先启用设置。')
       return
     }
     if (!inSettings) previousTab.current = tab
+    setFocusProject(project)
     go(area)
   }
   function home() {
@@ -496,23 +500,29 @@ function App() {
       if (await api.choose(dest)) setTab('home')
     })
   }
-  function saveInstructions(confirmed = false) {
-    const { draft, conflict } = instructions
-    if (!s || state.temporary || !state.online || !draft || conflict || busy) return
-    if (!draft.text.trim()) {
-      if (!s.goal.text) return
-      if (!confirmed) return show('清空工作区指令')
+  function saveInstructions(level: 'project' | 'personal', confirmed = false) {
+    const { draft, conflict, saved, reset } = instructions[level]
+    if (!draft || conflict || busy) return
+    const text = draft.text.trim() ? draft.text : ''
+    if (!text) {
+      if (!saved) return
+      if (!confirmed) return show(level === 'project' ? '清空项目偏好' : '清空个性化')
     }
     void run(async () => {
-      const r = await api.save(
-        { directory: s.directory, workspaceId: s.workspaceId },
-        draft.id,
-        draft.base,
-        draft.text.trim() ? draft.text : '',
-        draft.enabled,
-      )
+      let r
+      if (level === 'personal') r = await api.savePersonalization(text, draft.enabled)
+      else {
+        if (!s || state.temporary || !state.online) return
+        r = await api.save(
+          { directory: s.directory, workspaceId: s.workspaceId },
+          draft.id,
+          draft.base,
+          text,
+          draft.enabled,
+        )
+      }
       if (r.error) return warn(r.error)
-      instructions.reset()
+      reset()
       show(null)
     })
   }
@@ -1069,14 +1079,7 @@ function App() {
                               busy={switching}
                               records={() => show('工作区记录')}
                               instructions={
-                                activePage('settings')
-                                  ? () => {
-                                      settings('general')
-                                      requestAnimationFrame(() =>
-                                        document.getElementById('workspaceInstructions')?.focus(),
-                                      )
-                                    }
-                                  : undefined
+                                activePage('settings') ? () => settings('general', true) : undefined
                               }
                             />
                           </div>
@@ -1220,6 +1223,7 @@ function App() {
                 )}
                 {tab === 'general' && (
                   <GeneralPage
+                    focusProject={focusProject}
                     state={state}
                     busy={busy}
                     manage={manage}
@@ -1561,18 +1565,25 @@ function App() {
           </div>
           {error && modal && <div role="alert">{error}</div>}
           {threads.dialog}
-          {modal === '清空工作区指令' && s && (
+          {clearing && (
             <>
-              <p>清空后不再附加这些指令，已有对话将保留。</p>
-              <pre>{s.goal.text}</pre>
+              <p>
+                {clearing === 'personal' ? '所有工作区和临时对话' : '当前工作区'}
+                将不再使用以下偏好。已有对话将保留。
+              </p>
+              <pre>{instructions[clearing].saved}</pre>
               <div className="line dialogActions">
                 <button disabled={busy} onClick={() => show(null)}>
                   取消
                 </button>
                 <button
                   className="danger outline"
-                  disabled={busy || !state.online || instructions.conflict}
-                  onClick={() => saveInstructions(true)}
+                  disabled={
+                    busy ||
+                    (clearing === 'project' && !state.online) ||
+                    instructions[clearing].conflict
+                  }
+                  onClick={() => saveInstructions(clearing, true)}
                 >
                   确认清空
                 </button>

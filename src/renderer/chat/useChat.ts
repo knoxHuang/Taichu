@@ -68,6 +68,7 @@ const hasDraft = (d: Input) => !!(d.text || d.files.length || d.picks.length || 
 export function useChat(
   s: Snapshot | undefined,
   approval: Approval | undefined,
+  personalization: string | undefined,
   temporary: boolean,
   views: Map<string, CanvasState>,
   activeEditor: { current: ActiveEditor | undefined },
@@ -424,7 +425,9 @@ export function useChat(
             ? payload.picks.map((p) => p.item)
             : undefined,
         plan: payload.plan,
-        goalRevision: !native && s.useGoalInChat && s.goal.text.trim() ? s.revision : undefined,
+        goalRevision:
+          !native && !compact && s.useGoalInChat && s.goal.text.trim() ? s.revision : undefined,
+        personalization: !native && !compact ? personalization : undefined,
         text: payload.text,
       },
     }
@@ -499,6 +502,7 @@ export function useChat(
       edit(text, input.files, undefined, false, input.plan, picks),
     views,
     approval,
+    personalized: !!personalization,
     textOnly,
     canvasContext,
     history,

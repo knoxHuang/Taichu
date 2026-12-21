@@ -267,6 +267,10 @@ test(
         await popup.waitFor({ state: 'hidden' })
       }
       await page.locator('.online').waitFor()
+      assert.deepEqual(
+        await page.evaluate(() => window.taichu.savePersonalization('默认使用第三人称', true)),
+        {},
+      )
       const bounds = await page.locator('.composer').boundingBox()
       const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
       assert(bounds && Math.abs(bounds.x + bounds.width / 2 - viewport.width / 2) < 1)
@@ -293,12 +297,12 @@ test(
       assert.equal(await input.inputValue(), '$')
       await choose('$分镜', 'Tab')
       await b('移除 $分镜设计').waitFor()
-      await choose('@工作区指令')
-      await b('移除 @工作区指令').waitFor()
+      await choose('@项目偏好')
+      await b('移除 @项目偏好').waitFor()
       await input.fill('故事第一句')
       await b('查看上下文').click()
       await details()
-      assert.match(await context.innerText(), /分镜设计.*工作区指令/)
+      assert.match(await context.innerText(), /分镜设计.*项目偏好/)
       assert(await b('压缩对话').isDisabled())
       await page.keyboard.press('Escape')
       await b('新对话').click()
@@ -310,10 +314,11 @@ test(
       await page.getByText('回复-2', { exact: true }).waitFor()
       assert.equal(requests.length, 2)
       for (const body of requests) {
+        assert.match(body, /默认使用第三人称/)
         assert.match(body, /用分镜表/)
         assert.match(body, /只在指定轮次引用的内容/)
       }
-      assert.deepEqual(f.manifest().turns.at(-1).tags, ['$分镜设计', '@工作区指令'])
+      assert.deepEqual(f.manifest().turns.at(-1).tags, ['$分镜设计', '@项目偏好'])
       assert(!JSON.stringify(f.manifest().turns).includes('用分镜表'))
       await b('查看上下文').click()
       assert.match(await context.innerText(), /128 Token，窗口容量未知/)
@@ -330,7 +335,7 @@ test(
       await page.getByText('回复-3', { exact: true }).waitFor()
       assert.match(requests[2], /交接摘要/)
       assert.match(requests[2], /故事第一句/)
-      assert.doesNotMatch(requests[2], /用分镜表|只在指定轮次/)
+      assert.doesNotMatch(requests[2], /用分镜表|只在指定轮次|默认使用第三人称/)
       await choose('/context')
       assert.match(await context.innerText(), /暂无用量记录/)
       assert.doesNotMatch(await context.innerText(), /0% 已用|已用 0 Token/)
@@ -342,6 +347,8 @@ test(
       await input.press('Enter')
       await page.getByText('回复-4', { exact: true }).waitFor()
       assert.match(requests[3], /回复-3/)
+      assert.match(requests[3], /默认使用第三人称/)
+      assert.doesNotMatch(requests[3], /只在指定轮次/)
       assert.doesNotMatch(requests[3], /故事第一句/)
       const recall = async (key: string, expected: string) => {
         await input.press(key)

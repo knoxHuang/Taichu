@@ -34,7 +34,6 @@
 }
 .settingLine > svg,
 .settingLine p,
-.instructions p,
 .generalPage .block > p,
 .archivePage > p {
   color: var(--sub);
@@ -117,14 +116,15 @@
   align-items: center;
   gap: 7px;
 }
+.instructions + .instructions {
+  margin-top: 12px;
+}
 .instructions > label {
+  margin-bottom: 8px;
   font-weight: 550;
 }
 .instructions label small {
   font-weight: 400;
-}
-.instructions p {
-  margin: 4px 0 9px;
 }
 .instructions textarea {
   display: block;

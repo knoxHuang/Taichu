@@ -120,7 +120,7 @@ export function useThreadActions({ chat, owner, busy, modal, show, run, warn }: 
       return (
         <>
           <pre>{deletion.title}</pre>
-          <p>将永久删除本会话的全部消息和未发送的草稿。工作区指令、原始文件和其他会话不受影响。</p>
+          <p>将永久删除本会话的全部消息和未发送的草稿。项目偏好、原始文件和其他会话不受影响。</p>
           <div className="line dialogActions">
             <button onClick={() => show(null)}>取消</button>
             <button

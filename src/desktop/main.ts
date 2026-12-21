@@ -17,9 +17,9 @@ import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { createScratch, open, request } from '../shared/client.ts'
-import { codeOf, errors, fail } from '../shared/protocol.ts'
+import { codeOf, errors, fail, validGoal } from '../shared/protocol.ts'
 import type { ChatRequest, StopChat, ThreadChange } from '../shared/protocol.ts'
-import type { ArchiveGroup, ChatResult, Destination, Workspace } from './bridge.ts'
+import type { ArchiveGroup, ChatResult, DesktopState, Destination, Workspace } from './bridge.ts'
 
 // Keep the real renderer painting for Playwright without activating the native window.
 const backgroundTest =
@@ -111,17 +111,39 @@ function restoreRecent() {
     notice = '无法读取最近工作区，请手动打开。'
   }
 }
-function saveRecent() {
-  const temp = recentPath + '.' + randomUUID()
+function writeSettings(path: string, value: unknown) {
+  const temp = path + '.' + randomUUID()
   try {
-    fs.writeFileSync(temp, JSON.stringify(recent), { flag: 'wx', mode: 0o600 })
-    fs.renameSync(temp, recentPath)
-  } catch {
-    notice = '最近工作区列表未能保存。'
+    fs.writeFileSync(temp, JSON.stringify(value), { flag: 'wx', mode: 0o600, flush: true })
+    fs.renameSync(temp, path)
   } finally {
     fs.rmSync(temp, { force: true })
   }
 }
+function saveRecent() {
+  try {
+    writeSettings(recentPath, recent)
+  } catch {
+    notice = '最近工作区列表未能保存。'
+  }
+}
+const personalPath = join(app.getPath('userData'), 'taichu-personalization.json')
+function readPersonalization(): DesktopState['personalization'] {
+  try {
+    if (!fs.existsSync(personalPath)) return { text: '', enabled: false }
+    const raw = JSON.parse(fs.readFileSync(personalPath, 'utf8'))
+    const content = { text: raw?.text }
+    if (
+      validGoal(content) &&
+      typeof raw.enabled === 'boolean' &&
+      (!raw.enabled || content.text.trim())
+    )
+      return { text: content.text, enabled: raw.enabled }
+  } catch {
+    // Leave an unreadable file untouched. Never send its contents to a model.
+  }
+}
+let personalization = readPersonalization()
 let recent: Workspace[] = []
 let scratch: string | undefined
 async function scratchDirectory() {
@@ -170,6 +192,7 @@ function emit() {
   const reuseTurns = !!snapshot?.turnsKey && snapshot.turnsKey === sentTurns
   const approval = approvals.current(snapshot)
   win.webContents.send('state', {
+    personalization,
     approval,
     snapshot: reuseTurns ? { ...snapshot, turns: undefined } : snapshot,
     reuseTurns: reuseTurns || undefined,
@@ -262,6 +285,20 @@ app
     win.webContents.on('render-process-gone', () => {
       views.release()
       if (!win.isDestroyed()) win.webContents.reload()
+    })
+    ipcMain.handle('save-personalization', (event, text: string, enabled: boolean) => {
+      if (!trusted(event) || !personalization) return { error: errors.DENIED }
+      if (!validGoal({ text }) || typeof enabled !== 'boolean')
+        return { error: '个性化内容最多 4000 个字符。' }
+      const next = text.trim() ? { text, enabled } : { text: '', enabled: false }
+      try {
+        writeSettings(personalPath, next)
+      } catch {
+        return { error: '个性化设置未能保存，请检查本机存储。' }
+      }
+      personalization = next
+      emit()
+      return {}
     })
     ipcMain.handle('model', async (event, action) => {
       if (!trusted(event) || choosing || changingModel) return { error: errors.MODEL_BUSY }
@@ -547,6 +584,11 @@ app
         const approval = approvals.current(s)
         if (x.op === 'chat') {
           if (s.library?.hidden.includes('home')) return { error: errors.DISABLED }
+          if (
+            x.personalization !== undefined &&
+            (!personalization?.enabled || x.personalization !== personalization.text)
+          )
+            return { error: '个性化设置已变化，请核对后重新发送。' }
           if (!s.approvalSupported) return { error: '当前 Core 不支持批准策略，请重启工作区。' }
           if (x.approval !== undefined || x.approvalVersion !== approval.version)
             return { error: errors.CHAT_CHANGED }
