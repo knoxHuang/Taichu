@@ -8,7 +8,9 @@ import { Catalog } from './extensions/Catalog.tsx'
 import { SidebarSearch } from './SidebarSearch.tsx'
 import { Records } from './Records.tsx'
 import { overlayOpen, rearrangeCards, useOverlay } from './ui/motion.ts'
+import { Composer } from './chat/Composer.tsx'
 import { ConversationSurface } from './chat/ConversationSurface.tsx'
+import { Welcome } from './chat/Welcome.tsx'
 import type { ModelControls } from './ui/ComposerModels.tsx'
 import { ApprovalContext } from './ui/ApprovalMenu.tsx'
 import { EditorBinding, type ActiveEditor } from './ui/activeEditor.ts'
@@ -115,9 +117,7 @@ const pages = {
   agents: 'Agent 管理',
 } as const
 type Page = keyof typeof pages
-const Composer = lazy(() => import('./chat/Composer.tsx').then((m) => ({ default: m.Composer })))
 const Messages = lazy(() => import('./chat/Chat.tsx').then((m) => ({ default: m.Messages })))
-const Welcome = lazy(() => import('./chat/Welcome.tsx').then((m) => ({ default: m.Welcome })))
 const Wizard = lazy(() =>
   import('./extensions/PackWizard.tsx').then((m) => ({ default: m.PackWizard })),
 )
