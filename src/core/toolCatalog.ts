@@ -12,6 +12,7 @@ import {
   type ToolRequest,
   type Result,
 } from '../shared/protocol.ts'
+import type { DraftParts } from './studio/draftIntent.ts'
 import { editorOperations } from './editorOperations.ts'
 import { headless, type OperationHost } from './operations.ts'
 
@@ -36,7 +37,7 @@ export async function toolCatalog(
   host: OperationHost,
   s: Snapshot,
   signal: AbortSignal,
-  editor?: { request: ChatRequest; bridge: EditorBridge },
+  editor?: { request: ChatRequest; bridge: EditorBridge; prior?: DraftParts },
   accessKey?: string,
 ) {
   const allowed = accessKey === undefined ? undefined : exportPolicy(s, accessKey)
@@ -59,10 +60,16 @@ export async function toolCatalog(
   }
   const focus =
     editor && !allowed
-      ? editorOperations(host, s, editor.request, (query) => {
-          ensureCurrent(host, s, signal)
-          return editor.bridge(query)
-        })
+      ? editorOperations(
+          host,
+          s,
+          editor.request,
+          (query) => {
+            ensureCurrent(host, s, signal)
+            return editor.bridge(query)
+          },
+          editor.prior,
+        )
       : undefined
   if (editor?.request.editor?.kind === 'studio') {
     // A live draft has its own target. Never mix in saved queries or other editors.
@@ -112,6 +119,7 @@ export async function toolCatalog(
   const used = new Set<string>()
   let observed = false
   return {
+    intent: focus?.intent,
     specs: tools.specs,
     async invoke(callId: string, name: string, args: unknown) {
       const result = await tools.invoke(callId, name, args)

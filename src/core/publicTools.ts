@@ -21,7 +21,26 @@ function validProperty(d: DraftSpec) {
     typeof s === 'string' && !!s.trim() && s.length <= limit && !/[\x00-\x1f\u2028\u2029]/.test(s)
   return (
     !!d &&
-    Object.keys(d).length === (d.example === undefined ? 7 : 8) &&
+    Object.keys(d).every((key) =>
+      [
+        'id',
+        'label',
+        'unit',
+        'scale',
+        'min',
+        'max',
+        'description',
+        'example',
+        'aliases',
+        'deltaUnit',
+      ].includes(key),
+    ) &&
+    (d.aliases === undefined ||
+      (Array.isArray(d.aliases) &&
+        d.aliases.length <= 12 &&
+        new Set(d.aliases).size === d.aliases.length &&
+        d.aliases.every((word) => text(word, 40)))) &&
+    (d.deltaUnit === undefined || text(d.deltaUnit, 40)) &&
     (d.example === undefined || text(d.example, 40)) &&
     typeof d.id === 'string' &&
     /^[a-z][a-z0-9_]{0,31}$/.test(d.id) &&

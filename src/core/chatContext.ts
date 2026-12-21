@@ -7,7 +7,13 @@ import {
   canvasId,
   maxPicks,
 } from '../shared/chatContext.ts'
-import { fail, type ChatRequest, type Snapshot, type CanvasState } from '../shared/protocol.ts'
+import {
+  fail,
+  validId,
+  type ChatRequest,
+  type Snapshot,
+  type CanvasState,
+} from '../shared/protocol.ts'
 
 import type { skillLibrary } from './skills.ts'
 type Library = ReturnType<typeof skillLibrary>
@@ -41,7 +47,8 @@ export function resolveContext(s: Snapshot, x: ChatRequest, library?: Library) {
     seen.add(id)
     if (id === '/tools') {
       if (x.editor?.kind === 'studio') {
-        const { label, generation } = x.editor
+        const { label, generation, bindingId } = x.editor
+        if (bindingId !== undefined && !validId(bindingId)) fail('CHAT_INVALID')
         const provider = s.studios?.find((p) => p.generation === generation)
         if (!provider || typeof label !== 'string' || !label.trim() || label.length > 80)
           fail('CHAT_INVALID')

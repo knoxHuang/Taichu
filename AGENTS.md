@@ -43,7 +43,7 @@
 
 - 变更受信 Studio 公开行为前核对[冻结边界](docs/Taichu-Studio-SDK.md#冻结边界)和[验收记录](docs/Taichu-dev-contract-v1.md)。保留工程数据、版本和原号回执语义。只维护一条现行实现，清理失效代码。破坏性改动须说明新契约版本、受影响的包、迁移与回退办法。不要扩大旧授权或重写历史基线。
 - 独立开发从交付套件的 [START.md](docs/Studio-START.md) 和 `node kit/scripts/team.js --inspect` 开始。SDK 提供公开事实，创建 Skill 只指导选择和验收。修改 SDK 时检查实际生成的套件与 npm 工程，第二个包只用交付件组装，不改宿主。
-- Host 5 的 Studio 在审核项 `draft` 中列出属性。用 `StudioProps.registerSelection` 注册当前可编辑选区，随工程、选区或本地修订变化注销。统一对话负责输入和确认。复用手动编辑和撤销，不自动保存，不加入全局工具。复跑[交接实验](experiments/README.md#studio-草稿交接)。
+- Studio 在审核项 `draft` 中列出属性。Host 6 可选用 `aliases` 和 `deltaUnit`。测试补充与改口时同时核对操作方式和最终读数。用 `StudioProps.registerSelection` 注册当前可编辑选区，随工程、选区或本地修订变化注销。统一对话负责输入和确认。复用手动编辑和撤销，不自动保存，不加入全局工具。复跑[交接实验](experiments/README.md#studio-草稿交接)。
 - 交接时在独立组装目录运行 `npm test` 和 `npm run test:saved`，再跑包的业务断言。新增公开工具需同步审核项与 `check.json`。不得用空工程检查代替实际调用。涉及宿主兼容时按[跨宿主复验](experiments/README.md#开发契约-v1-的跨宿主复验)核对冷启、旧数据、原号回执和退版。
 - 创建或扩展能力包时优先用 [taichu-create-capability](.agents/skills/taichu-create-capability/SKILL.md)。先查已有动作。只缺方法就组合已有动作或写 Skill。确需新操作时再定义动作、权限和验收样例。生成草案不授予安装、执行或发布权限。
 - 按[可执行能力的最小约定](docs/Taichu-capability-architecture.md#可执行能力的最小约定)接入。包提供专业判断和确定性计算。工具说明写清用途、参数含义和副作用，易混参数注明单位、范围、缺省值或选项。让模型只填业务参数。新增同类能力应复用已有注册与派发路径。

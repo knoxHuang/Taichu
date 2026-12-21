@@ -8,6 +8,7 @@ import { threadSummaries } from '../src/shared/threads.ts'
 import { manifestReader, parse } from '../src/shared/manifest.ts'
 import { registry } from '../src/core/registry.ts'
 import { validControl, compatible } from '../src/shared/controls.ts'
+import { draftIntent } from '../src/core/studio/draftIntent.ts'
 import { parseTool } from '../src/core/canvasProposal.ts'
 
 test('G5: cancelled file commands cannot alias saves or carry executable inputs', (t) => {
@@ -80,4 +81,33 @@ test('Control declarations, AI proposals and saved tool bindings agree', () => {
     { widgets: ['select'], options: ['1'] },
   ])
     assert(!validControl({ ...p.control, ...patch } as typeof p.control, 1, 4))
+
+  // Two controls from the same pack. Resolve short answers only against missing input.
+  const common = { scale: 1, min: 0, max: 100, description: '灯光' }
+  const lights = [
+    { ...common, id: 'level', label: '灯光强度', aliases: ['亮度'], unit: '%', deltaUnit: '个百分点' },
+    { ...common, id: 'delay', label: '延迟', unit: '秒' },
+  ]
+  const pending = draftIntent('再减 1', lights)
+  assert(pending.kind === 'local' && pending.parts)
+  const next = (text: string) => draftIntent(text, lights, undefined, pending.parts)
+  assert.deepEqual(next('亮度'), {
+    kind: 'edit',
+    edit: { property: 'level', mode: 'subtract', amount: 1 },
+    message: '将灯光强度减少 1 个百分点',
+  })
+  const replace = next('把延迟改成 3 秒')
+  assert(replace.kind === 'edit')
+  assert.deepEqual(replace.edit, { property: 'delay', mode: 'set', amount: 3 })
+  const reset = next('改成 3')
+  assert(reset.kind === 'local' && reset.parts?.mode === 'set' && reset.parts.amount === 3)
+  const partial = next('亮度调高一点')
+  assert(partial.kind === 'local' && partial.parts?.amount === undefined)
+  const completed = draftIntent('十个百分点', lights, undefined, partial.parts)
+  assert(completed.kind === 'edit')
+  assert.deepEqual(completed.edit, { property: 'level', mode: 'add', amount: 10 })
+  for (const text of ['不要改亮度', '延迟是多少？', '帮我写 3 句旁白', '亮度、延迟都减 1 再加 2'])
+    assert.equal(next(text).kind, 'read')
+  const cancelled = next('取消')
+  assert(cancelled.kind === 'local' && !cancelled.parts)
 })

@@ -87,6 +87,10 @@ export function useChat(
   const archived = useMemo(() => new Set(s?.archivedThreads), [s?.archivedThreads])
   const isArchived = !!thread && archived.has(thread)
   const inputKey = JSON.stringify([key, thread])
+  const bindingId = useMemo(
+    () => crypto.randomUUID(),
+    [inputKey, studio.binding, approval?.version, s?.modelGeneration],
+  )
   const current = useRef(inputKey)
   const approvalVersion = useRef(approval?.version)
   useLayoutEffect(() => {
@@ -407,7 +411,7 @@ export function useChat(
         op: 'chat',
         approvalVersion: approval?.version,
         modelGeneration: s.modelGeneration,
-        editor: editor?.state,
+        editor: editor?.state.kind === 'studio' ? { ...editor.state, bindingId } : editor?.state,
         id,
         thread,
         workspaceId: s.workspaceId,

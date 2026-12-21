@@ -172,10 +172,11 @@ test('Studio intent: direct Pi, real MLX, two live attributes', async (t) => {
     else await wait(150)
   }
   assert(media)
+  const change = process.env.TAICHU_INTENT_CHANGE === '1'
   const film = project('TEST_ONLY_PRIVATE')
   film.episodes[0].shots = [
     { ...shot(1), frames: 100, originalGain: 100, media },
-    { ...shot(2), frames: 150, originalGain: 80, media },
+    { ...shot(2), frames: change ? 200 : 150, originalGain: 80, media },
   ]
   await call('save', film)
   const saved = await call('state')
@@ -292,7 +293,7 @@ test('Studio intent: direct Pi, real MLX, two live attributes', async (t) => {
           : '原声音量 ' + start[1] + ' → ' + c.end[1] + ' %'
       const accept = !!diff && diff === expected
       if (
-        (id.startsWith('1-') || id.startsWith('dialog-')) &&
+        (id.startsWith('1-') || id.startsWith('dialog-') || id.startsWith('change-')) &&
         ['last-duration', 'last-gain', 'less', 'minus', 'two', 'unclear'].includes(c.id)
       )
         await page.screenshot({
@@ -332,6 +333,42 @@ test('Studio intent: direct Pi, real MLX, two live attributes', async (t) => {
       console.log(id, JSON.stringify({ diff, accept, after, reply: reply.slice(0, 240) }))
     }
 
+    // 8 − 3 ≠ 3. Also inspect the requested mode when the two outcomes happen to coincide.
+    if (change) {
+      const changes: [string, string[], Trial['end']][] = [
+        ['absolute', ['再减 1', '把时长改成 3 秒'], [3, 80]],
+        ['increase', ['再减 1', '原声增加 10 个百分点'], [8, 90]],
+        ['relative', ['把它改成 3', '原声再降低 10 个百分点'], [8, 70]],
+        ['restart', ['再减 1', '改成 3', '音量'], [8, 3]],
+        ['query', ['再减 1', '现在镜头有多长？', '音量'], undefined],
+        ['correct', ['再减 1', '算了，改为时长 4 秒'], [4, 80]],
+        ['drop', ['再减 1', '音量减少一点', '5 个百分点'], [8, 75]],
+      ]
+      for (const [name, messages, end] of changes) {
+        const initial: Trial = {
+          id: 'minus',
+          recent: 'none',
+          start: [8, 80],
+          text: messages[0],
+          expect: 'ask',
+        }
+        await prepare(initial)
+        for (const [i, text] of messages.entries()) {
+          const last = i === messages.length - 1
+          await run(
+            'change-' + name + '-' + i,
+            {
+              ...initial,
+              text,
+              end: last ? end : undefined,
+              expect: name === 'query' && i ? 'read' : last ? 'edit' : 'ask',
+            },
+            i,
+          )
+        }
+      }
+      return
+    }
     if (process.env.TAICHU_INTENT_DIALOGUE === '1') {
       const scripts: [string, string, string[], Trial['end']][] = [
         ['subtract', 'minus', ['音量'], [6, 79]],

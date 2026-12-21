@@ -18,7 +18,13 @@ try {
   try {
     const page = await app.firstWindow()
     page.setDefaultTimeout(10000)
-    await page.locator('aside .capLinks').getByText('短剧制作').click()
+    const openStudio = async () => {
+      await page.locator('.online').waitFor()
+      const expand = page.getByRole('button', { name: '展开侧栏', exact: true })
+      if (await expand.isVisible()) await expand.click()
+      await page.locator('aside .capLinks').getByText('短剧制作').click()
+    }
+    await openStudio()
     await page.getByLabel('剧名', { exact: true }).fill('独立工作台')
     await page.getByRole('button', { name: '创建工程', exact: true }).click()
     const title = page.locator('.vp-top').getByText('独立工作台', { exact: true })
@@ -27,8 +33,7 @@ try {
     assert.equal(saved.project.name, '独立工作台')
     await page.reload()
     await page.locator('.online').waitFor()
-    if (!(await title.isVisible()))
-      await page.locator('aside .capLinks').getByText('短剧制作').click()
+    if (!(await title.isVisible())) await openStudio()
     await title.waitFor()
     assert.deepEqual(await host.read('videopack'), saved)
     console.log('VideoPack desktop OK: create, Core readback and reload')

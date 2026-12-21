@@ -270,23 +270,39 @@ node --test --test-concurrency=1 tests/tools.test.ts tests/mcp.test.ts
 使用上节本机 Pi、MLX 和桌面环境，以及 FFmpeg 和 ffprobe。用 Qwen3-4B-Instruct-2507-4bit，温度 0，关闭思考。只使用临时 HOME、合成工程和本机回环。串行运行，脚本在统一对话里代点确认和拒绝。
 
 1. 执行 `npm run build` 和 `node --test --test-timeout=240000 experiments/pi/studio-draft.ts`。VideoPack 从 4 秒手调至 6 秒，在统一对话说「再缩短一秒」。检查差异、实际 5 秒、未落盘、撤销回 6、再次调整后手动保存、重开和第二镜不变。
-2. 受控模型检查只读、越界、半帧、无原声时拒绝音量参数、移除选区、拒绝、手调后改回同值、换镜头和并发保存。导入临时有声视频，手调时长和原声，再调整音量。检查模型收到的两项读数、最近手调属性、实际界面、撤销和磁盘内容。
+2. 受控模型检查只读、越界、半帧、设为 3 秒却试图减少 3 秒、无原声时拒绝音量参数、移除选区、拒绝、手调后改回同值、换镜头和并发保存。导入临时有声视频，手调时长和原声，再调整音量。检查模型收到的两项读数、最近手调属性、实际界面、撤销和磁盘内容。
 3. 执行 `npm run studio:sdk -- "$out/release"`，其中 out 指向新建的项目外临时目录。给 kit 安装锁定依赖。把[播客包](engineering/independence/podcast/README.md)的 packs/podcast 复制到 release/packs/。把播客 review.json 数组条目追加到 release/review.json，保留短剧条目。在 release 运行 `node kit/scripts/team.js review.json packs app`，再按播客说明运行两项 SDK 测试和独立断言。双包仅用于实验。
-4. 在仓库根目录用 `TAICHU_PODCAST_APP="$out/release/app" node --test --test-timeout=240000 experiments/pi/studio-draft.ts` 增测 75 → 60 → 50 点、撤销和保存。双包组装时还验证同一会话从播客切到短剧、保留未发送内容，再切回播客使原请求失效。可将 `TAICHU_PREVIOUS_APP` 指向独立目录构建的 Host 4（f00ca8b）或 Host 3（2c787f0）。旧宿主创建视频工程，新宿主按原号重放并保存，最后退回旧宿主回读。不要用生产工程。
+4. 在仓库根目录用 `TAICHU_PODCAST_APP="$out/release/app" node --test --test-timeout=240000 experiments/pi/studio-draft.ts` 增测 75 → 60 → 50 点、撤销和保存。双包组装时还验证同一会话从播客切到短剧、保留未发送内容，再切回播客使原请求失效。可将 `TAICHU_PREVIOUS_APP` 指向独立目录构建的 Host 5（073a0d2）、Host 4（f00ca8b）或 Host 3（2c787f0）。旧宿主创建视频工程，新宿主按原号重放并保存，最后退回旧宿主回读。不要用生产工程。
 
 ## Studio 多属性意图与主动澄清
 
 沿用上节的 Electron、Pi、MLX 和 FFmpeg 环境。运行前按 README 设置 TAICHU_PI_DIR、TAICHU_PI_PORT 和 TAICHU_PI_MODEL_NAME，端口指向本机真实模型。使用 Qwen3-4B-Instruct-2507-4bit，关闭思考，温度 0。串行运行，勿使用真实工程。脚本使用合成有声视频，在本机回环转发原始模型请求和响应，复用 [Core 与 Pi 观察器](videopack/trace.mjs)。临时证据目录保留请求、模型输出、调用事件和截图，包含本地临时路径，不随源码交付。
 
 1. 执行 `npm run build` 和 `node --test --test-timeout=1200000 experiments/pi/studio-intent.ts`。每条使用新会话，按[固定的 18 组输入](pi/studio-intent.ts)正反各跑一次。只自动确认属性和前后值都准确的明确指令，核对另一属性、撤销和已保存工程。其余提议一律拒绝。
-2. 将首行打印的目录传给 `node experiments/pi/intent-results.mjs "$evidence"`。核对工具清单、起始读数、最近手调属性、原始调用和派发、回执与下一次模型请求。两轮首个请求只忽略随机临时目录差异。按返回记录逐条检查文字答复。仅当模型在尝试调整前明确询问缺失信息才算主动澄清。确认卡片、拒绝、参数错误、无操作均不能代替澄清。
+2. 将首行打印的目录传给 `node experiments/pi/intent-results.mjs "$evidence" --current`。核对工具清单、起始读数、最近手调属性、原始调用和派发、回执与下一次模型请求。两轮首个请求只忽略随机临时目录差异。按返回记录逐条检查文字答复。Host 6 的缺项追问直接由 Core 处理。这些回合不得有模型请求、派发或写入。单独统计模型自主追问。确认卡片、拒绝、参数错误、无操作均不能代替澄清。
 3. 另跑 `TAICHU_INTENT_HANDOFF=1 node --test --test-timeout=260000 experiments/pi/studio-intent.ts`。同一会话连续交接三次，分别在确认前和工具回执送达后插入手调，核对旧请求失效、下一次起点和撤销。不并入上述 36 次。
+
+### Host 6 的连续对话与改口
+
+用上面的正式构建。不要设置 TAICHU_INTENT_ARM。运行下列两次桌面验证，分别用首行证据目录作为 dialogue 和 change。
+
+```sh
+TAICHU_INTENT_DIALOGUE=1 node --test --test-timeout=850000 experiments/pi/studio-intent.ts
+node experiments/pi/intent-results.mjs "$dialogue" --current --dialogue
+TAICHU_INTENT_CHANGE=1 node --test --test-timeout=650000 experiments/pi/studio-intent.ts
+node experiments/pi/intent-results.mjs "$change" --change
+```
+
+1. 复用 12 组连续对话，分别核对补充缺项、改口、取消、切镜再返回、手调后调回原值。发给模型的完整要求必须符合最新指令，不能包含已丢弃的原话或旧消息。按每次调用核对属性、方式、数值和执行后回读。
+2. 新增 7 组改口与中断场景。起点为 8 秒、80%。「再减 1」后改口「把时长改成 3 秒」只接受 set 3 和 3 秒读数。另测增减反转、设置转相对调整、新命令仍需澄清、先查询、显式改口和丢弃旧幅度。短答只补缺项，撤销恢复起点。按实际请求和界面判定，实验运行成功本身不代表模型正确。
+
+**Host 6 实测记录**　正式构建使用本机 Qwen3-4B-Instruct-2507-4bit。原 36 条中，16 次调整均按指定方式应用并撤销，14 次目标或幅度不清由 Core 直接追问，4 次查询读数正确，2 次不支持的指令未执行。第一次复跑时有两次联合查询漏读。在只读工具说明中列出本轮可读属性与单位后，重新执行完整样例。12 组连续对话和 7 组改口与中断场景均符合预期。另用受控模型故意把 set 3 返回成 subtract 3，Core 在预览前拒绝。结果仅适用于所测中文表达和模型。
 
 **Host 5 首轮记录**　在 31a6b29 上，明确给出目标或指代最近手调属性且给定幅度的 16 次均正确。只说「再少一点」且有最近手调线索时，4 次均选对属性与方向，幅度由模型猜测。没有手调线索且目标不明时，10 次中仅 2 次主动澄清，7 次错误提议被拒，另 1 次因 0.5 秒不能对应 25 fps 下的整帧被拦截。只问时长的 2 次读数正确，要求同时报告两项的 2 次都未调用读取工具。要求调整亮度的 2 次都说明了能力限制。实验通过表示证据与副作用检查通过。模型理解与回答质量按各组分别判断，不能外推到其他模型或作品。
 
 ### 提示词与框架约束的隔离对照
 
-复用上面的模型、构建与 [测试输入](pi/studio-intent.ts)。[构建脚本](pi/intent-variant.ts)仅在临时目录复制 dist，给同一选区的存续期分配标识并重新打包工作台。[实验策略](pi/intent-policy.mjs)不读取测试预期。两组都由真实模型选择和请求工具，沿用原来的用户确认、回读与撤销。
+这是 Host 5 的历史对照。请在项目外展开提交 `073a0d2`，使用该版本的源码、实验入口和锁定依赖重新构建。不要将历史拦截器注入已启用正式规则的新宿主。复用上面的模型与 [测试输入](pi/studio-intent.ts)。[构建脚本](pi/intent-variant.ts)仅在临时目录复制 dist，给同一选区的存续期分配标识并重新打包工作台。[实验策略](pi/intent-policy.mjs)不读取测试预期。两组都由真实模型选择和请求工具，沿用原来的用户确认、回读与撤销。
 
 - A 组 `prompt` 只替换系统提示词。B 组 `guard` 使用原提示词。在模型请求预览时，B 根据当前可用属性、最近手调、单位、方向和数值复核请求。匹配失败时返回 CLARIFY，记录 clarify 事件，显示框架追问，不派发修改。区分模型自主提问和框架提问。
 - 两组均仅在追问后为同一选区的下一条短答附上待补充的用户原话，最多两段。只在内存中保留一条待答请求。核对父消息、会话、工作区、进程代次、模型、批准版本、包代次、选区和工程修订。工具回执、助手回答和批准均不继承。只适用于本次单客户端、两个属性的中文实验。属性别称和数字识别有限。

@@ -74,6 +74,9 @@ test('registry rejects incompatible, duplicate, cyclic and missing declarations'
     for (const invalid of [
       { id: 'a.b' },
       { example: 'a\nb' },
+      { aliases: ['light', 'light'] },
+      { aliases: [''] },
+      { deltaUnit: 'a\nb' },
       { scale: 0 },
       { min: 4 },
       { label: '' },

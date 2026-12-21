@@ -1,5 +1,6 @@
 import { plainMessage as plain, echoedQuestion, questionKey } from '../shared/chatContext.ts'
 import { isDeepStrictEqual } from 'node:util'
+import { draftQuestions } from './studio/draftIntent.ts'
 import { agentTurn } from './agent/turn.ts'
 import type { OperationHost } from './operations.ts'
 import { editorCommand } from '../shared/editorCommand.ts'
@@ -45,6 +46,7 @@ export function conversations(
     saved: boolean
   }
   const running = new Map<string, Run>()
+  const questions = draftQuestions()
   // Keep readings only for this Core and model generation, outside workspace files.
   const usage = new Map<string, ContextUsage & { turn: string }>()
   function output(x: ChatRequest, stream: (delta: string) => void) {
@@ -223,6 +225,7 @@ export function conversations(
     const attempt = AbortSignal.any([run.controller.signal, signal])
     let proposalCommand: string | undefined
     try {
+      const prior = questions.take(x)
       if (context.native) {
         let responded = false
         const reply = await agentTurn(
@@ -236,8 +239,14 @@ export function conversations(
             responded = true
           },
           run.first.onUsage,
+          prior,
         )
         if (attempt.aborted) fail('CANCELLED')
+        if (typeof reply !== 'string') {
+          run.first.save(reply.reply, context.tags)
+          if (reply.parts) questions.remember(x, reply.parts)
+          return
+        }
         run.first.save(reply, context.tags)
         return { modelResponded: responded || undefined }
       }
@@ -323,6 +332,7 @@ export function conversations(
     if (running.has(x.thread)) fail('CHAT_BUSY')
     store.changeThread(x)
     if (x.action === 'delete') usage.delete(x.thread)
+    if (x.action === 'archive' || x.action === 'delete') questions.forget(x.thread)
     published()
   }
   return {

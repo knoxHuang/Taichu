@@ -53,7 +53,7 @@ tools(read, define) {
 
 ## 在统一对话中编辑当前选区
 
-Host 5 的 `draft` 数组列出受审的数值属性，最多 16 个。id 用小写英文字母开头，可含小写字母、数字和下划线，最长 32 字符。min、max 和读数都用整数刻度。scale 表示每个显示单位的刻度数。可选 example 提供至多 40 字的单行示例，点击只填入对话框。每次只注册一个可编辑对象，values 仅列出当前适用的受审属性。
+从 Host 5 起，`draft` 数组列出受审的数值属性，最多 16 个。id 用小写英文字母开头，可含小写字母、数字和下划线，最长 32 字符。min、max 和读数都用整数刻度。scale 表示每个显示单位的刻度数。可选 example 提供至多 40 字的单行示例，点击只填入对话框。每次只注册一个可编辑对象，values 仅列出当前适用的受审属性。
 
 ```tsx
 const register = props.registerSelection
@@ -72,9 +72,13 @@ useLayoutEffect(() => {
 }, [register, item, position, state.revision, draftRevision, locked, busy, conflict])
 ```
 
+Host 6 支持在受审属性上声明可选的 `aliases`（最多 12 个不重复的单行别名，每个最多 40 字符）和 `deltaUnit`（相对调整的显示单位，最多 40 字符）。例如属性 `{"id":"gain","label":"原声音量","aliases":["原声","音量"],"unit":"%","deltaUnit":"个百分点","scale":1,"min":0,"max":200,"description":"调整原声"}`。增减单位与目标单位使用同一 scale。声明任一新字段时递增 release，设置 `minHost: 6`。未声明时使用原有标签和单位。多个属性共用的别名或单位不能单独确定目标。
+
 首次保存后，宿主按可见性和授权提供注册函数。target 使用稳定对象 ID（字母、数字、下划线、点、斜线或短横线，1 至 128 字符）。label 用简短单行名称，最长 80 字符，会随对话保存。可选 recent 填写最近手调的属性 id。每次本地编辑更新不可变草稿或递增 draftRevision。依赖项须稳定。返回注销函数，切换对象或改回原值也要重新注册。apply 复用手动校验并同步更新 React 草稿。undo 恢复应用前的状态。两者不保存、不发布。
 
 不要添加 AI 输入框。直连本机 Pi 且允许工具时，统一对话提供 `read_draft` 和 `adjust_draft` 第 2 版。读取返回 properties 和可选 recent。调整参数是 property、mode（add、subtract、set）和显示单位的 amount。确认前检查选区和差异，应用后按实际读数核对。移除选区后可继续普通对话。
+
+确认前分别测试补充和改口。有多个属性且没有最近手调线索时，用「再减 1」触发追问，回答属性名应沿用减量。重新触发后改说另一条完整要求，核对 property、mode、amount 和真实读数。新指令不得继承旧方式。取消、另行查询、手调或切换选区后，旧问题失效。
 
 ## 组装、验证与交付
 

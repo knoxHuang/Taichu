@@ -10,6 +10,7 @@ import { fixture, controlHost } from './support.ts'
 import { workspace } from '../src/core/store.ts'
 import { publish } from '../src/core/artifacts.ts'
 import { chatPrompt } from '../src/core/chatPrompt.ts'
+import { draftQuestions } from '../src/core/studio/draftIntent.ts'
 import { resolveContext } from '../src/core/chatContext.ts'
 import { configured } from '../src/shared/piRuntime.ts'
 import type { ChatRequest } from '../src/shared/protocol.ts'
@@ -149,6 +150,39 @@ test('shortcuts: caret boundaries, ordinary text and context integrity', (t) => 
   const next = chatPrompt([turn, summary], 'continue', [])
   assert.match(next, /new-only/)
   assert.doesNotMatch(next, /old-only/)
+
+  const questions = draftQuestions()
+  const editor = {
+    kind: 'studio' as const,
+    target: 't',
+    generation: 'g',
+    base: 1,
+    bindingId: 'same',
+    label: '选区',
+    values: { level: 2 },
+  }
+  const ask = { ...request, editor, text: '再减 1', approvalVersion: 'a' }
+  const answer = { ...ask, text: '亮度', parent: ask.id, id: 'b' }
+  const parts = { mode: 'subtract' as const, amount: 1 }
+  for (const patch of [
+    { parent: 'other' },
+    { modelGeneration: 'stale' },
+    { approvalVersion: 'stale' },
+    { editor: { ...editor, bindingId: 'new' } },
+    { editor: { ...editor, base: 2 } },
+    { editor: { ...editor, target: 'other' } },
+    { editor: { ...editor, generation: 'other' } },
+    { editor: { ...editor, values: { level: 3 } } },
+    { editor: undefined },
+  ]) {
+    questions.remember(ask, parts)
+    assert.equal(questions.take({ ...answer, ...patch }), undefined)
+    assert.equal(questions.take(answer), undefined)
+  }
+  questions.remember(ask, parts)
+  assert.equal(questions.take({ ...answer, thread: 'different' }), undefined)
+  assert.deepEqual(questions.take(answer), parts)
+  assert.equal(questions.take(answer), undefined)
 })
 
 test(

@@ -110,6 +110,7 @@ export type EditorState =
   | { kind: 'canvas'; target: string }
   | {
       kind: 'studio'
+      bindingId?: string
       label: string
       target: string
       generation: string

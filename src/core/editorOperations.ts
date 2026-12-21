@@ -11,6 +11,7 @@ import {
 } from '../shared/protocol.ts'
 import type { OperationHost } from './operations.ts'
 import { operation } from './defineOperation.ts'
+import { draftIntent, type DraftParts } from './studio/draftIntent.ts'
 import { draftTools } from './publicTools.ts'
 const empty = z.strictObject({})
 export function editorOperations(
@@ -18,6 +19,7 @@ export function editorOperations(
   state: Snapshot,
   x: ChatRequest,
   view: EditorBridge,
+  prior?: DraftParts,
 ) {
   const editor = x.editor
   if (!editor) return
@@ -63,6 +65,7 @@ export function editorOperations(
       )
     )
       fail('INVALID_INPUT')
+    const intent = draftIntent(x.text, fields, recent, prior)
     expected = { kind: 'studio', values }
     const current = async (change?: Adjustment, summary?: string) => {
       const actual = await read(change, summary)
@@ -94,6 +97,9 @@ export function editorOperations(
         amount: z.number().describe('使用属性的显示单位。增减时填写正数幅度，设置时填写目标值。'),
       }),
       async ({ property, mode, amount }) => {
+        // Changing a value by N and setting it to N can coincide. Check intent before arithmetic.
+        if (intent.kind !== 'edit' || !isDeepStrictEqual(intent.edit, { property, mode, amount }))
+          fail('ACTION_INPUT')
         const { scale, min, max, label, unit } = fields.find((d) => d.id === property)!
         const ticks = Math.round(amount * scale)
         if (
@@ -116,11 +122,16 @@ export function editorOperations(
       draftTools.version,
     )
     return {
+      intent,
       current: () => current(),
       ops: [
         operation(
           draftTools.read,
-          '读取当前选区的草稿属性和单位。',
+          intent.kind === 'read'
+            ? '查询当前草稿时调用，无需提供文件。一次读取' +
+              fields.map((field) => field.label + '（' + field.unit + '）').join('、') +
+              '的实际数值，不修改草稿。'
+            : '读取当前选区的草稿属性和单位。',
           'read',
           empty,
           () => current(),
@@ -188,5 +199,5 @@ export function editorOperations(
       ({ value }) => canvas(value),
     ),
   ]
-  return { ops, current: () => canvas() }
+  return { ops, current: () => canvas(), intent: undefined }
 }

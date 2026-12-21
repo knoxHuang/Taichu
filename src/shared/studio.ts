@@ -2,6 +2,8 @@
 export type DataAccess = 'read' | 'write' | 'export'
 // Only reviewed properties of one selected object. Bounds and values use integer ticks.
 export type DraftSpec = {
+  aliases?: string[]
+  deltaUnit?: string
   example?: string
   id: string
   label: string

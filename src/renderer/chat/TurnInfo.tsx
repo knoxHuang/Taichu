@@ -219,7 +219,12 @@ export function ContextInfo({
             <p>{info.details}</p>
           ) : (
             <>
-              {info.mode === 'tools' ? (
+              {info.mode === 'tools' && chat.selected ? (
+                <p>
+                  选区内可补充上次缺少的信息。只向模型发送本轮查询或补全后的要求、工具说明和必要读数。
+                  新指令会结束上次追问。不会附带完整对话或工作区指令。
+                </p>
+              ) : info.mode === 'tools' ? (
                 <p>
                   仅本轮消息、所选技能、获准工具说明和必要结果。不带历史与工作区指令。
                   {info.canvases.length > 0 && '画布读取和预览工具均可用时，会带上当前控件的核验读数。'}

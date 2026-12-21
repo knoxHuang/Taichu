@@ -8,6 +8,7 @@ import {
   type Snapshot,
 } from '../../shared/protocol.ts'
 import { editorCommand, readOnlyTools } from '../../shared/editorCommand.ts'
+import type { DraftParts } from '../studio/draftIntent.ts'
 import type { OperationHost } from '../operations.ts'
 import { operationTrace, toolCatalog } from '../toolCatalog.ts'
 import { askPi } from './pi/rpc.ts'
@@ -21,6 +22,7 @@ export async function agentTurn(
   signal: AbortSignal,
   onResponse: () => void,
   onUsage: UsageListener,
+  prior?: DraftParts,
 ) {
   if (!s.agent || s.agent.remote || !s.nativeTools) fail('TOOL_MODE')
   const controller = new AbortController()
@@ -43,8 +45,9 @@ export async function agentTurn(
       })
     return answer
   }
-  const tools = await toolCatalog(host, s, combined, { request: x, bridge })
-  const readOnly = readOnlyTools(x.text, explicit)
+  const tools = await toolCatalog(host, s, combined, { request: x, bridge, prior })
+  const { intent } = tools
+  const readOnly = intent ? intent.kind === 'read' : readOnlyTools(x.text, explicit)
   const specs = tools.specs.filter(
     (t) => (!readOnly || t.effect !== 'preview') && (!required.size || required.has(t.name)),
   )
@@ -72,7 +75,9 @@ export async function agentTurn(
       if (signal.aborted) fail('CANCELLED')
       return '当前编辑目标已变化或无法核对。本轮未执行，请确认后重新发起请求。'
     }
-    const message = [...context, '当前用户消息', x.text].join('\n\n')
+    if (intent?.kind === 'local') return intent
+    const request = intent?.kind === 'edit' ? intent.message : x.text
+    const message = [...context, '当前用户消息', request].join('\n\n')
     const answer = await askPi(message, combined, {
       kind: 'tools',
       onUsage,

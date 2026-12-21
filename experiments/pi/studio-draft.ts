@@ -184,7 +184,7 @@ for (const id of podcast ? ['videopack', 'podcast'] : ['videopack']) {
       await start(previous)
       assert.deepEqual(await state(), latest)
       t.diagnostic(
-        'Previous host → 5 → previous host: original command replay and both saved versions verified',
+        'Previous host → current host → previous host: original command replay and both saved versions verified',
       )
     }
   })
@@ -200,14 +200,25 @@ test('VideoPack: a pending approval cannot follow a selection, manual edit or sa
     }
     assert.deepEqual(tools.sort(), ['adjust_draft', 'read_draft'])
     if (frames.length) return '已保存'
-    if (prompt.includes('再小一点')) {
+    if (prompt.endsWith('将原声音量减少 10 个百分点')) {
       assert.match(prompt, /"recent":"gain"/)
       return { name: 'adjust_draft', args: { property: 'gain', mode: 'subtract', amount: 10 } }
     }
-    const amount = prompt.includes('越界') ? 7 : prompt.includes('半帧') ? 0.02 : 1
+    // A difference of 3 would also yield 3 seconds. It must not satisfy a set request.
+    const amount = prompt.endsWith('设为 3 秒')
+      ? 3
+      : prompt.endsWith('减少 7 秒')
+        ? 7
+        : prompt.endsWith('减少 0.02 秒')
+          ? 0.02
+          : 1
     return {
       name: 'adjust_draft',
-      args: { property: prompt.includes('未授权') ? 'gain' : 'duration', mode: 'subtract', amount },
+      args: {
+        property: prompt.endsWith('减少 2 秒') ? 'gain' : 'duration',
+        mode: 'subtract',
+        amount,
+      },
     }
   })
   await f.core(f.dir, '', 'dist/core/main.js').ready
@@ -238,7 +249,12 @@ test('VideoPack: a pending approval cannot follow a selection, manual edit or sa
       await input.fill(text)
       await input.press('Enter')
     }
-    for (const text of ['只读，当前时长是多少？', '越界', '半帧']) {
+    for (const text of [
+      '只读，当前时长是多少？',
+      '时长减少 7 秒',
+      '时长减少 0.02 秒',
+      '把时长设为 3 秒',
+    ]) {
       const n = f.manifest().turns?.length ?? 0
       await send(text)
       await page.locator('.messages article:not(.streaming)').nth(n).waitFor()
@@ -253,7 +269,7 @@ test('VideoPack: a pending approval cannot follow a selection, manual edit or sa
     }
     // Pi rejects a property outside the advertised enum before a tool dispatch.
     const before = f.manifest().turns.length
-    await send('未授权')
+    await send('时长减少 2 秒')
     await page.locator('.chatError').filter({ hasText: '工具未完成' }).waitFor()
     assert.deepEqual(requests.at(-1), [])
     assert.equal(f.manifest().turns.length, before)
@@ -332,7 +348,14 @@ test('VideoPack: a pending approval cannot follow a selection, manual edit or sa
     await gain.waitFor()
     await field.fill('6')
     await gain.fill('80')
+    const count = requests.length
     await send('再小一点')
+    await page
+      .locator('.messages .answer')
+      .filter({ hasText: '原声音量减少多少个百分点' })
+      .waitFor()
+    assert.equal(requests.length, count)
+    await send('10 个百分点')
     await page.locator('.studioDecision').filter({ hasText: '80 → 70 %' }).waitFor()
     assert.equal(await gain.inputValue(), '80')
     await hit('确认预览')
