@@ -47,6 +47,13 @@ export function turnInfo(chat: Chat, s: Snapshot | undefined, connected: boolean
       '无法发送',
       '当前模型不支持 Agent 工具。请移除工具标签或切回本机直连模型。',
     )
+  if (chat.selected)
+    return result(
+      'tools',
+      '当前选区',
+      readOnlyTools(text) ? '只读工具' : '修改前确认',
+      '只提供当前选区的获准属性。改动需在对话中确认，可撤销，不自动保存。',
+    )
   const explicit = editorCommand(request, s)
   if (native)
     return readOnlyTools(text, explicit)

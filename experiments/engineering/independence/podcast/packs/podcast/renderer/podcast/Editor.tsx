@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useLayoutEffect, useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { StudioProps, StudioState } from 'taichu/studio'
 import { edit, undo, volumeOf, type Draft } from './draft.ts'
 
@@ -7,7 +7,7 @@ export default function Editor(props: StudioProps) {
   return <Episode key={JSON.stringify([s.workspaceId, s.epoch, provider.generation])} {...props} />
 }
 
-function Episode({ s, provider, visible, online, dirty, report, draft }: StudioProps) {
+function Episode({ s, provider, visible, online, dirty, report, registerSelection }: StudioProps) {
   const [saved, setSaved] = useState<StudioState>()
   const [local, setLocal] = useState<Draft>()
   const [busy, setBusy] = useState(false)
@@ -71,6 +71,19 @@ function Episode({ s, provider, visible, online, dirty, report, draft }: StudioP
     if (!locked) setLocal(previous => previous && edit(previous, value))
   }
 
+  useLayoutEffect(() => {
+    if (!registerSelection || locked || saved?.project === undefined || volume === undefined) return
+    return registerSelection({
+      label: '节目音量', target: 'episode', base: local.base, values: { volume },
+      apply(property, next) {
+        if (property !== 'volume' || !Number.isInteger(next) || next < 0 || next > 100)
+          throw new Error('音量超出范围')
+        change(String(next))
+      },
+      undo: () => setLocal(previous => previous && undo(previous)),
+    })
+  }, [registerSelection, locked, local, saved, volume])
+
   if (!visible) return null
   return <section style={{ padding: 24, maxWidth: 540, margin: 'auto' }}>
     <h2>播客</h2>
@@ -84,7 +97,7 @@ function Episode({ s, provider, visible, online, dirty, report, draft }: StudioP
     <p role="status">{!active ? '播客编辑器暂不可用' : busy ? '正在同步…' : error ||
       (conflict ? '工程已更新。重新载入将丢弃本地修改。' :
       volume === undefined ? '请输入 0 至 100 的整数。' :
-      !saved?.project ? '保存一次后即可用 AI 试调。' : changed ? '音量尚未保存' : '已保存')}</p>
+      !saved?.project ? '首次保存后可在太初对话中调节音量。' : changed ? '音量尚未保存' : '已保存')}</p>
     <div style={{ display: 'flex', gap: 12 }}>
       <button disabled={locked || volume === undefined || (!changed && !!saved?.project)}
         onClick={() => void sync('save')}>保存</button>
@@ -93,12 +106,5 @@ function Episode({ s, provider, visible, online, dirty, report, draft }: StudioP
       {(error || conflict) && <button disabled={!active || busy}
         onClick={() => void sync('reload')}>重新载入</button>}
     </div>
-    {!locked && saved?.project !== undefined && volume !== undefined && draft?.({
-      target: 'episode', base: local.base, revision: local, value: volume,
-      apply: next => {
-        if (!Number.isInteger(next) || next < 0 || next > 100) throw new Error('音量超出范围')
-        change(String(next))
-      },
-    })}
   </section>
 }

@@ -267,11 +267,12 @@ node --test --test-concurrency=1 tests/tools.test.ts tests/mcp.test.ts
 
 ## Studio 草稿交接
 
-使用上节本机 Pi、MLX 和桌面环境。先用 Qwen3-4B-Instruct-2507-4bit，温度 0，关闭思考。仅使用临时 HOME、合成工程和本机回环。串行运行，测试脚本代点原生确认。
+使用上节本机 Pi、MLX 和桌面环境，以及 FFmpeg 和 ffprobe。用 Qwen3-4B-Instruct-2507-4bit，温度 0，关闭思考。只使用临时 HOME、合成工程和本机回环。串行运行，脚本在统一对话里代点确认和拒绝。
 
-1. 执行 `npm run build`。执行 `node --test --test-timeout=240000 experiments/pi/studio-draft.ts` 核对 VideoPack。已保存 4 秒，手调 6 秒，再说「再缩短一秒」。检查差异、实际 5 秒、未落盘、撤销回 6、再次试调后显式保存、重开和第二镜不变。受控模型另测只读、越界、半帧、拒绝、改回同值、换镜头和并发保存。
-2. 执行 `npm run studio:sdk -- "$out/release"`，其中 out 指向新建的项目外临时目录。只将 kit 和已锁定依赖提供给独立开发者。见[播客包](engineering/independence/podcast/README.md)的组装步骤。把该目录的 review.json、packs、verify.mjs 复制到 kit 旁边执行。第二个包通过同一草稿入口，未加入正式构建。
-3. 用 `TAICHU_PODCAST_APP="$out/release/app" node --test --test-timeout=240000 experiments/pi/studio-draft.ts` 增测 75 → 60 → 50 点、撤销和保存。用 `TAICHU_PREVIOUS_APP` 指向在独立目录构建的 Host 3（提交 2c787f0），还会由旧宿主创建视频工程，当前宿主按原号重放，最后退回旧宿主回读。不要用生产工程。
+1. 执行 `npm run build` 和 `node --test --test-timeout=240000 experiments/pi/studio-draft.ts`。VideoPack 从 4 秒手调至 6 秒，在统一对话说「再缩短一秒」。检查差异、实际 5 秒、未落盘、撤销回 6、再次调整后手动保存、重开和第二镜不变。
+2. 受控模型检查只读、越界、半帧、无原声时拒绝音量参数、移除选区、拒绝、手调后改回同值、换镜头和并发保存。导入临时有声视频，手调时长和原声，再调整音量。检查模型收到的两项读数、最近手调属性、实际界面、撤销和磁盘内容。
+3. 执行 `npm run studio:sdk -- "$out/release"`，其中 out 指向新建的项目外临时目录。给 kit 安装锁定依赖。把[播客包](engineering/independence/podcast/README.md)的 packs/podcast 复制到 release/packs/。把播客 review.json 数组条目追加到 release/review.json，保留短剧条目。在 release 运行 `node kit/scripts/team.js review.json packs app`，再按播客说明运行两项 SDK 测试和独立断言。双包仅用于实验。
+4. 在仓库根目录用 `TAICHU_PODCAST_APP="$out/release/app" node --test --test-timeout=240000 experiments/pi/studio-draft.ts` 增测 75 → 60 → 50 点、撤销和保存。双包组装时还验证同一会话从播客切到短剧、保留未发送内容，再切回播客使原请求失效。可将 `TAICHU_PREVIOUS_APP` 指向独立目录构建的 Host 4（f00ca8b）或 Host 3（2c787f0）。旧宿主创建视频工程，新宿主按原号重放并保存，最后退回旧宿主回读。不要用生产工程。
 
 ## 工作区端到端性能对照
 

@@ -6,7 +6,8 @@ import {
   type NumericProvider,
   type Snapshot,
 } from './protocol.ts'
-type Command = { reply: string; adjustment?: Adjustment; expected?: Adjustment }
+type CanvasChange = Extract<Adjustment, { kind: 'canvas' }>
+type Command = { reply: string; adjustment?: CanvasChange; expected?: CanvasChange }
 const absolute =
   /^(?:调整到|调整为|调整成|调到|调至|调成|调为|设为|设成|设置为|设置成|改为|改成|改到|变成|到|为|=|:)?(-?\d+(?:\.\d+)?)(%?)$/
 // Parse the entire current message, never substrings from prose, history or model output.
@@ -103,6 +104,6 @@ export function readOnlyTools(text: string, explicit?: Command) {
     !!(explicit && !explicit.adjustment) ||
     // Native turns have no history. A bare resume cannot identify an edit to authorize.
     /^(?:请)?(?:继续|接着做|继续操作)(?:吧)?[。!！]*$/u.test(text.trim()) ||
-    /[?？]|如何|怎么|为什么|不要|禁止|取消|别改|不用|do not|don't|^how /i.test(text)
+    /[?？]|只读|多少|多长|如何|怎么|为什么|不要|禁止|取消|别改|不用|do not|don't|^how /i.test(text)
   )
 }

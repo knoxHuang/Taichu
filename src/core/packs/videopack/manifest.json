@@ -1,8 +1,8 @@
 {
   "id": "videopack",
   "api": 1,
-  "release": 2,
-  "minHost": 4,
+  "release": 3,
+  "minHost": 5,
   "version": 1,
   "requires": [],
   "kind": "studio",

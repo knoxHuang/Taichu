@@ -1,7 +1,17 @@
 import type { Chat } from './useChat.ts'
 import { Answer, CopyButton } from './Markdown.tsx'
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
-import { Paperclip, Lightbulb, Save, ArrowUpRight, SquarePen, RotateCcw } from 'lucide-react'
+import {
+  Paperclip,
+  Lightbulb,
+  Save,
+  ArrowUpRight,
+  SquarePen,
+  RotateCcw,
+  Undo2,
+  Check,
+  SlidersHorizontal,
+} from 'lucide-react'
 import { Mark } from '../ui/Icons.tsx'
 
 function MessageActions({
@@ -69,6 +79,7 @@ export function Messages({
   const { turns, input, pending } = chat
   const streaming =
     pending && pending.thread === chat.thread && !turns.some((t) => t.id === pending.id)
+  const { decision, applied, selection } = chat.studio
   const request = pending?.id
   useLayoutEffect(() => {
     // Sending is an explicit return to the conversation. A later upward
@@ -94,7 +105,10 @@ export function Messages({
         ...turns,
         {
           ...pending,
-          tags: pending.input.picks.map((p) => p.label),
+          tags:
+            pending.editor?.state.kind === 'studio'
+              ? [pending.editor.state.label]
+              : pending.input.picks.map((p) => p.label),
           plan: pending.input.plan,
           files: pending.input.files.map((f) => f.name),
         },
@@ -165,8 +179,38 @@ export function Messages({
           </div>
           <div className="answer">
             <Mark />
-            {'stream' in row ? <LiveAnswer stream={row.stream} /> : <Answer text={row.reply} />}
+            {decision?.id === row.id ? (
+              <div className="studioDecision" role="group" aria-label="确认草稿调整">
+                <div className="line">
+                  <SlidersHorizontal />
+                  <b>等待确认</b>
+                </div>
+                <p>
+                  {'stream' in row && row.editor?.state.kind === 'studio' && row.editor.state.label}
+                </p>
+                <strong>{decision.summary}</strong>
+                <small>仅更新草稿，可撤销，不会自动保存。</small>
+                <div className="line">
+                  <div className="grow" />
+                  <button onClick={() => decision.decide(false)}>拒绝</button>
+                  <button className="primary" onClick={() => decision.decide(true)}>
+                    <Check />
+                    确认预览
+                  </button>
+                </div>
+              </div>
+            ) : 'stream' in row ? (
+              <LiveAnswer stream={row.stream} />
+            ) : (
+              <Answer text={row.reply} />
+            )}
           </div>
+          {applied?.id === row.id && !pending && selection && (
+            <button className="studioUndo" onClick={selection.undo}>
+              <Undo2 />
+              撤销本次调整
+            </button>
+          )}
           {'reply' in row && (
             <MessageActions
               text={row.reply}

@@ -114,16 +114,6 @@ export function Inspector({ studio, generate }: { studio: Studio; generate?: Rea
                     change={(trim) => shotEdit({ trim })}
                   />
                 </div>
-                {!s.locked &&
-                  !studio.busy &&
-                  !studio.conflict &&
-                  studio.field?.({
-                    target: s.id,
-                    base: state.revision,
-                    revision: p,
-                    value: s.frames,
-                    apply: studio.resize,
-                  })}
                 <FileChoice
                   title="当前画面"
                   files={media}
@@ -179,7 +169,7 @@ export function Inspector({ studio, generate }: { studio: Studio; generate?: Rea
                       <Dial
                         title="原声"
                         value={s.originalGain}
-                        set={(originalGain) => shotEdit({ originalGain })}
+                        set={studio.gain}
                       />
                     )}
                   </>

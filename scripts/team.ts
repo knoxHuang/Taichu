@@ -62,7 +62,7 @@ async function main() {
           guide: 'START.md',
           skill: 'skills/taichu-create-capability/SKILL.md',
           checks: [appScripts.test, appScripts['test:saved']],
-          draft: draftTools,
+          draft: { ...draftTools, entry: 'StudioProps.registerSelection', properties: 'draft[]' },
         },
         null,
         2,

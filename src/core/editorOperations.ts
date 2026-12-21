@@ -32,6 +32,7 @@ export function editorOperations(
       // Validate the target twice. A dialog may outlive the selected view or its grant.
       await read()
       const response = await view({ target, phase: 'review', change, summary })
+      if ('error' in response && response.error === 'CHANGED') fail('CHANGED')
       if (!('approved' in response) || response.approved !== true) fail('DENIED')
     }
     checkDraft()
@@ -49,23 +50,51 @@ export function editorOperations(
   if (editor.kind === 'studio') {
     const provider = state.studios?.find((p) => p.generation === editor.generation)
     if (!provider?.enabled || !provider.ready || !provider.draft) fail('DENIED')
-    const { label, description, scale, unit, min, max } = provider.draft
-    const valid = (n: number) => Number.isSafeInteger(n) && n >= min && n <= max
-    if (!valid(editor.value)) fail('INVALID_INPUT')
-    expected = { kind: 'studio', value: editor.value }
-    const reading = (value: number) => ({ label, value: value / scale, unit })
-    const current = async () => reading((await read()).value)
+    const { values, recent } = editor
+    if (!values || typeof values !== 'object' || Array.isArray(values)) fail('INVALID_INPUT')
+    const fields = provider.draft.filter((d) => Object.hasOwn(values, d.id))
+    if (
+      !fields.length ||
+      fields.length !== Object.keys(values).length ||
+      (recent !== undefined && !fields.some((d) => d.id === recent)) ||
+      fields.some(
+        ({ id, min, max }) =>
+          !Number.isSafeInteger(values[id]) || values[id] < min || values[id] > max,
+      )
+    )
+      fail('INVALID_INPUT')
+    expected = { kind: 'studio', values }
+    const current = async (change?: Adjustment, summary?: string) => {
+      const actual = await read(change, summary)
+      if (actual.kind !== 'studio') fail('BAD_OUTPUT')
+      return {
+        properties: fields.map(({ id, label, scale, unit }) => ({
+          property: id,
+          label,
+          value: actual.values[id] / scale,
+          unit,
+        })),
+        recent,
+      }
+    }
+    const options = fields.map(
+      (d) => `${d.id}：${d.description} 范围 ${d.min / d.scale} 到 ${d.max / d.scale}${d.unit}`,
+    )
     const adjust = operation(
       draftTools.preview,
-      `${description} 只预览${label}，不保存。范围 ${min / scale} 到 ${max / scale}${unit}。`,
+      '仅预览当前选区的一个属性，不保存。' + options.join('。'),
       'preview',
       z.strictObject({
+        property: z
+          .enum(fields.map((d) => d.id))
+          .describe('属性标识。recent 是最近手调的属性，含糊时先澄清。'),
         mode: z
           .enum(['subtract', 'add', 'set'])
           .describe('减少用 subtract，增加用 add，改到目标值用 set'),
-        amount: z.number().describe('单位为' + unit + '。增减时填写正数幅度，设置时填写目标值。'),
+        amount: z.number().describe('使用属性的显示单位。增减时填写正数幅度，设置时填写目标值。'),
       }),
-      async ({ mode, amount }) => {
+      async ({ property, mode, amount }) => {
+        const { scale, min, max, label, unit } = fields.find((d) => d.id === property)!
         const ticks = Math.round(amount * scale)
         if (
           !Number.isSafeInteger(ticks) ||
@@ -73,18 +102,30 @@ export function editorOperations(
           (mode !== 'set' && ticks <= 0)
         )
           fail('ACTION_INPUT')
-        const from = expected.value
+        if (expected.kind !== 'studio') fail('BAD_OUTPUT')
+        const from = expected.values[property]
         const value = mode === 'set' ? ticks : from + (mode === 'add' ? ticks : -ticks)
-        if (!valid(value)) fail('ACTION_INPUT')
+        if (!Number.isSafeInteger(value) || value < min || value > max) fail('ACTION_INPUT')
         if (value === from) return { ...(await current()), unchanged: true }
         const summary = `${label} ${from / scale} → ${value / scale} ${unit}`
-        return reading((await read({ kind: 'studio', value }, summary)).value)
+        return current(
+          { kind: 'studio', values: { ...expected.values, [property]: value } },
+          summary,
+        )
       },
+      draftTools.version,
     )
     return {
-      current,
+      current: () => current(),
       ops: [
-        operation(draftTools.read, '读取草稿的' + label + '。', 'read', empty, current),
+        operation(
+          draftTools.read,
+          '读取当前选区的草稿属性和单位。',
+          'read',
+          empty,
+          () => current(),
+          draftTools.version,
+        ),
         adjust,
       ],
     }

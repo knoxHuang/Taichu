@@ -16,6 +16,8 @@ import {
   Paperclip,
   Sparkles,
   AtSign,
+  Link2,
+  MousePointer2,
   ListCollapse,
   RotateCcw,
   Settings,
@@ -54,6 +56,12 @@ export function Composer({
   const browse = useInputHistory(text, chat.edit, chat.previousInputs)
   const canChat = !!s?.chatEnabled && state.online && !chat.isArchived
   const info = turnInfo(chat, s, canChat)
+  const { selection, detach, detached } = chat.studio
+  const studio = selection && s?.studios?.find((p) => p.generation === selection.generation)
+  const fields = selection && studio?.draft?.filter((d) => Object.hasOwn(selection.values, d.id))
+  const primary = fields?.find((d) => d.id === selection?.recent) ?? fields?.[0]
+  const readings =
+    selection && fields?.map((d) => d.label + ' ' + selection.values[d.id] / d.scale + ' ' + d.unit)
   const reading = s?.contextUsage?.[chat.thread]
   const meter = contextWindow({
     reading: s?.agent && reading?.turn === chat.turns.at(-1)?.id ? reading : undefined,
@@ -97,6 +105,7 @@ export function Composer({
     info.mode !== 'blocked' &&
     !busy &&
     !chat.pending?.stopping &&
+    !(chat.selected && chat.pending) &&
     !shortcuts.active &&
     (!!text.trim() || compact)
   const wasPending = useRef(false)
@@ -168,6 +177,28 @@ export function Composer({
         <small className="historyNotice">{info.details}</small>
       )}
       <ChatError chat={chat} online={canChat} models={models} agents={agents} />
+      {chat.selected && !text && !chat.pending && primary && (
+        <div className="selectionExamples">
+          {[
+            primary.label + '是多少？',
+            ...(fields ?? []).flatMap((d) => (d.example ? [d.example] : [])),
+          ]
+            .slice(0, 3)
+            .map((example, i) => (
+              <button
+                key={i}
+                className="cut"
+                title={example}
+                onClick={() => {
+                  chat.edit(example)
+                  field.current?.focus()
+                }}
+              >
+                {example}
+              </button>
+            ))}
+        </div>
+      )}
       <div className="composeBlock">
         <ComposerBar
           controls={controls}
@@ -196,6 +227,42 @@ export function Composer({
             )
           }
         >
+          {selection &&
+            studio &&
+            (detached ? (
+              <button className="studioLink" onClick={() => detach(false)}>
+                <Link2 />
+                关联当前选区
+              </button>
+            ) : chat.selected ? (
+              <div className="selectionChip">
+                <button
+                  aria-label="查看编辑选区"
+                  title={readings?.join(' · ')}
+                  aria-expanded={menu === 'context'}
+                  onClick={() => setMenu(menu === 'context' ? null : 'context')}
+                >
+                  <MousePointer2 />
+                  <span className="cut">
+                    {studio.title} · {selection.label}
+                  </span>
+                  {primary && (
+                    <b>
+                      {selection.values[primary.id] / primary.scale} {primary.unit}
+                    </b>
+                  )}
+                </button>
+                <button
+                  aria-label="移除当前选区"
+                  title="移除当前选区，切换为普通对话"
+                  onClick={() => run(() => detach(true))}
+                >
+                  <X />
+                </button>
+              </div>
+            ) : (
+              <small className="historyNotice">本轮不关联编辑选区。</small>
+            ))}
           {!!picks.length && (
             <div className="pickChips">
               {picks.map(({ item, label, description }, i) => {
@@ -265,23 +332,27 @@ export function Composer({
             ref={field}
             maxLength={4000}
             placeholder={
-              native
-                ? '描述本轮任务，按当前批准策略处理…'
-                : compact
-                  ? '可补充摘要重点，发送后压缩对话…'
-                  : chat.pending
-                    ? chat.pending.stopping
-                      ? '正在停止…'
-                      : s?.steering
-                        ? '继续输入，回车引导 · ⌥ 回车排队'
-                        : '继续输入，回车排队…'
-                    : canChat
-                      ? editor
-                        ? '继续讨论这幅作品…'
-                        : state.temporary
-                          ? '给太初发送消息…（临时对话，退出后清除）'
-                          : '给太初发送消息…'
-                      : '先写下想法，连接模型后发送…'
+              chat.selected
+                ? chat.pending
+                  ? '等待本次操作结束…'
+                  : '描述你想做的调整…'
+                : native
+                  ? '描述本轮任务，按当前批准策略处理…'
+                  : compact
+                    ? '可补充摘要重点，发送后压缩对话…'
+                    : chat.pending
+                      ? chat.pending.stopping
+                        ? '正在停止…'
+                        : s?.steering
+                          ? '继续输入，回车引导 · ⌥ 回车排队'
+                          : '继续输入，回车排队…'
+                      : canChat
+                        ? editor
+                          ? '继续讨论这幅作品…'
+                          : state.temporary
+                            ? '给太初发送消息…（临时对话，退出后清除）'
+                            : '给太初发送消息…'
+                        : '先写下想法，连接模型后发送…'
             }
             readOnly={busy}
             onChange={(e) => {
@@ -363,6 +434,14 @@ export function Composer({
               </>
             ) : (
               <>
+                {chat.selected && selection && readings && (
+                  <>
+                    <b>{selection.label}</b>
+                    <p>{readings.join(' · ')}</p>
+                    <small>只读取当前草稿。修改前确认，不自动保存。</small>
+                    <hr />
+                  </>
+                )}
                 <ContextSummary meter={meter} />
                 {meter.level === 'high' && info.history && !compactDisabled && !chat.pending && (
                   <small className="contextWarning">上次请求已接近窗口上限，建议压缩对话。</small>

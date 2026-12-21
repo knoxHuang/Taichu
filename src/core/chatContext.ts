@@ -40,7 +40,13 @@ export function resolveContext(s: Snapshot, x: ChatRequest, library?: Library) {
     if (seen.has(id)) fail('CHAT_INVALID')
     seen.add(id)
     if (id === '/tools') {
-      tags.push('@Agent 工具')
+      if (x.editor?.kind === 'studio') {
+        const { label, generation } = x.editor
+        const provider = s.studios?.find((p) => p.generation === generation)
+        if (!provider || typeof label !== 'string' || !label.trim() || label.length > 80)
+          fail('CHAT_INVALID')
+        tags.push('@' + provider.title + ' · ' + label)
+      } else tags.push('@Agent 工具')
     } else if (id === '/compact') {
       if (!supportsCompact(picks.length - 1, x.files.length, x.plan) || !x.parent)
         fail('CHAT_INVALID')

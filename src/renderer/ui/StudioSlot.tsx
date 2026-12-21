@@ -6,13 +6,12 @@ import {
   useMemo,
   useRef,
   type ComponentType,
-  type ReactNode,
   type Dispatch,
   type SetStateAction,
 } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { Snapshot } from '../../shared/protocol.ts'
-import type { DraftField, StudioProvider, StudioState } from '../../shared/studio.ts'
+import type { StudioSelection, StudioProvider, StudioState } from '../../shared/studio.ts'
 
 export type StudioProps = {
   s: Pick<Snapshot, 'workspaceId' | 'epoch'>
@@ -21,7 +20,7 @@ export type StudioProps = {
   online: boolean
   dirty: (changed: boolean) => void
   report: (state?: StudioState) => void
-  draft?: (field: DraftField) => ReactNode
+  registerSelection?: (item: StudioSelection) => () => void
 }
 export type StudioView = {
   label: string
@@ -54,10 +53,11 @@ export function StudioSlot({
   view,
   visible,
   online,
-  draft,
+  register,
   opened,
   update,
-}: Omit<StudioProps, 'dirty' | 'report'> & {
+}: Omit<StudioProps, 'dirty' | 'report' | 'registerSelection'> & {
+  register?: (generation: string, item: StudioSelection) => () => void
   view: StudioView
   opened: boolean
   update: Dispatch<SetStateAction<Entries>>
@@ -118,6 +118,10 @@ export function StudioSlot({
       active = false
     }
   }, [target, report, opened, readable, sequence, generation, patch])
+  const registerSelection = useMemo(
+    () => register && ((item: StudioSelection) => register(generation, item)),
+    [register, generation, workspaceId, epoch],
+  )
   if (!opened) return null
   const { Editor } = view
   return (
@@ -129,7 +133,11 @@ export function StudioSlot({
         online={online}
         dirty={dirty}
         report={report}
-        draft={visible && online && provider.ready && provider.saved && provider.draft ? draft : undefined}
+        registerSelection={
+          visible && readable && provider.enabled && Array.isArray(provider.draft)
+            ? registerSelection
+            : undefined
+        }
       />
     </Suspense>
   )

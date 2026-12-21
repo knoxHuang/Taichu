@@ -22,23 +22,25 @@ export function chatEditorBridge(
     if (x.approval === 'chat') return { error: 'DENIED' }
     if (edit.phase === 'review') {
       if (approved) return { error: 'DENIED' }
-      const draft = x.editor.kind === 'studio'
-      if (draft || !autoPreview(x.approval ?? 'ask')) {
+      if (x.editor.kind === 'studio') {
+        // Only the reversible local draft uses the workbench's inline decision.
+        // Desktop still owns the nonce and only accepts this exact change once.
+        const result = await dispatch(80000)
+        if (!live()) return { error: 'CHANGED' }
+        if ('error' in result) return result
+        if (!('approved' in result) || result.approved !== true) return { error: 'DENIED' }
+      } else if (!autoPreview(x.approval ?? 'ask')) {
         const decision = await dialog.showMessageBox(win, {
           type: 'question',
-          message: draft
-            ? '应用到当前 Studio 草稿？'
-            : x.picks?.includes('/tools')
-              ? '应用 Agent 提议的预览调整？'
-              : '应用本次画布调整？',
+          message: x.picks?.includes('/tools')
+            ? '应用 Agent 提议的预览调整？'
+            : '应用本次画布调整？',
           detail: [
             edit.summary,
-            draft
-              ? '仅修改当前草稿，可撤销。不会保存工程。'
-              : '只更改当前预览，可撤销。不会写入原文件。',
+            '只更改当前预览，可撤销。不会写入原文件。',
             '本轮请求：' + x.text.slice(0, 300),
           ].join('\n'),
-          buttons: ['取消', draft ? '应用到草稿' : '应用预览'],
+          buttons: ['取消', '应用预览'],
           defaultId: 0,
           cancelId: 0,
           signal: finished.signal,
@@ -52,26 +54,30 @@ export function chatEditorBridge(
       if (!approved || approved !== JSON.stringify(edit.change)) return { error: 'DENIED' }
       approved = undefined
     }
-    return new Promise<EditorResult>((resolve) => {
-      const nonce = randomUUID()
-      const stop = () => {
-        if (!win.isDestroyed()) win.webContents.send('chat-editor-expired', nonce)
-        finish({ error: 'UNKNOWN' })
-      }
-      function finish(result: EditorResult) {
-        clearTimeout(timer)
-        finished.signal.removeEventListener('abort', stop)
-        ipcMain.off('chat-editor-reply', receive)
-        resolve(result)
-      }
-      function receive(peer: IpcMainEvent, id: string, result: EditorResult) {
-        if (id === nonce && trusted(peer)) finish(live() ? result : { error: 'CHANGED' })
-      }
-      const timer = setTimeout(stop, editorReplyTimeout)
-      finished.signal.addEventListener('abort', stop, { once: true })
-      ipcMain.on('chat-editor-reply', receive)
-      win.webContents.send('chat-editor', x.id, nonce, edit)
-    })
+    return dispatch(editorReplyTimeout)
+
+    function dispatch(timeout: number) {
+      return new Promise<EditorResult>((resolve) => {
+        const nonce = randomUUID()
+        const stop = () => {
+          if (!win.isDestroyed()) win.webContents.send('chat-editor-expired', nonce)
+          finish({ error: 'UNKNOWN' })
+        }
+        function finish(result: EditorResult) {
+          clearTimeout(timer)
+          finished.signal.removeEventListener('abort', stop)
+          ipcMain.off('chat-editor-reply', receive)
+          resolve(result)
+        }
+        function receive(peer: IpcMainEvent, id: string, result: EditorResult) {
+          if (id === nonce && trusted(peer)) finish(live() ? result : { error: 'CHANGED' })
+        }
+        const timer = setTimeout(stop, timeout)
+        finished.signal.addEventListener('abort', stop, { once: true })
+        ipcMain.on('chat-editor-reply', receive)
+        win.webContents.send('chat-editor', x.id, nonce, edit)
+      })
+    }
   }
 
   return { view, finished, live }

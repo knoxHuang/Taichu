@@ -135,6 +135,58 @@ export function VideoStudio(props: StudioProps) {
       : '分镜')
   const [rail, side] = useState('镜头')
   const [compare, show] = useState<string>()
+  const audio = state?.assets.find((a) => a.id === selected?.media)
+  const hasGain = audio?.kind === 'video' && audio.hasAudio && selected?.fit !== 'stretch'
+  const register = props.registerSelection
+  useLayoutEffect(() => {
+    if (
+      !register ||
+      view !== '分镜' ||
+      compare ||
+      !p ||
+      !e ||
+      !selected ||
+      !state ||
+      selected.locked ||
+      busy ||
+      st.conflict
+    )
+      return
+    const values: Record<string, number> = { duration: selected.frames }
+    if (hasGain) values.gain = selected.originalGain
+    const last = st.draft?.recent
+    return register({
+      label:
+        '第 ' +
+        (p.episodes.indexOf(e) + 1) +
+        ' 集 · 镜头 ' +
+        String(e.shots.indexOf(selected) + 1).padStart(2, '0'),
+      target: selected.id,
+      base: state.revision,
+      values,
+      recent:
+        last?.target === selected.id && Object.hasOwn(values, last.property)
+          ? last.property
+          : undefined,
+      apply(property, value) {
+        if (property === 'duration') st.resize(value, false)
+        if (property === 'gain' && hasGain) st.gain(value, false)
+      },
+      undo: () => void perform('undo'),
+    })
+  }, [
+    register,
+    view,
+    compare,
+    p,
+    e,
+    selected,
+    state?.revision,
+    st.draft,
+    busy,
+    st.conflict,
+    hasGain,
+  ])
   // Keep the current workspace's controls and scroll positions, but never play offscreen.
   const root = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {

@@ -1008,7 +1008,7 @@
  .vp .vp-top > select {max-width:100px}
 }
 @container video-editor (max-width:795px) {
- .vp .vp-top > strong {display:none}
+ .vp .vp-top > strong {max-width:14cqw}
  .vp .vp-top .vp-tabs {padding:2px;gap:1px}
  .vp .vp-top .vp-tabs button {padding:4px 6px}
  .vp .vp-top > select {max-width:85px;min-width:55px}
@@ -1031,3 +1031,20 @@
 .vp .vp-frame-note details { margin-top: 8px }
 .vp .vp-frame-note textarea, .vp .vp-export textarea { width: 100%; margin-block: 6px }
 .vp .vp-frame-note p { margin: 6px 0 }
+
+@container video-editor (max-width: 680px) {
+  .vp .vp-top {
+    flex-wrap: wrap;
+  }
+  .vp .vp-top > strong {
+    max-width: 26cqw;
+  }
+  .vp .vp-top .vp-tabs {
+    order: 1;
+    width: 100%;
+    overflow-x: auto;
+  }
+  .vp .vp-top .vp-tabs button {
+    flex: 1;
+  }
+}

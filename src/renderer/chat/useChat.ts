@@ -1,4 +1,5 @@
 import type { ChatResult } from '../../desktop/bridge.ts'
+import { useStudioSelection } from './useStudioSelection.ts'
 import type { ActiveEditor } from '../ui/activeEditor.ts'
 import { supportsTools, canvasId, recentHistory } from '../../shared/chatContext.ts'
 import { useMemo, useState, useRef, useReducer, useLayoutEffect } from 'react'
@@ -73,6 +74,7 @@ export function useChat(
   homeTarget: string | undefined,
   review: (offer: Offer, text: string) => void,
 ) {
+  const studio = useStudioSelection()
   const key = scope(s)
   const [selection, setSelection] = useState<Record<string, string>>({})
   const [inputs, setInputs] = useState<Record<string, Input>>({})
@@ -195,7 +197,11 @@ export function useChat(
     const items = jobs
       .filter((job) => job.editor?.state.kind !== 'studio')
       .map((job) => ({ ...job.input, error, settings, retry: true }))
-    if (!items.length) return
+    if (!items.length) {
+      const existing = drafts.current[queue.key] ?? empty
+      put(queue.key, { ...existing, error, settings, retry: false })
+      return
+    }
     if (!hasDraft(drafts.current[queue.key] ?? empty)) put(queue.key, items.shift()!)
     if (items.length)
       setHeld((all) => ({ ...all, [queue.key]: [...(all[queue.key] ?? []), ...items] }))
@@ -249,20 +255,32 @@ export function useChat(
             current.current === q.key &&
             approvalVersion.current === job.request.approvalVersion &&
             connected()
-          if (
-            !bound ||
-            !live() ||
-            activeEditor.current !== bound ||
-            edit.target !== bound.state.target
-          )
+          const active = () =>
+            job.editor?.state.kind === 'studio' ? studio.liveEditor.current : activeEditor.current
+          if (!bound || !live() || active() !== bound || edit.target !== bound.state.target)
             return { error: 'CHANGED' }
-          if (edit.phase === 'review') return { error: 'DENIED' }
+          if (edit.phase === 'review') {
+            if (bound.state.kind !== 'studio') return { error: 'DENIED' }
+            return studio.request(job.id, edit.summary, () => live() && active() === bound)
+          }
           if (edit.phase === 'apply') {
             if (!(await bound.apply(edit.change, live)) || !live()) return { error: 'UNKNOWN' }
-            bound = activeEditor.current
+            bound = active()
             if (!bound || bound.state.target !== edit.target) return { error: 'UNKNOWN' }
           }
           const reading = bound.read()
+          if (
+            edit.phase === 'apply' &&
+            edit.change.kind === 'studio' &&
+            reading?.kind === 'studio'
+          ) {
+            const expected = edit.change.values
+            if (
+              Object.keys(expected).length === Object.keys(reading.values).length &&
+              Object.keys(expected).every((key) => expected[key] === reading.values[key])
+            )
+              studio.track({ id: job.id, editor: bound })
+          }
           return reading ? { reading } : { error: 'CHANGED' }
         },
       )
@@ -336,18 +354,21 @@ export function useChat(
           )
     return { canvases, editor: activeEditor.current?.state }
   }
-  function send(retryOf?: string, wait = false, studioText?: string) {
-    if (
-      studioText !== undefined &&
-      (!studioText || textOnly || activeEditor.current?.state.kind !== 'studio' || batch)
-    )
-      return
+  const attach =
+    studio.binding &&
+    !input.plan &&
+    !input.files.length &&
+    input.picks.every((p) => p.item === '/tools') &&
+    !textOnly &&
+    s?.nativeTools
+  const selected = attach ? studio.binding : undefined
+  function send(retryOf?: string, wait = false) {
     const source = retryOf ? turns.at(-1) : undefined
-    const draft: Input = studioText
-      ? { ...empty, text: studioText, picks: [{ item: '/tools', label: '草稿', description: '' }] }
-      : source
-        ? { ...empty, text: source.text, plan: source.plan }
-        : (drafts.current[inputKey] ?? empty)
+    const draft: Input = source
+      ? { ...empty, text: source.text, plan: source.plan }
+      : (drafts.current[inputKey] ?? empty)
+    const bound = source ? undefined : selected
+    if (bound && (pending || bound !== studio.liveEditor.current)) return
     const compact = draft.picks.some((p) => p.item === '/compact')
     const payload = compact && !draft.text.trim() ? { ...draft, text: summaryPrompt } : draft
     if (!s?.chatEnabled || isArchived || !payload.text.trim()) return
@@ -355,7 +376,7 @@ export function useChat(
       return edit(payload.text, payload.files, '当前 Core 不支持模型绑定，请重启工作区。')
     if (payload.picks.length && !s.shortcuts)
       return edit(payload.text, payload.files, '当前 Core 不支持快捷引用，请重启工作区。')
-    const native = payload.picks.some((p) => p.item === '/tools')
+    const native = !!bound || payload.picks.some((p) => p.item === '/tools')
     if (
       native &&
       (!s.nativeTools ||
@@ -370,9 +391,9 @@ export function useChat(
         payload.files,
         'Agent 工具仅限本机模型，可搭配技能。请移除附件、引用和计划模式。',
       )
-    const { canvases } = canvasContext(payload)
+    const canvases = bound ? [] : canvasContext(payload).canvases
     const id = crypto.randomUUID()
-    const editor = textOnly ? undefined : activeEditor.current
+    const editor = textOnly ? undefined : bound || activeEditor.current
     const job: Pending = {
       selectionVersion: selectionVersion.current,
       editor,
@@ -393,7 +414,11 @@ export function useChat(
         epoch: s.epoch,
         retryOf,
         canvases,
-        picks: payload.picks.length ? payload.picks.map((p) => p.item) : undefined,
+        picks: bound
+          ? ['/tools']
+          : payload.picks.length
+            ? payload.picks.map((p) => p.item)
+            : undefined,
         plan: payload.plan,
         goalRevision: !native && s.useGoalInChat && s.goal.text.trim() ? s.revision : undefined,
         text: payload.text,
@@ -401,7 +426,7 @@ export function useChat(
     }
     const q = batches.current.get(inputKey)
     if (q?.stopping) return
-    if (!studioText) put(inputKey, empty)
+    put(inputKey, empty)
     if (q) {
       q.jobs.push(job)
       if (
@@ -455,6 +480,8 @@ export function useChat(
     }
   }
   return {
+    studio,
+    selected,
     thread,
     threads: Array.from(threads.values())
       .reverse()

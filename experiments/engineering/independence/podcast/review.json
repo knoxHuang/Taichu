@@ -5,12 +5,16 @@
   "imports": ["zod"],
   "data": "write",
   "tools": [{ "name": "podcast_volume", "version": 1, "effect": "read" }],
-  "draft": {
-    "label": "节目音量",
-    "description": "调整当前播客节目的音量，范围 0 到 100，单位为音量点。只试调，不保存。",
-    "unit": "点",
-    "scale": 1,
-    "min": 0,
-    "max": 100
-  }
+  "draft": [
+    {
+      "id": "volume",
+      "example": "再降低 10",
+      "label": "节目音量",
+      "description": "调整当前播客节目的音量，范围 0 到 100，单位为音量点。只试调，不保存。",
+      "unit": "点",
+      "scale": 1,
+      "min": 0,
+      "max": 100
+    }
+  ]
 }]

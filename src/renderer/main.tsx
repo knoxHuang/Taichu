@@ -1,6 +1,5 @@
 import { studioViews } from './studioViews.ts'
 import { StudioSlot, studioEntry, type Entries } from './ui/StudioSlot.tsx'
-import { DraftEditor } from './chat/DraftEditor.tsx'
 import { capabilityTitle, fileLabel, valueLabel, type Capability } from './ui/labels.ts'
 import { packIcons, libraryCall } from './extensions/libraryClient.ts'
 import { emptyDraft } from './extensions/wizardDraft.ts'
@@ -49,6 +48,8 @@ import {
   ChevronRight,
   Scan,
   PanelRight,
+  PanelRightClose,
+  PanelRightOpen,
   History,
   Layers,
   LayoutGrid,
@@ -341,6 +342,27 @@ function App() {
   }, [tab, inSettings, s?.library, local])
   const editor = tab === 'project'
   const inStudio = tab === 'studio'
+  const [panelClosed, closePanel] = useState<boolean>()
+  const studioChat = inStudio && chatEntry && !(panelClosed ?? narrow) && !focused
+  const sideChat = editor || studioChat
+  useEffect(() => {
+    if (!inStudio || !chatEntry) return
+    function toggle(event: KeyboardEvent) {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === 'j' &&
+        !event.isComposing &&
+        !event.defaultPrevented &&
+        !overlayOpen()
+      ) {
+        event.preventDefault()
+        setFocused(false)
+        closePanel(studioChat)
+      }
+    }
+    window.addEventListener('keydown', toggle)
+    return () => window.removeEventListener('keydown', toggle)
+  }, [inStudio, chatEntry, studioChat])
   const missingStudio = inStudio && state.online && !activeStudio
   useLayoutEffect(() => {
     if (missingStudio) go('home')
@@ -513,6 +535,7 @@ function App() {
     if (p.kind !== 'studio') return chooseProvider(p.id)
     setOpened((old) => (old.includes(p.id) ? old : [...old, p.id]))
     chooseStudio(p.id)
+    if (!inStudio) closePanel(undefined)
     show(null)
     go('studio')
   }
@@ -723,7 +746,7 @@ function App() {
     <div
       className={
         'shell' +
-        (editor ? ' editing' : '') +
+        (editor || inStudio ? ' editing' : '') +
         (inStudio ? ' inStudio' : '') +
         (editor && focused ? ' focused' : '') +
         (landing ? ' landing' : '') +
@@ -800,6 +823,20 @@ function App() {
           >
             {focused ? <Minimize /> : <Scan />}
             {focused ? '退出专注' : '专注模式'}
+          </button>
+        )}
+        {inStudio && chatEntry && (
+          <button
+            aria-label={studioChat ? '收起太初对话' : '展开太初对话'}
+            title="切换太初对话 ⌘ J"
+            aria-pressed={studioChat}
+            onClick={() => {
+              setFocused(false)
+              closePanel(studioChat)
+            }}
+          >
+            {studioChat ? <PanelRightClose /> : <PanelRightOpen />}
+            太初 AI
           </button>
         )}
         {editor ? (
@@ -1133,9 +1170,9 @@ function App() {
                 </button>
               </div>
             )}
-            {chat.pending && tab !== 'home' && tab !== 'project' && (
+            {chat.pending && tab !== 'home' && !sideChat && (
               <div className="taskStrip">
-                正在处理对话…
+                {chat.studio.decision ? '等待确认草稿调整' : '正在处理对话…'}
                 <div className="grow" />
                 <button disabled={chat.pending.stopping} onClick={chat.stop}>
                   停止回复
@@ -1144,32 +1181,6 @@ function App() {
             )}
             {state.notice && <div role="alert">{state.notice}</div>}
             {error && !activeModal && <div role="alert">{error}</div>}
-            {s &&
-              studios.map(({ provider, view }) => (
-                <StudioSlot
-                  key={key + provider.id}
-                  s={s}
-                  provider={provider}
-                  view={view}
-                  visible={inStudio && studioId === provider.id}
-                  opened={opened.includes(provider.id)}
-                  draft={
-                    chatEntry && !busy && s.nativeTools && !chat.textOnly && state.approval
-                      ? (field) => (
-                          <DraftEditor
-                            key={provider.generation + ':' + field.target}
-                            provider={provider}
-                            field={field}
-                            editor={activeEditor}
-                            chat={chat}
-                          />
-                        )
-                      : undefined
-                  }
-                  online={state.online}
-                  update={updateEntries}
-                />
-              ))}
             {(inSettings || tab === 'localPack' || tab === 'createPack') && (
               <PageBoundary key={tab} back={manage}>
                 {tab === 'createPack' && s?.library && (
@@ -1302,7 +1313,27 @@ function App() {
               ))}
             <EditorBinding.Provider value={editor && !busy ? activeEditor : undefined}>
               <Discuss.Provider value={editor && !busy ? { add: discuss } : undefined}>
-                <div className="workarea" hidden={tab !== 'home' && !editor}>
+                <div className="workarea" hidden={tab !== 'home' && !editor && !inStudio}>
+                  <div className="studioSurface" hidden={!inStudio}>
+                    {s &&
+                      studios.map(({ provider, view }) => (
+                        <StudioSlot
+                          key={key + provider.id}
+                          s={s}
+                          provider={provider}
+                          view={view}
+                          visible={inStudio && studioId === provider.id}
+                          opened={opened.includes(provider.id)}
+                          register={
+                            chatEntry && !busy && s.nativeTools && !chat.textOnly && state.approval
+                              ? chat.studio.register
+                              : undefined
+                          }
+                          online={state.online}
+                          update={updateEntries}
+                        />
+                      ))}
+                  </div>
                   {s && state.online ? (
                     <div hidden={!editor} className="host">
                       <Extensions
@@ -1327,7 +1358,16 @@ function App() {
                   ) : (
                     editor && <div className="empty">正在重新连接工作区</div>
                   )}
-                  <PaneDivider shown={editor && chatEntry} />
+                  {inStudio ? (
+                    <PaneDivider
+                      side="right"
+                      variable="--studio-chat-width"
+                      label="调整太初对话宽度"
+                      shown={studioChat}
+                    />
+                  ) : (
+                    <PaneDivider shown={editor && chatEntry} />
+                  )}
                   {tab === 'home' && !chatEntry && (
                     <PageBoundary back={manage}>
                       <section className="welcome packHome">
@@ -1383,21 +1423,32 @@ function App() {
                       </section>
                     </PageBoundary>
                   )}
-                  {chatEntry && (s || state.notice) && (tab === 'home' || editor) && (
+                  {chatEntry && (s || state.notice) && (tab === 'home' || sideChat) && (
                     <PageBoundary back={manage}>
                       <ConversationSurface
                         key={key + chat.thread}
                         nav={nav}
-                        mode={editor ? 'editor' : welcome ? 'welcome' : 'conversation'}
+                        mode={sideChat ? 'editor' : welcome ? 'welcome' : 'conversation'}
                       >
-                        {editor && (
+                        {sideChat && (
                           <div className="bar">
                             <Mark />
                             <strong className="cut" title={title}>
                               {hasMessages ? title : '太初对话'}
                             </strong>
                             <div className="grow" />
-                            {turnCount}
+                            {studioChat ? (
+                              <button
+                                className="icon"
+                                title="收起对话"
+                                aria-label="收起对话"
+                                onClick={() => closePanel(true)}
+                              >
+                                <PanelRightClose />
+                              </button>
+                            ) : (
+                              turnCount
+                            )}
                             <button
                               className="icon"
                               title="展开对话"
@@ -1408,14 +1459,18 @@ function App() {
                             </button>
                           </div>
                         )}
-                        {!editor && <Welcome />}
+                        {!sideChat && <Welcome />}
                         {hasMessages ? (
                           // Keep the input docked while the message renderer loads.
                           <Suspense fallback={<div className="grow" />}>{messages}</Suspense>
                         ) : (
-                          editor && (
+                          sideChat && (
                             <div className="logEmpty">
-                              点击画布标注位置，或在这里描述要调整的细节。
+                              {studioChat
+                                ? chat.selected
+                                  ? '可以查询当前读数，或描述想做的调整。修改前会请你确认。'
+                                  : '在这里继续对话。关联选区后可调整草稿。'
+                                : '点击画布标注位置，或在这里描述要调整的细节。'}
                             </div>
                           )
                         )}

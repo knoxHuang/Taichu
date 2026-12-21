@@ -6,7 +6,7 @@
 
 正式构建在持久工作区提供「短剧制作」。源码直接启动的 Core 与临时对话保持空基座。工作台和 CLI 复用同一个 Core。MCP 的两个方向默认关闭。
 
-**[基座开发契约 v1](docs/Taichu-Studio-SDK.md) 已冻结**，独立标签为 `taichu-dev-contract-v1`。冻结参考宿主为 Host 3，当前 Host 4 增加了受审的数值草稿试调。见[冻结决定、验收与回退](docs/Taichu-dev-contract-v1.md)。桌面应用单独版本化。历史 [M0 基座](docs/M0-testing.md) 使用 `taichu-foundation-v1.0`。
+**[基座开发契约 v1](docs/Taichu-Studio-SDK.md) 已冻结**，独立标签为 `taichu-dev-contract-v1`。冻结参考宿主为 Host 3，当前 Host 5 通过统一对话操作受审的草稿属性。见[冻结决定、验收与回退](docs/Taichu-dev-contract-v1.md)。桌面应用单独版本化。历史 [M0 基座](docs/M0-testing.md) 使用 `taichu-foundation-v1.0`。
 
 无需模型即可使用工作区、草稿和历史。配置可用的 Agent 和模型后可聊天。临时工作区在关闭窗口且最后一个客户端断开后清理。需要保留记录时请打开正式工作区。
 
@@ -74,7 +74,7 @@
 
 - [Agent 回合](src/core/agent/turn.ts)按本轮请求和 Skill 筛选工具，调用 [Pi 适配器](src/core/agent/pi/rpc.ts)并汇总回执。Pi 的文本和工具事件在同目录分别解析。CLI、MCP 与 Agent 共用 [Core 工具目录](src/core/toolCatalog.ts)。[画布提案](src/core/canvasProposal.ts)单独校验模型输出。
 - [会话列表](src/renderer/chat/ThreadList.tsx)负责侧栏会话行和选中项滚动。[会话操作](src/renderer/chat/useThreadActions.tsx)处理重命名、置顶、归档、恢复、删除与放弃草稿。
-- Core 持有工作区真值。desktop/main.ts 负责窗口和最近工作区。desktop/workspaceConnection.ts 管理订阅和重连。desktop/extensionBridge.ts 管理挂载。desktop/chatEditorBridge.ts 负责原生确认及回读。归档只传摘要，恢复或删除时由 Core 在写入前核对原归档时间和末轮。renderer/main.tsx 只在切换工作区时重置导航。输入按工作区和线程隔离。
+- Core 持有工作区真值。desktop/main.ts 负责窗口和最近工作区。desktop/workspaceConnection.ts 管理订阅和重连。desktop/extensionBridge.ts 管理挂载。desktop/chatEditorBridge.ts 负责画布原生确认、草稿确认关联及回读。归档只传摘要，恢复或删除时由 Core 在写入前核对原归档时间和末轮。renderer/main.tsx 只在切换工作区时重置导航。输入按工作区和线程隔离。
 - renderer/ui/tokens.css 定义颜色、排版、尺寸、间距、阴影和圆角。base.css 提供原生表单、按钮、.primary、.outline、.icon、.danger、禁用、焦点和告警样式。Icons 与 Lucide 提供图标。ui/menus.css、dialog.css、tabs.css 与 EditorTab 负责共享表面。弹层复用 ui/motion.ts 的 useOverlay。motion.css 控制过渡和减少动态效果。
 - 工作台壳层用 style.css，消息与输入用 conversation.css，设置用 settings.css，素材和面板用 workspace.css，能力视图用 extensions/studio.css。加载、重试、空列表和禁用条件由功能组件持有。沿用 role=status、role=alert、原生 disabled 和 aria-label。声明式 Control 仅用于能力参数。
 
@@ -223,7 +223,11 @@ npm start
 
 单值画布需另行接入受审控件包，与创建页的便签画布不同。VideoPack 的全局工具只查已保存的工程。
 
-**试调未保存的镜头。** 启用通用对话，连接本机直连 Pi，使用允许工具的批准策略。打开「短剧制作 → 分镜 → 镜头」，选一个未锁定的镜头。把时长从 4 秒改到 6 秒，在时长下方输入「再缩短一秒」，点击「试调」。确认 6 → 5 秒后只改草稿，立即点顶部「撤销」可回到 6 秒。点「保存工程」才提交版本。此入口自动选择本轮工具，始终要求确认。指令与回执留在当前对话。
+**在统一对话里编辑当前选区**
+
+1. 启用通用对话，连接本机直连 Pi，选择允许工具的批准策略。进入短剧制作，打开「分镜」。点顶部「太初 AI」或按 ⌘ J 可收起或展开右侧对话。窄窗口默认收起。切换 Studio 保留同一会话和未发送的文字。
+2. 选中未锁定的镜头，在右侧输入框查看选区标签。点标签查看草稿读数。将时长从 4 秒手调至 6 秒，发送「再缩短一秒」。核对目标与 6 → 5 秒，点「确认预览」或「拒绝」。确认后可在对话中点「撤销本次调整」回到 6 秒。保存工程仍由你操作。
+3. 选区标签生效时，自动为本轮启用草稿工具。只发送本条消息、工具描述和必要读数。每次修改都要确认。指令、选区标签和回执保留在当前会话。移除选区即可普通聊天，点「关联当前选区」可恢复。计划、附件、技能和其他引用不自动附带草稿。未关联时显式选择 `/tools` 仍按全局工具规则处理。
 
 用 `npm run cli -- tools <工作区>` 列出无界面操作。用 `npm run cli -- call <工作区> workspace_status '{}'` 核对工作区状态。受信计算工具只返回结果，发布需另行授权。见[工具与 MCP 配置](docs/Taichu-capability-architecture.md)。
 

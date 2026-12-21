@@ -131,17 +131,50 @@
     display: none;
   }
 }
-
-.draftEdit input {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
+.selectionChip,
+.studioLink {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  margin-bottom: 7px;
   border-radius: var(--r);
+  background: var(--chosen);
+  color: var(--accent);
+  font-size: var(--caption);
+  --icon: 13px;
 }
-.draftEdit small {
-  display: block;
-  margin-top: 6px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.studioLink {
+  color: var(--sub);
+  background: var(--hover);
+}
+.selectionChip button {
+  color: inherit;
+  padding-inline: 6px;
+}
+.selectionChip button:first-child {
+  flex: 0 1 auto;
+}
+.selectionChip b {
+  color: inherit;
+  padding-left: 7px;
+  border-left: 1px solid var(--rim);
+  font-variant-numeric: tabular-nums;
+}
+.selectionExamples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.selectionExamples button {
+  font-size: var(--caption);
+  padding: 3px 7px;
+  max-width: 100%;
+  min-height: 25px;
+  background: var(--side);
+  color: var(--sub);
+  border: 1px solid var(--line);
+}
+.selectionExamples button:hover {
+  color: var(--accent);
 }

@@ -5,14 +5,32 @@ export type ToolContract = Pick<OperationSpec, 'name' | 'version' | 'effect'>
 export const draftTools = {
   read: 'read_draft',
   preview: 'adjust_draft',
+  version: 2,
   requiresApproval: true,
 } as const
 export type StudioReview = {
-  draft?: DraftSpec
+  draft?: DraftSpec[]
   data?: import('../shared/studio.ts').DataAccess
   id: string
   action: string
   tools: ToolContract[]
+}
+
+function validProperty(d: DraftSpec) {
+  const text = (s: string, limit: number) =>
+    typeof s === 'string' && !!s.trim() && s.length <= limit && !/[\x00-\x1f\u2028\u2029]/.test(s)
+  return (
+    !!d &&
+    Object.keys(d).length === (d.example === undefined ? 7 : 8) &&
+    (d.example === undefined || text(d.example, 40)) &&
+    typeof d.id === 'string' &&
+    /^[a-z][a-z0-9_]{0,31}$/.test(d.id) &&
+    [d.label, d.unit, d.description].every((s) => text(s, 160)) &&
+    [d.min, d.max, d.scale].every(Number.isSafeInteger) &&
+    d.min < d.max &&
+    d.scale > 0 &&
+    d.scale <= 10000
+  )
 }
 
 // Keep historical namespaces reserved even if their package is absent from the build.
@@ -22,15 +40,11 @@ export function validReview({ id, action, tools, data, draft }: StudioReview) {
   return (
     (draft === undefined ||
       (data !== 'read' &&
-        !!draft &&
-        Object.keys(draft).length === 6 &&
-        [draft.label, draft.unit, draft.description].every(
-          (s) => typeof s === 'string' && !!s.trim() && s.length <= 160 && !/[\x00-\x1f]/.test(s),
-        ) &&
-        [draft.min, draft.max, draft.scale].every(Number.isSafeInteger) &&
-        draft.min < draft.max &&
-        draft.scale > 0 &&
-        draft.scale <= 10000)) &&
+        Array.isArray(draft) &&
+        draft.length > 0 &&
+        draft.length <= 16 &&
+        new Set(draft.map((d) => d?.id)).size === draft.length &&
+        draft.every(validProperty))) &&
     (data === undefined || data === 'read' || data === 'write' || data === 'export') &&
     typeof id === 'string' &&
     typeof action === 'string' &&

@@ -108,8 +108,18 @@ export type EditorResult =
 export type EditorBridge = (request: EditorRequest, signal?: AbortSignal) => Promise<EditorResult>
 export type EditorState =
   | { kind: 'canvas'; target: string }
-  | { kind: 'studio'; target: string; generation: string; base: number; value: number }
-export type Adjustment = { kind: EditorState['kind']; value: number }
+  | {
+      kind: 'studio'
+      label: string
+      target: string
+      generation: string
+      base: number
+      values: Record<string, number>
+      recent?: string
+    }
+export type Adjustment =
+  | { kind: 'canvas'; value: number }
+  | { kind: 'studio'; values: Record<string, number> }
 export type ChatRequest = {
   approvalVersion?: string
   approval?: ApprovalMode

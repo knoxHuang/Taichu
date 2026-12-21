@@ -862,7 +862,7 @@
 .dd .vf-line button[aria-pressed=true] {background:var(--chosen);color:var(--accent)}
 @container video-editor (max-width: 1210px) {
  .dd-workspace .vp-work:is([data-page='分镜'],[data-page='审片']){
-  --ins-width:clamp(260px,28vw,326px);
+  --ins-width:clamp(220px,32cqw,326px);
   grid-template-columns:minmax(0,1fr) var(--shot-panel);
   grid-template-rows:auto minmax(0,1fr)
  }

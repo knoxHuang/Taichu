@@ -18,13 +18,14 @@
 
 后续兼容扩展应允许现有包按原声明运行，不扩大既有授权。删除或收窄已承诺的输入、改变结果含义、提高必需权限或破坏既有工程回读时，先提出新契约版本和迁移办法。保留 v1 标签及原验收样例，禁止用新预期覆盖旧基线。
 
-## Host 4 的草稿试调
+## Host 5 的统一对话与选区
 
-Host 3 是冻结基线。当前 Host 4 在契约 v1 上增加可选的数值草稿入口。先读[独立套件入口](Studio-START.md)。在套件的父目录执行 `node kit/scripts/team.js --inspect` 可以在安装依赖前查看公开入口。创建 Skill 随 kit 一起交付，独立 npm 工程也在项目的 `.agents/skills/` 提供它。
+受信 Studio 契约 v1 仍以 Host 3 为冻结基线。Host 5 将冻结范围外的草稿扩展升级到第 2 版。删除 Host 4 的 `StudioProps.draft` 和独立输入框。未使用草稿扩展的包无需迁移。原工程格式、命令回执和已保存查询保持不变。
 
-1. 在审核声明中加入 `draft`，包标注 `minHost: 4`。数据包需要写权限。只使用一个有明确单位与上下界的数值。宿主按 scale 将显示单位换算成整数刻度，拒绝越界和不足整刻度的结果。
-2. 在当前视图调用 `props.draft?.(field)`。宿主绑定工作区、包代次、选区、工程修订和本地草稿。切换对象、手调后改回原值、其他入口保存或撤权都会阻止旧请求继续应用。始终由桌面确认数值差异，包通过同步 setter 修改本地草稿。回读新绑定的实际值后才报告成功。
-3. 仅本次编辑提供 `read_draft` 和 `adjust_draft`。全局对话、CLI 和 MCP 无法取得这两个工具。继续用 `tools` 和 `check.json` 验收已保存工程查询。单独用[真实桌面](../experiments/README.md#studio-草稿交接)核对未保存的编辑、撤销和手动保存。
+1. 迁移 VideoPack、播客样例和其他使用旧扩展的包时，递增包的 release，标注 `minHost: 5`。将 `draft` 对象改为带唯一属性 id 的数组。读权限数据包不能声明草稿修改。
+2. 通过 `StudioProps.registerSelection` 注册可编辑对象。返回的注销函数随选区、本地修订和授权变化执行。见[独立开发指南](Studio-START.md)。在 kit 父目录执行 `node kit/scripts/team.js --inspect` 查看工具版本和接入入口。创建 Skill 随套件和独立 npm 工程交付。
+3. 关联选区的本机工具轮只开放 `read_draft` 和 `adjust_draft`。只读轮去掉后者。模型用 property 选择一个当前可用属性，按显示单位传值。工作台在对话中显示差异并等待确认。桌面按原请求和变更内容核对，Core 回读全部绑定值。试调不触发保存。CLI 和 MCP 不开放草稿工具。
+4. 继续用 `tools` 与 `check.json` 检查已保存查询。用[真实桌面](../experiments/README.md#studio-草稿交接)验收修改、拒绝、失效和保存。回退时关闭现有进程，换回原宿主及对应的旧版包，核对旧工程与原号回执。
 
 ## 独立 npm 工程
 
@@ -131,7 +132,8 @@ TAICHU_PI_DIR=disabled npm --prefix "$out/app" start -- "$out/work"
 
 | 组合 | 支持范围 |
 |---|---|
-| Host 4 | 按声明提供草稿试调。VideoPack 开发版 release 2 需要 Host 4。原媒体工程库格式 1、数据工程库格式 2 和保存回执不变。回退时使用旧宿主对应的包。 |
+| Host 5 | 统一对话草稿扩展第 2 版。VideoPack release 3 和播客样例 release 2 需要 Host 5。 |
+| Host 4 | 历史单属性入口。VideoPack 开发版 release 2 需要 Host 4。原媒体工程库格式 1、数据工程库格式 2 和保存回执不变。回退时使用旧宿主对应的包。 |
 | Host 3 + minHost 2 的包 | 支持现有类型、只读工具、Studio 任务、媒体或 JSON 交付。缺 check.json 仍可组装及检查声明，须补样例才能通过交接。 |
 | Host 3 + minHost 3 | 可使用新宿主行为。依赖新运行时导出或规划校验语义的包应声明 3。 |
 | Host 2 | 只作为上一代运行宿主和同格式回退目标。只运行兼容 Host 2 的包。没有 Host 3 的测试接口与统一错误保证。Host 1 和未来版本未列入支持范围。 |
