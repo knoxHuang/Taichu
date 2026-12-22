@@ -202,7 +202,9 @@ test('rough from the same conversation', async (t) => {
   assert.equal(await page.getByRole('textbox', { name: '对话消息', exact: true }).count(), 1)
   assert.equal(await page.getByRole('textbox', { name: '导演消息', exact: true }).count(), 0)
   await w.approveProduction(1)
-  const task = page.getByRole('log', { name: '对话记录' }).locator('.studioTaskCard').first()
+  const log = page.getByRole('log', { name: '对话记录' })
+  await log.getByRole('button', { name: /^草片任务 / }).click()
+  const task = page.getByRole('region', { name: '本集草片任务' })
   await task.waitFor()
   const ready = task.getByText('草片候选 · 尚未采用', { exact: true })
   const failed = page.locator('.dd-exchange .vp-error').first()
@@ -251,7 +253,7 @@ test('rough from the same conversation', async (t) => {
   await send(page, '把当前第 1 镜改名为「潮声」，只改镜名。')
   assert.equal((await w.productionPrompt()).message, '委托本机导演拟定方案？')
   await w.approveProduction(1)
-  const followUp = page.getByRole('log', { name: '对话记录' }).locator('.studioTaskCard').nth(1)
+  const followUp = log.locator('.studioTaskCard').first()
   await followUp.getByText('修改候选 · 尚未采用', { exact: true }).waitFor({ timeout: 60000 })
   const changed = (await w.read('videopack')).jobs.find((j) =>
     j.method === 'produce' && j.id !== job.id && j.phase === 'ready',
@@ -263,7 +265,7 @@ test('rough from the same conversation', async (t) => {
   await page.getByRole('heading', { name: '导演助手' }).waitFor()
   assert.equal(await page.getByRole('textbox', { name: '创作要求', exact: true }).count(), 0)
   await send(page, '只分析当前镜头的画面动作，不修改工程。')
-  const analysis = page.getByRole('log', { name: '对话记录' }).locator('.studioTaskCard').nth(2)
+  const analysis = log.locator('.studioTaskCard').nth(1)
   await analysis.getByRole('status').waitFor({ timeout: 30000 })
   await analysis.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden', timeout: 30000 })
   const observation = (await w.read('videopack')).jobs.find((j) => j.method === 'direct')

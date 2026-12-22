@@ -431,11 +431,13 @@ function Request({
   job,
   st,
   onWatch,
+  onContinue,
   locked,
 }: {
   job: StudioJob
   st: Studio
   onWatch: (s: ReviewChoice) => void
+  onContinue?: (id: string) => void
   locked: boolean
 }) {
   const r = productionRecord(job),
@@ -447,7 +449,10 @@ function Request({
     (j) => j.method === 'produce' && j.retryOf === job.id && j.phase !== 'failed',
   )
   const available = !declined && !stale && !job.adoptedRevision && !locked && !continued
-  const run = (mode: 'auto' | 'draft') => void st.perform('produce', { job: job.id, mode })
+  async function run(mode: 'auto' | 'draft') {
+    const response = await st.perform('produce', { job: job.id, mode })
+    if (response?.job) onContinue?.(response.job)
+  }
   const live = activeJob(job)
   const latest = state.jobs.find((j) => j.parent === job.id && activeJob(j))
   const stranded = state.jobs.find(
@@ -481,7 +486,7 @@ function Request({
       </p>
       {live && (
         <>
-          <progress value={latest?.progress ?? job.progress} max="100" />
+          <progress aria-label="制作进度" value={latest?.progress ?? job.progress} max="100" />
           <div className="vp-wrap">
             <button className="outline" onClick={() => void st.perform('pause', { id: job.id })}>
               <Pause />
@@ -735,13 +740,13 @@ function Request({
                   接管为手工草稿
                 </button>
               )}
-            {r?.phase === 'proposal' && <button onClick={() => run('draft')}>先做草片</button>}
+            {r?.phase === 'proposal' && <button onClick={() => void run('draft')}>先做草片</button>}
             {!stranded &&
               !(job.phase === 'ready' && job.recipe?.request?.existingDraft) &&
               (!r?.final || job.phase === 'failed') &&
               r?.phase !== 'question' &&
               (r?.phase !== 'review' || r.preview) && (
-                <button className="outline" onClick={() => run(job.recipe?.request?.existingDraft ? 'draft' : 'auto')}>
+                <button className="outline" onClick={() => void run(isRoughTask(job) ? 'draft' : 'auto')}>
                   {job.phase === 'ready' ? '继续到成片' : '恢复制作'}
                 </button>
               )}
@@ -773,6 +778,18 @@ function Request({
   )
 }
 
+const isRoughTask = (job: StudioJob) =>
+  job.method === 'produce' && job.recipe?.request?.existingDraft === true
+
+function roughTaskState(job: StudioJob) {
+  if (activeJob(job)) return job.phase === 'queued' ? '排队中' : '制作中'
+  if (job.stop === 'pause') return '已暂停'
+  if (job.stop === 'cancel' || job.phase === 'cancelled') return '已取消'
+  if (job.phase === 'failed') return '制作失败'
+  if (job.phase === 'unknown') return '待核对'
+  return job.media ? '可查看' : '查看结果'
+}
+
 export function DirectorDesk({ studio: st, open, view, children, conversation }: DeskProps) {
   const visible = view === '导演台' || view === '清单'
   const [attached, attach] = useState(true)
@@ -791,6 +808,8 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
   const panel = view === '清单' ? '清单' : section
   const [settings, setSettings] = useState(false)
   const [roughRequest, setRoughRequest] = useState<StudioConversationRef>()
+  const [taskId, setTaskId] = useState<string>()
+  const taskStage = useRef<HTMLDivElement>(null)
   const previousView = useRef(view)
   const [issuesOnly, filterIssues] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
@@ -800,10 +819,11 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
       j.target === e.id &&
       (j.method === 'produce' || (j.method === 'direct' && j.recipe?.request?.chat === 'desk')),
   )
+  const roughJobs = jobs.filter(isRoughTask)
+  const selectedTask = roughJobs.find((job) => job.id === taskId) ?? roughJobs[0]
   const live = state.jobs.find((j) => j.method === 'produce' && activeJob(j))
-  const currentProduction = live?.target === e.id ? live : jobs.find((j) =>
-    j.method === 'produce' && (j.base === state.revision || j.adoptedRevision === state.revision) && j.stop !== 'cancel' &&
-    j.recipe?.request?.existingDraft === true &&
+  const currentProduction = live?.target === e.id ? live : roughJobs.find((j) =>
+    (j.base === state.revision || j.adoptedRevision === state.revision) && j.stop !== 'cancel' &&
     !state.jobs.some((action) => action.method === 'dismiss' && action.target === j.id),
   )
   const savedEpisode = (state.project as Project | undefined)?.episodes.find((ep) => ep.id === e.id)
@@ -957,6 +977,12 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
       st.wait(true)
     }
   }
+  function showRoughTask(id: string) {
+    setTaskId(id)
+    page('任务')
+    conversation?.revealWorkspace?.()
+    requestAnimationFrame(() => taskStage.current?.focus({ preventScroll: true }))
+  }
   const upgradingPreview = wanReady && currentProduction?.phase === 'ready' &&
     currentProduction.recipe?.request?.picture === 'assets'
   const pendingProduction = upgradingPreview ? undefined : currentProduction
@@ -966,7 +992,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
     const sent = await st.perform('produce', { episode: e.id, existingDraft: true, picture }, ref)
     if (!sent?.job) return false
     setRoughRequest(undefined)
-    openTasks()
+    showRoughTask(sent.job)
     return true
   }
   function start(text: string, ref: StudioConversationRef) {
@@ -977,7 +1003,8 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
     return (async () => {
       page('预览')
       if (pendingProduction) {
-        openTasks()
+        if (isRoughTask(pendingProduction)) showRoughTask(pendingProduction.id)
+        else openTasks()
         return true
       }
       if (!roughBlocked && wanReady) return makeRough('wan', ref)
@@ -1011,6 +1038,24 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
           </button>
         )}
       </>
+    )
+  }
+  function taskPanel(job: StudioJob, history = false) {
+    return (
+      <section className="dd-task-stage" aria-label="本集草片任务">
+        <div className="dd-task-panel" tabIndex={-1} ref={taskStage}>
+          {history && roughJobs.length > 1 && (
+            <select aria-label="选择草片任务" value={job.id} onChange={(event) => setTaskId(event.target.value)}>
+              {roughJobs.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  R{entry.base} · {new Date(entry.created).toLocaleTimeString()} · {roughTaskState(entry)}
+                </option>
+              ))}
+            </select>
+          )}
+          <Request key={job.id} job={job} st={st} onWatch={pick} onContinue={showRoughTask} locked={locked || textOnly} />
+        </div>
+      </section>
     )
   }
   const canAdopt = chosen && result?.phase === 'review' && chosen.phase === 'ready' &&
@@ -1093,8 +1138,12 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
       id: job.id,
       created: job.created,
       conversation: job.conversation,
-      text: job.conversation?.attached || job.retryOf ? undefined : job.recipe?.brief,
-      content: job.method === 'direct' ? (
+      text: isRoughTask(job) || job.conversation?.attached || job.retryOf ? undefined : job.recipe?.brief,
+      content: isRoughTask(job) ? (
+        <button className="dd-task-link" onClick={() => showRoughTask(job.id)} title={'查看草片任务 · R' + job.base}>
+          <Film /> 草片任务 <small>{roughTaskState(job)}</small>
+        </button>
+      ) : job.method === 'direct' ? (
         <div className="dd-exchange studioTaskCard">
           <p role="status">{job.detail || '正在回复…'}</p>
           {activeJob(job) && <button onClick={() => void st.perform('cancel', { id: job.id })}>停止回复</button>}
@@ -1139,6 +1188,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
             <div className="vp-tabs" role="group" aria-label="导演台视图">
               {[
                 ['预览', '预览'],
+                ...(selectedTask ? [['任务', '草片任务']] : []),
                 ['剧本', '剧本速览'],
                 ['资产', '资产'],
                 ['审片', '审片记录'],
@@ -1230,6 +1280,8 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
                 setPanel('预览')
               }}
             />
+          ) : panel === '任务' && selectedTask ? (
+            taskPanel(selectedTask, true)
           ) : panel === '预览' ? (
             <>
               {(upgradingPreview || hasPreviousCut) && media && !pendingProduction && (
@@ -1241,7 +1293,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
               {media && live?.target === e.id && (
                 <div className="vp-toolbar dd-upgrade">
                   <small role="status">{live.detail || '草片制作中'}</small>
-                  <button className="outline" onClick={openTasks}>查看制作任务</button>
+                  <button className="outline" onClick={() => isRoughTask(live) ? showRoughTask(live.id) : openTasks()}>查看制作任务</button>
                 </div>
               )}
               {media && visible ? (
@@ -1252,6 +1304,8 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
                   frame={frame}
                   setFrame={setFrame}
                 />
+              ) : pendingProduction && isRoughTask(pendingProduction) ? (
+                taskPanel(pendingProduction)
               ) : current?.shot.media ? (
                 <div className="dd-stage">
                   <Thumb studio={st} file={state.assets.find((a) => a.id === current.shot.media)} />

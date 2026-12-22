@@ -99,6 +99,43 @@
   display: block;
   margin: 6px 0;
 }
+.dd-task-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 6px;
+  border: 1px solid var(--line);
+}
+.dd-task-link small {
+  color: var(--sub);
+}
+.dd-task-stage {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(10px, 3%, 24px);
+}
+.dd-task-panel {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  width: min(100%, 540px);
+  min-width: 0;
+  margin: auto;
+  font-variant-numeric: tabular-nums;
+}
+.dd-task-panel > select {
+  justify-self: start;
+  max-width: 100%;
+}
+.dd-task-panel .studioTaskCard {
+  margin: 0;
+  padding: 16px;
+}
+.dd-task-panel .studioTaskCard > p {
+  text-wrap: pretty;
+}
 .studioConversationHistory > summary,
 .studioTaskDetails > summary {
   cursor: pointer;

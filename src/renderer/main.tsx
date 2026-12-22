@@ -482,6 +482,9 @@ function App() {
       previous.focus({ preventScroll: true })
     if (document.activeElement !== previous) studioToggle.current?.focus({ preventScroll: true })
   }, [studioChatOnly, studioChat, inStudio, focusStudioConversation])
+  const revealStudioWorkspace = useCallback(() => {
+    if (stackStudio) closePanel(true)
+  }, [stackStudio])
   const toggleStudioConversation = useCallback(() => {
     setFocused(false)
     closePanel(studioChat)
@@ -1523,6 +1526,7 @@ function App() {
                           }
                           registerConversation={registerConversation}
                           openConversation={openStudioConversation}
+                          revealWorkspace={revealStudioWorkspace}
                           conversationReference={conversationReference}
                           openVideoSettings={activePage('settings') ? openVideoSettings : undefined}
                           prefill={prefillConversation}

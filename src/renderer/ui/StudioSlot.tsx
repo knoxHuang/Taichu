@@ -42,6 +42,7 @@ export type StudioConversation = {
 export type StudioConversationPort = {
   register: (item: StudioConversation) => () => void
   open: () => void
+  revealWorkspace?: () => void
   reference?: () => StudioConversationRef | undefined
   prefill: (text: string, onlyIfEmpty?: boolean) => boolean
 }
@@ -95,6 +96,7 @@ export const StudioSlot = memo(function StudioSlot({
   register,
   registerConversation,
   openConversation,
+  revealWorkspace,
   conversationReference,
   openVideoSettings,
   prefill,
@@ -110,6 +112,7 @@ export const StudioSlot = memo(function StudioSlot({
   ) => () => void
   registerConversation: (key: string, generation: string, item: StudioConversation) => () => void
   openConversation: StudioConversationPort['open']
+  revealWorkspace: NonNullable<StudioConversationPort['revealWorkspace']>
   conversationReference: NonNullable<StudioConversationPort['reference']>
   prefill: StudioConversationPort['prefill']
   view: StudioView
@@ -191,11 +194,14 @@ export const StudioSlot = memo(function StudioSlot({
       open: () => {
         if (conversationTarget.current === target) openConversation()
       },
+      revealWorkspace: () => {
+        if (conversationTarget.current === target) revealWorkspace()
+      },
       reference: () => conversationTarget.current === target ? conversationReference() : undefined,
       prefill: (text, onlyIfEmpty) =>
         conversationTarget.current === target && prefill(text, onlyIfEmpty),
     } : undefined,
-    [active, readable, registerConversation, key, generation, openConversation, conversationReference, prefill, target],
+    [active, readable, registerConversation, key, generation, openConversation, revealWorkspace, conversationReference, prefill, target],
   )
   if (!opened) return null
   const { Editor } = view
