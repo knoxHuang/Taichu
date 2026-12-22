@@ -17,6 +17,8 @@ const live = process.env.TAICHU_CREATION_SOL === '1'
 const modelId = live ? 'codex/gpt-6.2-sol' : 'codex/controlled'
 const brief = '「帮我创建一部定格玩偶风的《雨夜末班车》，小狐狸戴着黄围巾在雨夜等车，用三镜讲完，先做一版有声草片。'
 const discussion = brief + '」这句够清楚吗？只讨论场景，不要新建。'
+const createOnly = process.env.TAICHU_CREATION_ONLY === '1'
+const creationBrief = createOnly ? '帮我创建一个卡通短剧，题材你来决定' : brief
 const invalidProposal = '请从能力目录选择一个不存在的创作入口。'
 const existingProject = '再创建一部关于雨夜等车的短剧。'
 const shots = [
@@ -46,14 +48,14 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
         const user = flatten(payload.messages.findLast((m) => m.role === 'user')?.content).trimEnd()
         const action = !route ? undefined : user.endsWith(invalidProposal) ? 'unknown_create'
           : user.endsWith(existingProject) ? 'explain_unavailable'
-          : user.endsWith(brief) ? 'video_create' : undefined
+          : user.endsWith(creationBrief) ? 'video_create' : undefined
         if (route && user.endsWith(existingProject)) {
           assert.match(system, /已有工程/)
           assert.doesNotMatch(system, /video_create/)
         } else if (route) assert.match(system, /video_create/)
         prompts.push(action ?? (draft ? '分镜' : '普通对话'))
         const content = action ? 'TAICHU_ACTION ' + JSON.stringify({ action }) : draft
-          ? JSON.stringify({ title: '雨夜末班车', style: '定格玩偶', shots, makeDraft: true })
+          ? JSON.stringify({ title: '雨夜末班车', style: '定格玩偶', shots, makeDraft: !createOnly })
           : '雨声由远到近。'
         res.writeHead(200, { 'Content-Type': 'text/event-stream' })
         const chunksOfText = action ? [content.slice(0, 4), content.slice(4, 14), content.slice(14)] : [content]
@@ -119,7 +121,15 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
         return new Promise((resolve) => { globalThis.answerProduction = resolve })
       }
     })
-    await composer.fill(brief)
+    const productionPrompt = async () => {
+      for (let i = 0; i < 40; i++) {
+        const question = await app.evaluate(() => globalThis.productionQuestion)
+        if (question) return question
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      assert.fail('没有收到制作确认')
+    }
+    await composer.fill(creationBrief)
     await composer.press('Enter')
     const review = page.getByRole('group', { name: '确认新建工程' })
     await review.getByText(/25 fps/).waitFor()
@@ -130,7 +140,7 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
       await page.getByText('未确认保存，工程未创建。', { exact: true }).waitFor()
       assert.equal((await state()).revision, 0)
       assert.equal((await state()).jobs.length, 0)
-      await composer.fill(brief)
+      await composer.fill(creationBrief)
       await composer.press('Enter')
       await review.getByText(/25 fps/).waitFor()
     }
@@ -141,23 +151,36 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
     assert.equal(saved.revision, 1)
     assert.equal(saved.project.episodes[0].shots.length, 3)
     assert(saved.project.episodes[0].shots.some((shot) => shot.line))
-    assert.equal(saved.project.idea, brief)
+    assert.equal(saved.project.idea, creationBrief)
     assert.equal(saved.jobs.length, 0)
     const origin = f.manifest().turns.at(-1)
-    assert.equal(origin.text, brief)
-    let question
-    for (let i = 0; i < 40 && !question; i++) {
-      question = await app.evaluate(() => globalThis.productionQuestion)
-      if (!question) await new Promise((resolve) => setTimeout(resolve, 100))
+    assert.equal(origin.text, creationBrief)
+    if (createOnly) {
+      assert.equal(await app.evaluate(() => !!globalThis.productionQuestion), false)
+      const stage = page.locator('.dd-empty:visible')
+      await stage.getByRole('heading', { name: '分镜已保存' }).waitFor()
+      await page.screenshot({ path: join(evidence, 'first-draft.png') })
+      await page.getByRole('button', { name: '新对话', exact: true }).click()
+      await page.locator('aside .capLinks').getByText('短剧制作', { exact: true }).click()
+      const start = stage.getByRole('button', { name: '制作占位草片', exact: true })
+      await start.click()
+      assert.match((await productionPrompt()).detail, /占位/)
+      assert.equal((await state()).jobs.length, 0)
+      await app.evaluate(() => {
+        globalThis.answerProduction({ response: 0, checkboxChecked: false })
+        delete globalThis.productionQuestion
+      })
+      await start.click()
     }
-    assert.match(question?.detail ?? '', /占位/)
+    assert.match((await productionPrompt()).detail, /占位/)
+    assert.equal((await state()).jobs.length, 0)
     await app.evaluate(() => globalThis.answerProduction({ response: 1, checkboxChecked: false }))
     const task = page.getByRole('log', { name: '对话记录' }).locator('.studioTaskCard').first()
     await task.getByRole('button', { name: '看草片', exact: true }).waitFor({ timeout: 45000 })
     const latest = await state()
     const result = latest.jobs.find((job) => job.method === 'produce' && job.phase === 'ready')
     assert(result?.media)
-    assert.deepEqual(result.conversation, { thread: origin.thread, after: origin.id, attached: true })
+    assert.deepEqual(result.conversation, createOnly ? undefined : { thread: origin.thread, after: origin.id, attached: true })
     assert.deepEqual(latest.project, saved.project)
     assert.equal(latest.revision, 1)
     const output = latest.assets.find((asset) => asset.id === result.media)

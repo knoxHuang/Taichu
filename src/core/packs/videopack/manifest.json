@@ -1,7 +1,7 @@
 {
   "id": "videopack",
   "api": 1,
-  "release": 9,
+  "release": 10,
   "minHost": 10,
   "version": 1,
   "requires": [],

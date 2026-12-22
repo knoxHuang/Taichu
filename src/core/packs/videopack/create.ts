@@ -31,6 +31,7 @@ const remoteDraft = z.strictObject({
   makeDraft: z.boolean(),
 })
 const remoteProposal = z.union([remoteDraft, z.strictObject({ question: shortText(240).min(1) })])
+const draftStep = '\n\n分镜保存后，可在导演台制作草片。'
 
 export const create: NonNullable<StudioPack['create']> = async (
   text, { ask, previous, remote, services },
@@ -97,7 +98,7 @@ export const create: NonNullable<StudioPack['create']> = async (
           ? picture === 'wan'
             ? '\n\n创建后另行确认使用本机 Wan 2.2 生成三镜视频，并用系统语音制作有声草片。'
             : '\n\n本机 Wan 未就绪。创建后可另行确认，用分镜占位卡和系统语音制作有声草片。'
-          : ''),
+          : draftStep),
       next: makeDraft ? { method: 'produce', args: { episode: episode.id, existingDraft: true, picture } } : undefined,
     }
   }
@@ -127,7 +128,7 @@ export const create: NonNullable<StudioPack['create']> = async (
     project: item,
     summary:
       '《' + name + '》 · ' + aspect + ' · 25 fps · 3 镜\n' + episode.script +
-      (makeDraft ? '\n\n创建后另行确认制作本机有声草片，使用这三镜的绘本静帧和系统旁白。' : ''),
+      (makeDraft ? '\n\n创建后另行确认制作本机有声草片，使用这三镜的绘本静帧和系统旁白。' : draftStep),
     next: makeDraft ? { method: 'produce', args: { episode: episode.id, existingDraft: true } } : undefined,
   }
 }

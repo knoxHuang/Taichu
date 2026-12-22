@@ -798,6 +798,15 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
       (j.method === 'produce' || (j.method === 'direct' && j.recipe?.request?.chat === 'desk')),
   )
   const live = state.jobs.find((j) => j.method === 'produce' && activeJob(j))
+  const currentProduction = live?.target === e.id ? live : jobs.find((j) =>
+    j.method === 'produce' && j.base === state.revision && j.stop !== 'cancel' &&
+    !state.jobs.some((action) => action.method === 'dismiss' && action.target === j.id),
+  )
+  const hasStoryboard = e.shots.some((s) => s.action.trim() || s.prompt.trim() || s.line.trim())
+  const canMakeRough = p.episodes.length === 1 && e.shots.length === 3 && e.shots.every((s) => !s.locked)
+  const roughPicture = state.services?.generation && e.shots.every((s) => s.frames <= 126)
+    ? 'wan'
+    : 'assets'
   const latest = jobs.find(
     (j) =>
       j.stop !== 'cancel' &&
@@ -935,6 +944,18 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
     } else setFocus('')
   }
   const locked = st.busy || !!live || st.conflict || jobs.some(activeJob)
+  function openTasks() {
+    if (conversation) conversation.open()
+    else {
+      open('分镜')
+      st.wait(true)
+    }
+  }
+  async function makeRough() {
+    if (locked || !canMakeRough || st.draft || textOnly || currentProduction) return
+    const sent = await st.perform('produce', { episode: e.id, existingDraft: true, picture: roughPicture })
+    if (sent?.job) openTasks()
+  }
   const canAdopt = chosen && result?.phase === 'review' && chosen.phase === 'ready' &&
     !!result.candidate && !chosen.adoptedRevision && !chosen.stop && !st.draft &&
     chosen.base === state.revision && !locked && !textOnly &&
@@ -989,7 +1010,9 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
           {note && <small>已关联逐帧意见 · <button type="button" onClick={() => linkNote(undefined)}>取消关联</button></small>}
           {compose.draft.source && <small>已附原文 · {compose.draft.filename}</small>}
           {!state.services?.model && (
-            <small>当前相邻对话仅回复文字。可手工修改镜头，或在「生成」中制作视频候选。</small>
+            <small>
+              当前对话仅回复文字。{hasStoryboard && '可在导演台制作草片。'}
+            </small>
           )}
           {live && live.target !== e.id && <small>另一集正在制作。</small>}
         </>
@@ -1148,10 +1171,40 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
               ) : (
                 <div className="dd-empty">
                   <Film />
-                  <h2>{e.shots.length ? '还没有可播放版本' : '从故事或素材开始'}</h2>
-                  {(current?.shot.action || p.idea) && <p>{current?.shot.action || p.idea}</p>}
+                  {currentProduction ? (
+                    <>
+                      <h2>{activeJob(currentProduction) ? '草片制作中' : '本集已有制作任务'}</h2>
+                      <p>{currentProduction.detail || '等待制作进度。'}</p>
+                    </>
+                  ) : hasStoryboard ? (
+                    <>
+                      <h2>{st.draft ? '分镜有未保存修改' : '分镜已保存'}</h2>
+                      <p>
+                        {textOnly ? '切换授权方式后可制作草片。'
+                          : st.draft ? '先保存分镜，再制作草片。'
+                          : live ? '另一集正在制作。'
+                          : !canMakeRough ? '在制作清单里选择要制作的镜头。'
+                          : roughPicture === 'wan' ? '用本机 Wan 制作三镜视频，进度在太初 AI 查看。'
+                          : '先用现有素材和分镜占位卡做一版，进度在太初 AI 查看。'}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <h2>{e.shots.length ? '还没有可播放版本' : '从故事或素材开始'}</h2>
+                      {p.idea && <p>{p.idea}</p>}
+                    </>
+                  )}
                   <div className="vp-toolbar">
-                    {conversation && (
+                    {currentProduction ? (
+                      <button className="primary" onClick={openTasks}>查看制作任务</button>
+                    ) : hasStoryboard ? (
+                      !textOnly && (canMakeRough ? (
+                        <button className="primary" disabled={locked || !!st.draft} onClick={() => void makeRough()}>
+                          <Film />
+                          {roughPicture === 'wan' ? '制作草片' : '制作占位草片'}
+                        </button>
+                      ) : <button className="outline" onClick={() => page('清单')}>查看制作清单</button>)
+                    ) : conversation && (
                       <button
                         className="outline"
                         onClick={() => {
