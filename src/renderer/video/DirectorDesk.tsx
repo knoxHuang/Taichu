@@ -11,6 +11,7 @@ import {
   useLayoutEffect,
   useRef,
   type CSSProperties,
+  type RefObject,
   type ReactNode,
 } from 'react'
 import {
@@ -30,7 +31,7 @@ import {
   Maximize,
   ScanLine,
 } from 'lucide-react'
-import { activeJob, type StudioJob } from '../../shared/studio.ts'
+import { activeJob, type StudioAsset, type StudioJob, type StudioState } from '../../shared/studio.ts'
 import {
   productionRecord,
   handoff,
@@ -47,6 +48,7 @@ import {
   roughDraftIssue,
   checkCut,
   type Project,
+  type Shot,
   type ProductionMode,
   type ProductionRecord,
 } from '../../shared/video.ts'
@@ -428,48 +430,163 @@ function Movie({
     </>
   )
 }
-function ProductionActivity({ record, episode }: { record: ProductionRecord; episode: string }) {
+function RoughDetails({ record, episode, children }: { record: ProductionRecord; episode: string; children?: ReactNode }) {
   const queue = record.queue ?? []
-  const recent = record.decisions.slice(-6).reverse()
+  const decisions = record.decisions.toReversed()
   const raw = record.trace.toReversed()
   const prefix = episode + ' · '
-  if (!queue.length && !recent.length && !raw.length) return null
+  if (!queue.length && !decisions.length && !raw.length && !children) return null
   return (
-    <div className="dd-task-activity">
-      {!!queue.length && (
-        <section aria-label="制作计划">
-          <h3>制作计划</h3>
-          <ol>
-            {queue.map((row) => (
-              <li key={row.key} data-status={row.status}>
-                <span>{row.label.startsWith(prefix) ? row.label.slice(prefix.length) : row.label}</span>
-                <small>{row.status}</small>
-                {row.reason && <small className="dd-task-reason">{row.reason}</small>}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-      {(!!recent.length || !!raw.length) && (
-        <section aria-label="制作记录" className="dd-task-trace">
-          <h3>制作记录</h3>
-          <ol>{recent.map((line, index) => <li key={index}>{line}</li>)}</ol>
-          {!!raw.length && (
-            <details className="dd-task-receipts">
-              <summary>原始回执 · {raw.length} 条</summary>
-              <ol>
-                {raw.map((row, index) => (
-                  <li key={index}>
-                    <strong>{row.action}</strong>
-                    {row.facts && <small>{row.facts}</small>}
-                  </li>
-                ))}
-              </ol>
-            </details>
-          )}
-        </section>
-      )}
+    <details className="dd-task-details">
+      <summary>制作详情</summary>
+      {children}
+      <div className="dd-task-activity">
+        {!!queue.length && (
+          <section aria-label="制作计划">
+            <h3>制作计划</h3>
+            <ol>
+              {queue.map((row) => (
+                <li key={row.key} data-status={row.status}>
+                  <span>{row.label.startsWith(prefix) ? row.label.slice(prefix.length) : row.label}</span>
+                  <small>{row.status}</small>
+                  {row.reason && <small className="dd-task-reason">{row.reason}</small>}
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+        {(!!decisions.length || !!raw.length) && (
+          <section aria-label="制作记录" className="dd-task-trace">
+            <h3>制作记录</h3>
+            <ol>{decisions.map((line, index) => <li key={index}>{line}</li>)}</ol>
+            {!!raw.length && (
+              <details className="dd-task-receipts">
+                <summary>原始回执 · {raw.length} 条</summary>
+                <ol>
+                  {raw.map((row, index) => (
+                    <li key={index}>
+                      <strong>{row.action}</strong>
+                      {row.facts && <small>{row.facts}</small>}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )}
+          </section>
+        )}
+      </div>
+    </details>
+  )
+}
+
+type RoughShot = { shot: Shot; status: string; video?: StudioAsset; progress?: number }
+
+function roughShots(
+  job: StudioJob,
+  record: ProductionRecord | undefined,
+  state: StudioState,
+  saved?: Project['episodes'][number],
+): RoughShot[] {
+  if (job.recipe?.request?.picture !== 'wan') return []
+  const episode = record?.candidate?.episodes.find((item) => item.id === job.target) ?? saved
+  if (!episode) return []
+  const plan = new Map(record?.queue?.map((row) => [row.key, row.status]))
+  const live = activeJob(job)
+  const running = live ? state.jobs.find((child) =>
+    child.parent === job.id && child.method === 'generate' && activeJob(child),
+  ) : undefined
+  return episode.shots.map((shot) => {
+    const status = plan.get('video-' + shot.id)
+    const done = status === '已完成' || status === '复用'
+    const video = done ? state.assets.find((asset) => asset.id === shot.media && asset.kind === 'video') : undefined
+    return {
+      shot,
+      status: video ? '已完成' : done ? '画面不可用' : status === '失败' || status === '待处理' ? status
+        : live ? (status === '执行中' ? '制作中' : '待制作') : '未完成',
+      video,
+      progress: running?.target === shot.id ? running.progress : undefined,
+    }
+  })
+}
+
+function ShotStrip({ shots, st, active, onSelect, strip, production }: {
+  shots: Shot[]
+  st: Studio
+  active?: string
+  onSelect: (index: number, button: HTMLButtonElement) => void
+  strip?: RefObject<HTMLDivElement | null>
+  production?: RoughShot[]
+}) {
+  const assets = st.state!.assets
+  return (
+    <div className="dd-shots" role="group" aria-label="分镜卡片" ref={strip}>
+      {shots.map((shot, i) => {
+        const task = production?.[i]
+        const file = task?.video ?? assets.find((asset) =>
+          asset.id === (task ? shot.reference : shot.media ?? shot.reference),
+        )
+        const status = task?.progress === undefined ? task?.status : `${task.status} ${Math.round(task.progress)}%`
+        const label = task ? (task.video ? `预览第 ${i + 1} 镜` : `第 ${i + 1} 镜 ${status}`) : `选中第 ${i + 1} 镜`
+        return (
+          <button
+            key={shot.id}
+            aria-label={label}
+            aria-pressed={active === shot.id}
+            type="button"
+            disabled={!!task && !task.video}
+            data-production={task ? true : undefined}
+            data-running={task?.status === '制作中' ? true : undefined}
+            onClick={(event) => onSelect(i, event.currentTarget)}
+          >
+            <span>
+              <Thumb studio={st} file={file} />
+              <b>{String(i + 1).padStart(2, '0')} {shot.locked && <Lock />}</b>
+              {task?.video && <Play className="dd-shot-play" aria-hidden="true" />}
+              <small>{task && !task.video ? status : `${shot.frames / fps}s`}</small>
+              {task?.progress !== undefined && (
+                <progress aria-hidden="true" value={task.progress} max="100" />
+              )}
+            </span>
+            <em className="cut">{shot.title}</em>
+          </button>
+        )
+      })}
     </div>
+  )
+}
+
+function RoughShotPreview({ shot, video, index, st, close }: {
+  shot: RoughShot
+  video: StudioAsset
+  index: number
+  st: Studio
+  close: () => void
+}) {
+  const player = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    if (!st.visible) player.current?.pause()
+  }, [st.visible])
+  return (
+    <section className="dd-shot-preview" aria-label={`第 ${index + 1} 镜预览`}>
+      <div className="vp-toolbar">
+        <strong>{shot.shot.title}</strong>
+        <small>单镜画面</small>
+        <div className="grow" />
+        <button type="button" aria-label="关闭镜头预览" title="关闭镜头预览" onClick={close}><X /></button>
+      </div>
+      <video
+        key={shot.shot.id}
+        ref={player}
+        src={st.url(video.id)}
+        aria-label={`第 ${index + 1} 镜画面`}
+        controls
+        autoPlay
+        playsInline
+        preload="metadata"
+        onError={() => st.warn('无法播放这一镜，请核对生成文件。')}
+      />
+      <small>配音和字幕以整集草片为准。</small>
+    </section>
   )
 }
 
@@ -480,6 +597,8 @@ function Request({
   onContinue,
   locked,
   workspace = false,
+  shots = [],
+  preview,
 }: {
   job: StudioJob
   st: Studio
@@ -487,6 +606,8 @@ function Request({
   onContinue?: (id: string) => void
   locked: boolean
   workspace?: boolean
+  shots?: RoughShot[]
+  preview?: ReactNode
 }) {
   const r = productionRecord(job),
     state = st.state!
@@ -505,8 +626,11 @@ function Request({
   const latest = state.jobs.find((j) => j.parent === job.id && activeJob(j))
   const steps = r?.queue?.length ?? 0
   const completedSteps = r?.queue?.filter((row) => row.status === '已完成' || row.status === '复用').length ?? 0
+  const progress = shots.length
+    ? { done: shots.filter((shot) => shot.video).length, total: shots.length, unit: '镜' }
+    : { done: completedSteps, total: steps, unit: '步' }
+  const progressText = `已完成 ${progress.done} / ${progress.total} ${progress.unit}`
   const episodeName = st.p?.episodes.find((episode) => episode.id === job.target)?.name ?? job.label
-  const moreDecisions = (workspace ? r?.decisions.slice(0, -6) : r?.decisions.slice(2)) ?? []
   const liveActions = live && (
     <div className="vp-wrap">
       <button className="outline" onClick={() => void st.perform('pause', { id: job.id })}>
@@ -552,12 +676,12 @@ function Request({
       </p>
       {live && (workspace ? (
         <div className="dd-task-meter">
-          {!!steps && <small>已完成 {completedSteps} / {steps} 步</small>}
+          {!!progress.total && <small>{progressText}</small>}
           <progress
             aria-label="制作进度"
-            aria-valuetext={steps ? `已完成 ${completedSteps} / ${steps} 步` : undefined}
-            value={steps ? completedSteps : undefined}
-            max={steps || 1}
+            aria-valuetext={progress.total ? progressText : undefined}
+            value={progress.total ? progress.done : undefined}
+            max={progress.total || 1}
           />
         </div>
       ) : (
@@ -578,7 +702,7 @@ function Request({
       )}
       {!!r && (
         <div className="dd-result">
-          <details className="studioTaskDetails">
+          {!workspace && <details className="studioTaskDetails">
             <summary>制作详情</summary>
           {r.candidate && st.p && !stale && !live && (
             <Impact before={st.p} next={r.candidate} studio={st} />
@@ -627,7 +751,7 @@ function Request({
           {!!r.queue?.length && (
             <details className="vp-criteria">
               <summary>
-                {workspace ? '完整制作计划' : `制作计划 · ${completedSteps} / ${steps}`}
+                制作计划 · {completedSteps} / {steps}
               </summary>
               {r.queue.map((x, index) => (
                 <p key={x.key}>
@@ -649,13 +773,13 @@ function Request({
               ))}
             </details>
           )}
-          {!workspace && r.decisions.slice(0, 2).map((l, i) => (
+          {r.decisions.slice(0, 2).map((l, i) => (
             <p key={i}>{l}</p>
           ))}
-          {!!moreDecisions.length && (
+          {r.decisions.length > 2 && (
             <details>
-              <summary>其余 {moreDecisions.length} 项制作决定</summary>
-              {moreDecisions.map((l, i) => (
+              <summary>其余 {r.decisions.length - 2} 项制作决定</summary>
+              {r.decisions.slice(2).map((l, i) => (
                 <p key={i}>{l}</p>
               ))}
             </details>
@@ -678,7 +802,7 @@ function Request({
                   ))}
                 </details>
               ))}
-          </details>
+          </details>}
           {r.phase === 'review' && r.candidate && !job.adoptedRevision && !declined && !stale && (
             <strong className="dd-pending">
               {r.final ? '成片候选' : r.preview ? '草片候选' : '修改候选'} · 尚未采用
@@ -841,7 +965,12 @@ function Request({
           </div>
         )
       )}
-      {workspace && r && <ProductionActivity record={r} episode={episodeName} />}
+      {preview}
+      {workspace && r && (
+        <RoughDetails record={r} episode={episodeName}>
+          {r.candidate && st.p && !stale && !live && <Impact before={st.p} next={r.candidate} studio={st} />}
+        </RoughDetails>
+      )}
     </div>
   )
 }
@@ -877,6 +1006,8 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
   const [settings, setSettings] = useState(false)
   const [roughRequest, setRoughRequest] = useState<StudioConversationRef>()
   const [taskId, setTaskId] = useState<string>()
+  const [shotPreview, setShotPreview] = useState<{ job: string; shot: string }>()
+  const shotButton = useRef<HTMLButtonElement>(null)
   const taskStage = useRef<HTMLDivElement>(null)
   const previousView = useRef(view)
   const [issuesOnly, filterIssues] = useState(false)
@@ -1054,6 +1185,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
   const upgradingPreview = wanReady && currentProduction?.phase === 'ready' &&
     currentProduction.recipe?.request?.picture === 'assets'
   const pendingProduction = upgradingPreview ? undefined : currentProduction
+  const inlineTask = !media && pendingProduction && isRoughTask(pendingProduction) ? pendingProduction : undefined
   const roughBlocked = !canMakeRough || locked || !!st.draft || textOnly || !!pendingProduction
   async function makeRough(picture: 'wan' | 'assets', ref = conversation?.reference?.()) {
     if (roughBlocked || (picture === 'wan' ? !wanReady : upgradingPreview)) return false
@@ -1109,21 +1241,47 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
     )
   }
   function taskPanel(job: StudioJob, history = false) {
+    const saved = job.base === state.revision && savedEpisode?.id === job.target ? savedEpisode : undefined
+    const shots = roughShots(job, productionRecord(job), state, saved)
+    const index = shotPreview?.job === job.id ? shots.findIndex((entry) => entry.shot.id === shotPreview.shot) : -1
+    const shot = shots[index]
     return (
-      <section className="dd-task-stage" aria-label="本集草片任务">
-        <div className="dd-task-panel" ref={taskStage}>
-          {history && roughJobs.length > 1 && (
-            <select aria-label="选择草片任务" value={job.id} onChange={(event) => setTaskId(event.target.value)}>
-              {roughJobs.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  R{entry.base} · {new Date(entry.created).toLocaleTimeString()} · {roughTaskState(entry)}
-                </option>
-              ))}
-            </select>
-          )}
-          <Request workspace key={job.id} job={job} st={st} onWatch={pick} onContinue={showRoughTask} locked={locked || textOnly} />
-        </div>
-      </section>
+      <>
+        <section className="dd-task-stage" aria-label="本集草片任务">
+          <div className="dd-task-panel" ref={taskStage}>
+            {history && roughJobs.length > 1 && (
+              <select aria-label="选择草片任务" value={job.id} onChange={(event) => setTaskId(event.target.value)}>
+                {roughJobs.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    R{entry.base} · {new Date(entry.created).toLocaleTimeString()} · {roughTaskState(entry)}
+                  </option>
+                ))}
+              </select>
+            )}
+            <Request
+              workspace key={job.id} job={job} st={st} shots={shots}
+              onWatch={pick} onContinue={showRoughTask} locked={locked || textOnly}
+              preview={shot?.video && (
+                <RoughShotPreview shot={shot} video={shot.video} index={index} st={st} close={() => {
+                  setShotPreview(undefined)
+                  shotButton.current?.focus()
+                }} />
+              )}
+            />
+          </div>
+        </section>
+        {!!shots.length && (
+          <div className="dd-strip">
+            <ShotStrip
+              shots={shots.map((entry) => entry.shot)} production={shots} active={shot?.shot.id} st={st}
+              onSelect={(i, button) => {
+                shotButton.current = button
+                setShotPreview({ job: job.id, shot: shots[i].shot.id })
+              }}
+            />
+          </div>
+        )}
+      </>
     )
   }
   const canAdopt = chosen && result?.phase === 'review' && chosen.phase === 'ready' &&
@@ -1372,8 +1530,8 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
                   frame={frame}
                   setFrame={setFrame}
                 />
-              ) : pendingProduction && isRoughTask(pendingProduction) ? (
-                taskPanel(pendingProduction)
+              ) : inlineTask ? (
+                taskPanel(inlineTask)
               ) : current?.shot.media ? (
                 <div className="dd-stage">
                   <Thumb studio={st} file={state.assets.find((a) => a.id === current.shot.media)} />
@@ -1439,7 +1597,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
                   </div>
                 </div>
               )}
-              {!!rows.length && (
+              {!!rows.length && (!inlineTask || inlineTask.recipe?.request?.picture !== 'wan') && (
                 <div className="dd-strip">
                   {!canEdit && (
                     <small className="dd-context-note">
@@ -1475,28 +1633,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
                       精调
                     </button>
                   </div>
-                  <div className="dd-shots" ref={strip}>
-                    {rows.map(({ shot: s, index: i }) => (
-                      <button
-                        key={s.id}
-                        aria-label={'选中第 ' + (i + 1) + ' 镜'}
-                        aria-pressed={current?.shot.id === s.id}
-                        onClick={() => select(i)}
-                      >
-                        <span>
-                          <Thumb
-                            studio={st}
-                            file={state.assets.find((a) => a.id === (s.media ?? s.reference))}
-                          />
-                          <b>
-                            {String(i + 1).padStart(2, '0')} {s.locked && <Lock />}
-                          </b>
-                          <small>{s.frames / fps}s</small>
-                        </span>
-                        <em className="cut">{s.title}</em>
-                      </button>
-                    ))}
-                  </div>
+                  <ShotStrip shots={episode.shots} st={st} active={current?.shot.id} onSelect={select} strip={strip} />
                 </div>
               )}
             </>
