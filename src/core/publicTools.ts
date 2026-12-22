@@ -9,7 +9,7 @@ export const draftTools = {
   requiresApproval: true,
 } as const
 export type StudioReview = {
-  create?: { description: string; next?: string; multiple?: true }
+  create?: { description: string; next?: string; multiple?: true; confirmBrief?: true }
   draft?: DraftSpec[]
   data?: import('../shared/studio.ts').DataAccess
   id: string
@@ -60,7 +60,8 @@ export function validReview({ id, action, tools, data, draft, create }: StudioRe
   return (
     (create === undefined ||
       (create && data !== 'read' &&
-        Object.keys(create).every((k) => k === 'description' || k === 'next' || k === 'multiple') &&
+        Object.keys(create).every((k) => ['description', 'next', 'multiple', 'confirmBrief'].includes(k)) &&
+        (create.confirmBrief === undefined || create.confirmBrief === true) &&
         (create.multiple === undefined || (create.multiple === true && data === undefined)) &&
         (create.next === undefined ||
           (typeof create.next === 'string' && /^[a-z][a-zA-Z0-9]{0,39}$/.test(create.next))) &&

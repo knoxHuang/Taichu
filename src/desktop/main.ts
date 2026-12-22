@@ -701,6 +701,9 @@ app
             stream: (delta) => {
               if (live()) win.webContents.send('chat-delta', x.id, delta)
             },
+            creationProgress: (progress) => {
+              if (live()) win.webContents.send('chat-creation-progress', x.id, progress)
+            },
             view,
           })
           if (!live()) fail('CHANGED')

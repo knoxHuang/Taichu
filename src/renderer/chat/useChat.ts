@@ -3,7 +3,7 @@ import { useStudioSelection } from './useStudioSelection.ts'
 import type { StudioConversation } from '../ui/StudioSlot.tsx'
 import type { StudioConversationRef } from '../../shared/studio.ts'
 import type { ActiveEditor } from '../ui/activeEditor.ts'
-import { supportsTools, canvasId, recentHistory } from '../../shared/chatContext.ts'
+import { supportsTools, canvasId, recentHistory, plainMessage } from '../../shared/chatContext.ts'
 import { useMemo, useState, useRef, useReducer, useLayoutEffect } from 'react'
 import { threadSummaries } from '../../shared/threads.ts'
 import type {
@@ -13,6 +13,7 @@ import type {
   CanvasState,
   ChatPick,
   ChatRequest,
+  StudioCreationProgress,
 } from '../../shared/protocol.ts'
 import { scope } from '../workspace.ts'
 export type DraftPick = { item: ChatPick; label: string; description: string }
@@ -60,6 +61,7 @@ type Pending = {
       current: (thread: string) => boolean,
     ) => void
   }
+  creationStatus?: 'understanding' | 'confirming' | StudioCreationProgress
   stopping?: boolean
 }
 type Batch = {
@@ -305,11 +307,24 @@ export function useChat(
             current.current === q.key &&
             approvalVersion.current === job.request.approvalVersion &&
             connected()
-          if (edit.phase === 'create') {
+          if (edit.phase === 'creationBrief' || edit.phase === 'create') {
             const here = () => live() && !!job.creation?.live()
             if (!request.discover || edit.target !== q.target.workspaceId || !here())
               return { error: 'CHANGED' }
-            return studio.request(job.id, edit.summary, here, 'create')
+            const content = edit.phase === 'creationBrief'
+              ? { kind: 'brief' as const, title: edit.title, text: edit.text, previous: edit.previous }
+              : { kind: 'create' as const, summary: edit.summary, confirmedBrief: edit.confirmedBrief }
+            job.creationStatus = 'confirming'
+            redraw()
+            const choice = await studio.request(job.id, content, here)
+            if ('editBrief' in choice && here()) {
+              const existing = drafts.current[q.key] ?? empty
+              if (hasDraft(existing))
+                setHeld((all) => ({ ...all, [q.key]: [...(all[q.key] ?? []), existing] }))
+              put(q.key, job.input)
+              focusComposer()
+            }
+            return choice
           }
           const active = () =>
             job.editor?.state.kind === 'studio' ? studio.liveEditor.current : activeEditor.current
@@ -317,7 +332,7 @@ export function useChat(
             return { error: 'CHANGED' }
           if (edit.phase === 'review') {
             if (bound.state.kind !== 'studio') return { error: 'DENIED' }
-            return studio.request(job.id, edit.summary, () => live() && active() === bound)
+            return studio.request(job.id, { kind: 'preview', summary: edit.summary }, () => live() && active() === bound)
           }
           if (edit.phase === 'apply') {
             if (!(await bound.apply(edit.change, live)) || !live()) return { error: 'UNKNOWN' }
@@ -338,6 +353,12 @@ export function useChat(
               studio.track({ id: job.id, editor: bound })
           }
           return reading ? { reading } : { error: 'CHANGED' }
+        },
+        (progress) => {
+          if (!job.stopping && job.creation) {
+            job.creationStatus = progress
+            redraw()
+          }
         },
       )
     } catch {
@@ -424,9 +445,10 @@ export function useChat(
     !textOnly &&
     s?.nativeTools
   const selected = attach ? studio.binding : undefined
-  const directing = director?.attached && (director.ready || s?.nativeTools) &&
-    !selected && !studio.detached && !textOnly &&
+  const projectConversation = director?.attached && !selected && !studio.detached && !textOnly &&
     !input.plan && !input.picks.length && !input.files.length ? director : undefined
+  const directing = projectConversation && (projectConversation.ready || s?.nativeTools)
+    ? projectConversation : undefined
   const directorPending = directorRequests.current.has(inputKey)
   function send(retryOf?: string, wait = false) {
     const source = retryOf ? turns.at(-1) : undefined
@@ -439,17 +461,23 @@ export function useChat(
     const payload = compact && !draft.text.trim() ? { ...draft, text: summaryPrompt } : draft
     if (!s?.chatEnabled || isArchived || !payload.text.trim()) return
     if (directorRequests.current.has(inputKey)) return
-    if (directing && !retryOf) {
-      if (!directing.ready || batch) return
-      directorRequests.current.add(inputKey)
-      redraw()
-      void directing.send(payload.text, { thread, after: turns.at(-1)?.id }).then((sent) => {
-        if (sent && drafts.current[inputKey] === draft) put(inputKey, empty)
-      }).finally(() => {
-        directorRequests.current.delete(inputKey)
+    if (projectConversation && !retryOf) {
+      if (batch) return
+      const ref = { thread, after: turns.at(-1)?.id }
+      const handling = projectConversation.start?.(payload.text, ref) ??
+        (directing?.ready ? directing.send(payload.text, ref) : undefined)
+      if (handling) {
+        directorRequests.current.add(inputKey)
         redraw()
-      })
-      return
+        void handling.then((sent) => {
+          if (sent && drafts.current[inputKey] === draft) put(inputKey, empty)
+        }).finally(() => {
+          directorRequests.current.delete(inputKey)
+          redraw()
+        })
+        return
+      }
+      if (directing) return
     }
     if (!s.modelGeneration)
       return edit(payload.text, payload.files, '当前 Core 不支持模型绑定，请重启工作区。')
@@ -473,8 +501,12 @@ export function useChat(
     const canvases = bound ? [] : canvasContext(payload).canvases
     const id = crypto.randomUUID()
     const editor = textOnly ? undefined : bound || activeEditor.current
+    const discover = creation && !source ? true : undefined
     const job: Pending = {
       selectionVersion: selectionVersion.current,
+      creationStatus: discover && !textOnly && approval?.version && !editor && !canvases.length &&
+        plainMessage({ files: payload.files, plan: payload.plan, picks: payload.picks.map((p) => p.item) })
+        ? 'understanding' : undefined,
       editor,
       id,
       thread,
@@ -484,7 +516,7 @@ export function useChat(
       review,
       creation,
       request: {
-        discover: creation && !source ? true : undefined,
+        discover,
         studioTarget: native && studioGeneration ? { generation: studioGeneration, projectId } : undefined,
         op: 'chat',
         approvalVersion: approval?.version,
@@ -538,11 +570,14 @@ export function useChat(
     void drain(next)
     return id
   }
-  function revise(text: string) {
-    edit(text, [], undefined, false, false, [])
+  function focusComposer() {
     requestAnimationFrame(() =>
       document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus(),
     )
+  }
+  function revise(text: string) {
+    edit(text, [], undefined, false, false, [])
+    focusComposer()
   }
   async function stop() {
     if (!batch || batch.stopping) return
@@ -565,6 +600,7 @@ export function useChat(
   }
   return {
     studio,
+    creationStatus: pending?.creationStatus,
     directing,
     directorPending,
     selected,

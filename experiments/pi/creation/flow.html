@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src data: blob:">
+<title>首次短剧制作 · 太初交互原型</title>
+<style>
+  :root { color-scheme: light; font: 16px/1.55 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif; color: #282c27; background: #f4f3ed; --line: #dadcd1; --secondary: #565d53; --green: #254b3d; --paper: #fcfcf8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+  button, textarea, input { font: inherit; }
+  button { color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  button:disabled { color: #62675d; background: #eeefe8; cursor: default; }
+  button[aria-disabled="true"] { color: var(--secondary); cursor: not-allowed; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px solid #8d582d; outline-offset: 3px; }
+  .primary { background: var(--green); color: white; border-color: var(--green); }
+  .topbar { border-bottom: 1px solid var(--line); padding: 15px max(20px, calc((100vw - 1100px) / 2)); display: flex; align-items: center; gap: 12px; }
+  .brand { font-weight: 700; }
+  .topbar p { color: var(--secondary); margin: 0; font-size: .88rem; }
+  main { width: min(100% - 40px, 1020px); margin: 36px auto 48px; flex: 1; }
+  .heading { margin-bottom: 20px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(1.65rem, 3vw, 2.25rem); letter-spacing: -.025em; }
+  h2 { font-size: 1.25rem; }
+  .heading p, .note, .metadata { color: var(--secondary); }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; }
+  .steps button { text-align: left; min-height: 64px; }
+  .steps button[aria-current="step"] { background: #e2ece4; border-color: #6a8a76; color: #1f4938; }
+  .steps small { display: block; font-size: .78rem; }
+  .status { margin: 0 0 14px; padding: 10px 13px; border: 1px solid #cedbd1; background: #e9efe9; border-radius: 8px; color: #254437; min-height: 45px; }
+  .surface { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: clamp(15px, 3vw, 27px); }
+  .stack { display: grid; gap: 14px; }
+  label { font-weight: 600; }
+  textarea { display: block; width: 100%; min-height: 105px; padding: 10px 12px; resize: vertical; border: 1px solid #9fa89b; border-radius: 8px; color: inherit; background: white; }
+  .inline { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .inline button { min-height: 42px; }
+  .group { border: 1px solid var(--line); padding: 14px; border-radius: 8px; }
+  .metadata { font-size: .9rem; }
+  ul, ol { margin: 0; padding-left: 1.5em; }
+  .episode-list { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 6px; }
+  .shots { list-style: none; padding: 0; margin-top: 6px; }
+  .shots li { display: grid; grid-template-columns: 3em 1fr 3em; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); }
+  .shots li span:last-child { color: var(--secondary); text-align: right; }
+  .check { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; }
+  .check input { margin-top: .4em; }
+  .screen { min-height: 175px; display: grid; align-content: end; padding: 18px; border-radius: 9px; color: #fff; background: #26332d; }
+  .screen[data-shot="1"], .screen[data-shot="5"] { background: #394735; }
+  .screen[data-shot="2"], .screen[data-shot="6"] { background: #3b423e; }
+  .screen[data-shot="3"], .screen[data-shot="7"] { background: #463d37; }
+  .screen strong { font-size: 1.1rem; }
+  progress { width: 100%; display: block; accent-color: var(--green); }
+  dialog { color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; max-width: min(calc(100vw - 28px), 500px); padding: 22px; }
+  dialog::backdrop { background: rgb(20 26 21 / .48); }
+  footer { background: #eeeee6; border-top: 1px solid var(--line); padding: 11px max(20px, calc((100vw - 1100px) / 2)); display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 8px; }
+  footer span { min-width: min(235px, 100%); text-align: center; }
+  [hidden] { display: none !important; }
+  @media (max-width: 520px) { main { margin-top: 24px; width: calc(100% - 24px); } .topbar, footer { padding-inline: 12px; } .steps button { padding: 6px; text-align: center; } footer span { min-width: auto; } }
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand">太初</span><p>离线交互原型 · 页面内模拟保存与制作</p></header>
+<main>
+  <div class="heading"><h1>第一次做短剧</h1><p>《潮汐邮局》 · 5 集 · 第一集 8 镜 · 30 秒</p></div>
+  <nav class="steps" data-steps aria-label="制作步骤"></nav>
+  <p class="status" role="status" aria-live="polite" aria-atomic="true" id="status"></p>
+  <article class="surface stack" data-page="brief" aria-labelledby="brief-heading">
+    <h2 id="brief-heading" tabindex="-1">创作简报</h2>
+    <label for="brief">这部短剧讲什么？</label>
+    <textarea id="brief" aria-describedby="brief-help"></textarea>
+    <p class="metadata" id="brief-help">至少填写 12 个字。通过校验后，可查看要保存的分镜范围。</p>
+    <div class="inline">
+      <button data-action="validate" class="primary">校验简报</button>
+      <button data-action="disclose" hidden>查看分镜范围</button>
+      <button data-action="go-board" hidden>打开分镜</button>
+    </div>
+    <section class="group stack" id="disclosure" hidden aria-labelledby="scope-heading">
+      <h3 id="scope-heading" tabindex="-1" style="margin:0">这次会保存什么</h3>
+      <p>保留 5 集结构。本次只生成并保存第一集的 8 镜文字分镜，共 30 秒。保存后可预览分镜，制作草片需要另行确认。</p>
+      <div class="inline"><button data-action="save" class="primary">保存第一集分镜</button></div>
+    </section>
+  </article>
+  <article class="surface stack" data-page="board" aria-labelledby="board-heading" hidden>
+    <h2 id="board-heading" tabindex="-1">分镜</h2>
+    <p class="metadata" data-board-version></p>
+    <section class="group" aria-labelledby="episodes-heading">
+      <strong id="episodes-heading">剧集</strong><ol class="episode-list" data-episodes></ol>
+    </section>
+    <section class="group" aria-labelledby="shots-heading">
+      <strong id="shots-heading">第一集 · 潮水来信</strong><ol class="shots" data-shots></ol>
+    </section>
+    <div class="inline">
+      <button data-action="go-brief" data-return>返回创作简报</button>
+      <button data-action="go-video" class="primary">准备制作草片</button>
+    </div>
+  </article>
+  <article class="surface stack" data-page="video" aria-labelledby="video-heading" hidden>
+    <h2 id="video-heading" tabindex="-1">草片与播放</h2>
+    <p class="metadata" data-video-version></p>
+    <label class="check"><input type="checkbox" id="simulate-delay" checked>模拟制作延迟并切换到占位预览</label>
+    <div class="inline">
+      <button data-action="go-board" data-return>返回分镜</button>
+      <button data-action="request" class="primary">制作第一集草片</button>
+    </div>
+    <section class="stack" data-player hidden aria-labelledby="player-heading">
+      <strong id="player-heading"></strong>
+      <div class="screen" data-screen><span data-scene-meta></span><strong data-scene-title></strong></div>
+      <progress max="30" value="0" aria-label="播放进度"></progress>
+      <div class="inline"><button data-action="play">播放草片占位</button><span class="metadata" data-time></span></div>
+    </section>
+  </article>
+</main>
+<dialog aria-labelledby="confirmation" aria-describedby="confirm-scope" id="confirm">
+  <div class="stack">
+    <h2 id="confirmation">确认制作第一集草片</h2>
+    <p id="confirm-scope"></p>
+    <form method="dialog" class="inline">
+      <button value="cancel" autofocus>取消</button>
+      <button value="approve" class="primary">确认制作</button>
+    </form>
+  </div>
+</dialog>
+<footer aria-label="原型控制">
+  <div class="inline"><button data-action="variant-prev" aria-label="上一个方案">←</button><span id="variant-name" aria-live="polite"></span><button data-action="variant-next" aria-label="下一个方案">→</button></div>
+  <button data-action="reset">重置流程</button>
+</footer>
+<script>
+'use strict'
+const sample = {
+  brief: '《潮汐邮局》是一部海边小镇短剧。实习邮差阿渔收到一封从明天寄来的信，必须赶在涨潮前找到收件人。',
+  episodes: ['潮水来信', '无名地址', '借来的船', '最后一班邮车', '灯塔回信'],
+  shots: [['清晨的渡口', 4], ['邮袋里多了一封信', 4], ['邮戳写着明天', 3], ['阿渔向老船长打听', 4], ['通往灯塔的堤道露出', 4], ['海水开始涨上来', 4], ['阿渔敲响灯塔的门', 4], ['门后的人叫出她的名字', 3]],
+}
+const duration = sample.shots.reduce((total, [, seconds]) => total + seconds, 0)
+const pages = ['brief', 'board', 'video']
+const stepLabels = ['创作简报', '分镜', '草片与播放']
+const initialState = () => ({ page: 'brief', brief: sample.brief, validated: null, disclosed: false, saved: null, videoUnlocked: false, job: null, preview: null, elapsed: 0, playing: false })
+const isCurrent = state => state.saved?.brief === state.brief
+const isUnlocked = (state, page) => page === 'brief' || (page === 'board' ? Boolean(state.saved) : state.videoUnlocked)
+const canMake = state => isCurrent(state) && !state.job
+
+function transition(state, action, value) {
+  switch (action) {
+    case 'edit': return { ...state, brief: value, validated: null, disclosed: false }
+    case 'validate': return state.brief.trim().length >= 12 ? { ...state, validated: state.brief, disclosed: false } : state
+    case 'disclose': return state.validated === state.brief ? { ...state, disclosed: true } : state
+    case 'save': {
+      if (!state.disclosed || state.validated !== state.brief || isCurrent(state)) return state
+      const saved = { revision: (state.saved?.revision ?? 0) + 1, brief: state.brief }
+      return { ...state, page: 'board', saved, disclosed: false }
+    }
+    case 'prepare': return state.saved ? { ...state, page: 'video', videoUnlocked: true } : state
+    case 'navigate': return isUnlocked(state, value) ? { ...state, page: value, playing: value === 'video' && state.playing } : state
+    case 'approve': return canMake(state) ? { ...state, job: { revision: state.saved.revision, delayed: value, waiting: false } } : state
+    case 'delay': return state.job ? { ...state, job: { ...state.job, waiting: true } } : state
+    case 'ready': return state.job ? { ...state, preview: { revision: state.job.revision, fallback: state.job.delayed }, job: null, elapsed: 0, playing: false } : state
+    case 'play': return state.preview ? { ...state, playing: !state.playing, elapsed: state.elapsed === duration ? 0 : state.elapsed } : state
+    case 'tick': {
+      const elapsed = Math.min(duration, state.elapsed + value)
+      return { ...state, elapsed, playing: elapsed < duration }
+    }
+    case 'reset': return initialState()
+    default: return state
+  }
+}
+
+const $ = selector => document.querySelector(selector)
+const actionButton = name => $(`[data-action="${name}"]`)
+const status = $('#status')
+const brief = $('#brief')
+const dialog = $('#confirm')
+const stepNav = $('[data-steps]')
+let state = initialState()
+let variant = new URLSearchParams(location.search).get('variant') === 'b' ? 'b' : 'a'
+let jobTimers = []
+let playbackTimer
+let lastTick
+
+function showStatus(message) {
+  const changes = []
+  if (state.saved && !isCurrent(state)) changes.push(`简报有未保存的修改。已保存分镜仍为第 ${state.saved.revision} 版。`)
+  if (state.preview && (!isCurrent(state) || state.preview.revision !== state.saved.revision)) {
+    changes.push(`第 ${state.preview.revision} 版旧预览仍可播放。`)
+  }
+  if (state.job?.waiting) changes.push('等待超时，正在准备占位预览。')
+  else if (state.job) changes.push('草片制作中。')
+  status.textContent = [message, ...changes].filter(Boolean).join(' ')
+}
+
+function renderPlayer() {
+  const player = $('[data-player]')
+  player.hidden = !state.preview
+  if (!state.preview) return
+  $('[data-player] progress').value = state.elapsed
+  let boundary = 0
+  const playingShot = sample.shots.findIndex(([, seconds]) => (boundary += seconds) > state.elapsed)
+  const shot = playingShot === -1 ? sample.shots.length - 1 : playingShot
+  $('[data-screen]').dataset.shot = shot
+  $('[data-scene-meta]').textContent = `第一集 · 镜头 ${shot + 1} / ${sample.shots.length}`
+  $('[data-scene-title]').textContent = sample.shots[shot][0]
+  $('[data-time]').textContent = `00:${String(Math.floor(state.elapsed)).padStart(2, '0')} / 00:${duration}`
+  actionButton('play').textContent = state.playing ? '暂停播放' : state.elapsed === duration ? '重播草片占位' : '播放草片占位'
+  $('#player-heading').textContent = `第 ${state.preview.revision} 版 · ${state.preview.fallback ? '延迟降级占位' : '草片占位'}`
+}
+
+function render() {
+  stepNav.hidden = variant === 'b'
+  $('[data-action="variant-prev"]').nextElementSibling.textContent = variant === 'a' ? 'A · 固定三步导航' : 'B · 顺序流程'
+  for (const [index, page] of pages.entries()) {
+    const step = stepNav.children[index]
+    const unlocked = isUnlocked(state, page)
+    const active = state.page === page
+    if (active) step.setAttribute('aria-current', 'step')
+    else step.removeAttribute('aria-current')
+    step.setAttribute('aria-disabled', String(!unlocked))
+    step.lastElementChild.textContent = active ? '当前步骤' : unlocked ? '可返回' : page === 'board' ? '保存分镜后开放' : '打开分镜后开放'
+    $(`[data-page="${page}"]`).hidden = !active
+  }
+  document.querySelectorAll('[data-return]').forEach(button => { button.hidden = variant === 'a' })
+  if (brief.value !== state.brief) brief.value = state.brief
+  actionButton('disclose').hidden = state.validated !== state.brief || state.disclosed || isCurrent(state)
+  $('#disclosure').hidden = !state.disclosed
+  actionButton('go-board').hidden = !state.saved || variant === 'a'
+  $('[data-board-version]').textContent = state.saved ? `已保存第 ${state.saved.revision} 版 · 第一集 8 镜 · 30 秒` : ''
+  actionButton('go-video').textContent = state.videoUnlocked ? '前往草片与播放' : '准备制作草片'
+  $('[data-video-version]').textContent = state.saved ? `制作范围 · 第一集 · 已保存分镜第 ${state.saved.revision} 版 · 30 秒` : ''
+  actionButton('request').disabled = !canMake(state)
+  $('#simulate-delay').disabled = Boolean(state.job)
+  renderPlayer()
+}
+
+function apply(action, value, message) {
+  const previousPage = state.page
+  state = transition(state, action, value)
+  render()
+  if (state.page !== previousPage) {
+    $(`#${state.page}-heading`).focus()
+    if (!state.playing) clearInterval(playbackTimer)
+  }
+  if (message !== undefined) showStatus(message)
+}
+
+function videoStatus() {
+  if (state.job) return ''
+  return state.preview ? '可播放已生成的预览。' : '制作草片需要确认。'
+}
+
+function navigate(page) {
+  if (!isUnlocked(state, page)) {
+    showStatus(page === 'board' ? '请先校验简报、查看范围并保存分镜。' : '请先保存分镜，并从分镜打开草片制作。')
+    return
+  }
+  const message = page === 'brief' ? '可继续编辑创作简报。' : page === 'board'
+    ? `第一集分镜已保存为第 ${state.saved.revision} 版。`
+    : videoStatus()
+  apply('navigate', page, message)
+}
+
+function updateVariant() {
+  const url = new URL(location.href)
+  url.searchParams.set('variant', variant)
+  history.replaceState(null, '', url)
+  render()
+}
+
+function switchVariant() {
+  variant = variant === 'a' ? 'b' : 'a'
+  updateVariant()
+}
+
+function startPlayback() {
+  apply('play', null, state.playing ? '已暂停占位预览。' : '正在播放占位预览。')
+  clearInterval(playbackTimer)
+  if (!state.playing) return
+  lastTick = performance.now()
+  playbackTimer = setInterval(() => {
+    const now = performance.now()
+    state = transition(state, 'tick', (now - lastTick) / 1000)
+    lastTick = now
+    renderPlayer()
+    if (!state.playing) {
+      clearInterval(playbackTimer)
+      showStatus('占位预览播放完毕。')
+    }
+  }, 100)
+}
+
+for (const [index, page] of pages.entries()) {
+  const step = document.createElement('button')
+  const detail = document.createElement('small')
+  step.append(`${index + 1}. ${stepLabels[index]}`, detail)
+  step.addEventListener('click', () => navigate(page))
+  stepNav.append(step)
+}
+for (const episode of sample.episodes) {
+  const item = document.createElement('li')
+  item.textContent = episode
+  $('[data-episodes]').append(item)
+}
+for (const [index, [title, seconds]] of sample.shots.entries()) {
+  const item = document.createElement('li')
+  item.innerHTML = `<span>镜 ${index + 1}</span><span>${title}</span><span>${seconds} 秒</span>`
+  $('[data-shots]').append(item)
+}
+brief.addEventListener('input', () => apply('edit', brief.value, '简报已编辑，可重新校验。'))
+dialog.addEventListener('close', () => {
+  if (dialog.returnValue !== 'approve') {
+    showStatus('已取消草片制作。')
+    return
+  }
+  if (!canMake(state)) return
+  apply('approve', $('#simulate-delay').checked, '')
+  const ready = () => {
+    clearInterval(playbackTimer)
+    apply('ready', null, state.job?.delayed ? '降级占位预览已就绪，可以播放。' : '草片占位已就绪，可以播放。')
+  }
+  jobTimers = state.job.delayed
+    ? [setTimeout(() => apply('delay', null, ''), 2100), setTimeout(ready, 3800)]
+    : [setTimeout(ready, 850)]
+})
+
+document.addEventListener('click', event => {
+  const control = event.target.closest('[data-action]')
+  switch (control?.dataset.action) {
+    case 'validate': {
+      apply('validate')
+      const valid = state.validated === state.brief
+      showStatus(valid ? isCurrent(state) ? '简报与已保存版本一致。' : '简报校验通过。' : '请填写至少 12 个字的创作简报。')
+      brief.setAttribute('aria-invalid', String(!valid))
+      if (!valid) brief.focus()
+      break
+    }
+    case 'disclose':
+      apply('disclose', null, '已展开第一集分镜保存范围。')
+      $('#scope-heading').focus()
+      break
+    case 'save': apply('save', null, `分镜已保存为第 ${(state.saved?.revision ?? 0) + 1} 版。`); break
+    case 'go-brief': navigate('brief'); break
+    case 'go-board': navigate('board'); break
+    case 'go-video': apply('prepare', null, videoStatus()); break
+    case 'request':
+      if (!canMake(state)) return
+      $('#confirm-scope').textContent = `将依据已保存的第 ${state.saved.revision} 版制作第一集，8 镜，共 ${duration} 秒。原型以分镜文字模拟播放。`
+      dialog.returnValue = ''
+      dialog.showModal()
+      break
+    case 'play': startPlayback(); break
+    case 'variant-prev':
+    case 'variant-next': switchVariant(); break
+    case 'reset':
+      jobTimers.forEach(clearTimeout)
+      clearInterval(playbackTimer)
+      brief.removeAttribute('aria-invalid')
+      $('#simulate-delay').checked = true
+      apply('reset', null, '流程已重置。请先校验创作简报。')
+      break
+  }
+})
+brief.addEventListener('input', () => brief.removeAttribute('aria-invalid'))
+document.addEventListener('keydown', event => {
+  const editing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName) || event.target.isContentEditable
+  if (editing || dialog.open || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault()
+    switchVariant()
+  }
+})
+
+updateVariant()
+showStatus('请先校验创作简报。')
+</script>
+</body>
+</html>

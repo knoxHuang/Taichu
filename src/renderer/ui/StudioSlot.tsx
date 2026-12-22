@@ -36,11 +36,13 @@ export type StudioConversation = {
   ready: boolean
   controls: ReactNode
   items: StudioConversationItem[]
+  start?: (text: string, conversation: StudioConversationRef) => Promise<boolean> | undefined
   send: (text: string, conversation: StudioConversationRef) => Promise<boolean>
 }
 export type StudioConversationPort = {
   register: (item: StudioConversation) => () => void
   open: () => void
+  reference?: () => StudioConversationRef | undefined
   prefill: (text: string, onlyIfEmpty?: boolean) => boolean
 }
 
@@ -93,6 +95,7 @@ export const StudioSlot = memo(function StudioSlot({
   register,
   registerConversation,
   openConversation,
+  conversationReference,
   openVideoSettings,
   prefill,
   opened,
@@ -107,6 +110,7 @@ export const StudioSlot = memo(function StudioSlot({
   ) => () => void
   registerConversation: (key: string, generation: string, item: StudioConversation) => () => void
   openConversation: StudioConversationPort['open']
+  conversationReference: NonNullable<StudioConversationPort['reference']>
   prefill: StudioConversationPort['prefill']
   view: StudioView
   opened: boolean
@@ -187,10 +191,11 @@ export const StudioSlot = memo(function StudioSlot({
       open: () => {
         if (conversationTarget.current === target) openConversation()
       },
+      reference: () => conversationTarget.current === target ? conversationReference() : undefined,
       prefill: (text, onlyIfEmpty) =>
         conversationTarget.current === target && prefill(text, onlyIfEmpty),
     } : undefined,
-    [active, readable, registerConversation, key, generation, openConversation, prefill, target],
+    [active, readable, registerConversation, key, generation, openConversation, conversationReference, prefill, target],
   )
   if (!opened) return null
   const { Editor } = view
@@ -205,7 +210,7 @@ export const StudioSlot = memo(function StudioSlot({
         dirty={dirty}
         report={report}
         conversation={conversation}
-        openVideoSettings={visible ? openVideoSettings : undefined}
+        openVideoSettings={active ? openVideoSettings : undefined}
         registerSelection={
           active && readable && provider.enabled && Array.isArray(provider.draft)
             ? registerSelection

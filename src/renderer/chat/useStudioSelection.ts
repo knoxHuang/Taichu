@@ -5,12 +5,14 @@ import type { ActiveEditor } from '../ui/activeEditor.ts'
 import type { EditorResult } from '../../shared/protocol.ts'
 
 type Selection = StudioSelection & { studioKey: string; generation: string; projectId?: string }
-type Decision = {
+type Review =
+  | { kind: 'preview'; summary: string }
+  | { kind: 'brief'; title: string; text: string; previous?: string }
+  | { kind: 'create'; summary: string; confirmedBrief?: true }
+type Decision = Review & {
   id: string
-  summary: string
-  kind: 'preview' | 'create'
   live: () => boolean
-  decide: (accept: boolean) => void
+  decide: (accept: boolean | 'edit') => void
 }
 
 // Registration lasts one local revision. A new binding, even with identical values,
@@ -65,16 +67,16 @@ export function useStudioSelection(studioKey?: string, generation?: string) {
   useLayoutEffect(() => {
     if (decision && !decision.live()) decision.decide(false)
   })
-  function request(id: string, summary: string, live: () => boolean, kind: Decision['kind'] = 'preview') {
+  function request(id: string, content: Review, live: () => boolean) {
     return new Promise<EditorResult>((resolve) => {
       const item: Decision = {
+        ...content,
         id,
-        summary,
-        kind,
         live,
         decide(accept) {
           review((old) => (old === item ? undefined : old))
           if (!live()) resolve({ error: 'CHANGED' })
+          else if (accept === 'edit') resolve({ editBrief: true })
           else resolve(accept ? { approved: true } : { error: 'DENIED' })
         },
       }

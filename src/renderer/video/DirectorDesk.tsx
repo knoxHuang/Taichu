@@ -44,7 +44,9 @@ import {
   duration,
   fps,
   timeline,
+  roughDraftIssue,
   checkCut,
+  type Project,
   type ProductionMode,
 } from '../../shared/video.ts'
 import { Thumb } from './Monitor.tsx'
@@ -788,6 +790,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
     [section, setPanel] = useState('预览')
   const panel = view === '清单' ? '清单' : section
   const [settings, setSettings] = useState(false)
+  const [roughRequest, setRoughRequest] = useState<StudioConversationRef>()
   const previousView = useRef(view)
   const [issuesOnly, filterIssues] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
@@ -799,14 +802,17 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
   )
   const live = state.jobs.find((j) => j.method === 'produce' && activeJob(j))
   const currentProduction = live?.target === e.id ? live : jobs.find((j) =>
-    j.method === 'produce' && j.base === state.revision && j.stop !== 'cancel' &&
+    j.method === 'produce' && (j.base === state.revision || j.adoptedRevision === state.revision) && j.stop !== 'cancel' &&
+    j.recipe?.request?.existingDraft === true &&
     !state.jobs.some((action) => action.method === 'dismiss' && action.target === j.id),
   )
-  const hasStoryboard = e.shots.some((s) => s.action.trim() || s.prompt.trim() || s.line.trim())
-  const canMakeRough = p.episodes.length === 1 && e.shots.length === 3 && e.shots.every((s) => !s.locked)
-  const roughPicture = state.services?.generation && e.shots.every((s) => s.frames <= 126)
-    ? 'wan'
-    : 'assets'
+  const savedEpisode = (state.project as Project | undefined)?.episodes.find((ep) => ep.id === e.id)
+  const hasStoryboard = e.shots.some((s) => s.action.trim() || s.prompt.trim() || s.line.trim() || s.media)
+  const savedStoryboard = savedEpisode?.shots.some((s) => s.action.trim() || s.prompt.trim() || s.line.trim() || s.media)
+  const draftIssue = savedEpisode && roughDraftIssue(savedEpisode)
+  const wanIssue = savedEpisode && roughDraftIssue(savedEpisode, 'wan')
+  const canMakeRough = !!savedStoryboard && !draftIssue
+  const wanReady = !!state.services?.generation && !wanIssue
   const latest = jobs.find(
     (j) =>
       j.stop !== 'cancel' &&
@@ -951,10 +957,61 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
       st.wait(true)
     }
   }
-  async function makeRough() {
-    if (locked || !canMakeRough || st.draft || textOnly || currentProduction) return
-    const sent = await st.perform('produce', { episode: e.id, existingDraft: true, picture: roughPicture })
-    if (sent?.job) openTasks()
+  const upgradingPreview = wanReady && currentProduction?.phase === 'ready' &&
+    currentProduction.recipe?.request?.picture === 'assets'
+  const pendingProduction = upgradingPreview ? undefined : currentProduction
+  const roughBlocked = !canMakeRough || locked || !!st.draft || textOnly || !!pendingProduction
+  async function makeRough(picture: 'wan' | 'assets', ref = conversation?.reference?.()) {
+    if (roughBlocked || (picture === 'wan' ? !wanReady : upgradingPreview)) return false
+    const sent = await st.perform('produce', { episode: e.id, existingDraft: true, picture }, ref)
+    if (!sent?.job) return false
+    setRoughRequest(undefined)
+    openTasks()
+    return true
+  }
+  function start(text: string, ref: StudioConversationRef) {
+    const command = text.trim().replace(/[。！!]+$/u, '')
+    if (assistantView || compose.draft.source || !(
+      command === '制作本集草片' || (!focus && (command === '开始' || command === '开始制作'))
+    )) return
+    return (async () => {
+      page('预览')
+      if (pendingProduction) {
+        openTasks()
+        return true
+      }
+      if (!roughBlocked && wanReady) return makeRough('wan', ref)
+      setRoughRequest(ref)
+      return true
+    })()
+  }
+  const hasPreviousCut = !!(result?.preview || result?.final) && (!!st.draft ||
+    (chosen?.base !== state.revision && chosen?.adoptedRevision !== state.revision))
+  const canOpenProduction = !!savedStoryboard || !!media || !!currentProduction || !!latest
+  const productionStatus = textOnly ? '切换授权方式后可制作本集。'
+    : st.draft ? '有未保存修改。保存后可按当前版本制作。'
+    : live ? '已有制作任务，请等待或查看进度。'
+    : !savedStoryboard ? '先在第 2 步编写并保存本集分镜。'
+    : draftIssue || (wanReady ? '确认后用本机 Wan 制作本集视频。'
+      : wanIssue || '本机 Wan 未就绪。连接后可生成视频，也可以先看占位预览。')
+  function roughActions(ref?: StudioConversationRef) {
+    if (textOnly || !canMakeRough || pendingProduction) return
+    return (
+      <>
+        {wanReady ? (
+          <button className="primary" disabled={roughBlocked} onClick={() => void makeRough('wan', ref)}>
+            <Film /> 制作本集草片
+          </button>
+        ) : !state.services?.generation && st.openVideoSettings && (
+          <button className="primary" onClick={st.openVideoSettings}>连接 Wan</button>
+        )}
+        {!upgradingPreview && (
+          <button className="outline" disabled={roughBlocked} onClick={() => void makeRough('assets', ref)}>
+            制作占位预览
+          </button>
+        )}
+      </>
+    )
   }
   const canAdopt = chosen && result?.phase === 'review' && chosen.phase === 'ready' &&
     !!result.candidate && !chosen.adoptedRevision && !chosen.stop && !st.draft &&
@@ -1010,9 +1067,13 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
           {note && <small>已关联逐帧意见 · <button type="button" onClick={() => linkNote(undefined)}>取消关联</button></small>}
           {compose.draft.source && <small>已附原文 · {compose.draft.filename}</small>}
           {!state.services?.model && (
-            <small>
-              当前对话仅回复文字。{hasStoryboard && '可在导演台制作草片。'}
-            </small>
+            <small>可输入「开始」准备本集草片，其他消息用于讨论。</small>
+          )}
+          {roughRequest && (
+            <div className="dd-rough-options">
+              <small role="status">{productionStatus}</small>
+              <div className="vp-toolbar">{roughActions(roughRequest)}</div>
+            </div>
           )}
           {live && live.target !== e.id && <small>另一集正在制作。</small>}
         </>
@@ -1026,6 +1087,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
     attached: attached && !textOnly,
     ready: !locked && !!state.services?.model && (!assistantView || assistant.ready),
     controls,
+    start,
     send,
     items: [...jobs.slice().reverse().map((job) => ({
       id: job.id,
@@ -1043,6 +1105,17 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
   const findings = checkCut(displayed, episode, state.assets, state.jobs)
   return (
     <div className="dd" data-mode={visible ? 'desk' : 'edit'}>
+      <nav className="dd-steps" aria-label="短剧制作步骤">
+        <button aria-current={visible && panel === '需求' ? 'step' : undefined} onClick={() => page('需求')}>
+          <span>1</span> 确认需求
+        </button>
+        <button aria-current={view === '分镜' ? 'step' : undefined} onClick={() => open('分镜')}>
+          <span>2</span> 核对分镜
+        </button>
+        <button aria-current={visible && panel !== '需求' ? 'step' : undefined} disabled={!canOpenProduction} onClick={() => page('预览')}>
+          <span>3</span> 制作与预览
+        </button>
+      </nav>
       {!visible && (
         <div className="dd-workspace">
           <ReviewPrompt.Provider
@@ -1133,7 +1206,22 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
           {choice === 'rejected' && (
             <small className="vp-error">复审未通过，仅供对照。采用按钮保留初版。</small>
           )}
-          {panel === '清单' ? (
+          {panel === '需求' ? (
+            <div className="dd-doc vf dd-brief">
+              <h2>创作要求</h2>
+              <textarea
+                aria-label="创作要求"
+                maxLength={8000}
+                value={p.idea}
+                onChange={(event) => st.edit((project) => { project.idea = event.target.value })}
+              />
+              <p>修改要求后，已有分镜仍可编辑。制作使用已保存的分镜。</p>
+              <div className="vp-toolbar">
+                {st.draft && <button className="primary" disabled={locked} onClick={() => void st.perform()}>保存修改</button>}
+                <button className={st.draft ? 'outline' : 'primary'} onClick={() => open('分镜')}>核对分镜</button>
+              </div>
+            </div>
+          ) : panel === '清单' ? (
             <Workflow
               studio={st}
               open={open}
@@ -1144,6 +1232,18 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
             />
           ) : panel === '预览' ? (
             <>
+              {(upgradingPreview || hasPreviousCut) && media && !pendingProduction && (
+                <div className="vp-toolbar dd-upgrade">
+                  <small>{hasPreviousCut ? '正在查看旧草片。可以按当前分镜重新制作。' : '当前播放占位预览，可以继续生成本集视频。'}</small>
+                  {roughActions()}
+                </div>
+              )}
+              {media && live?.target === e.id && (
+                <div className="vp-toolbar dd-upgrade">
+                  <small role="status">{live.detail || '草片制作中'}</small>
+                  <button className="outline" onClick={openTasks}>查看制作任务</button>
+                </div>
+              )}
               {media && visible ? (
                 <Movie
                   st={st}
@@ -1173,22 +1273,16 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
               ) : (
                 <div className="dd-empty">
                   <Film />
-                  {currentProduction ? (
+                  {pendingProduction ? (
                     <>
-                      <h2>{activeJob(currentProduction) ? '草片制作中' : '本集已有制作任务'}</h2>
-                      <p>{currentProduction.detail || '等待制作进度。'}</p>
+                      <h2>{activeJob(pendingProduction) ? '草片制作中' : '本集已有制作任务'}</h2>
+                      <p>{pendingProduction.detail || '等待制作进度。'}</p>
                     </>
                   ) : hasStoryboard ? (
                     <>
                       <h2>{st.draft ? '分镜有未保存修改' : '分镜已保存'}</h2>
-                      <p>
-                        {textOnly ? '切换授权方式后可制作草片。'
-                          : st.draft ? '先保存分镜，再制作草片。'
-                          : live ? '另一集正在制作。'
-                          : !canMakeRough ? '在制作清单里选择要制作的镜头。'
-                          : roughPicture === 'wan' ? '用本机 Wan 制作三镜视频，进度在太初 AI 查看。'
-                          : '先用现有素材和分镜占位卡做一版，进度在太初 AI 查看。'}
-                      </p>
+                      <p>{productionStatus}</p>
+                      {hasPreviousCut && <small>当前分镜已更新。旧草片可从上方回看。</small>}
                     </>
                   ) : (
                     <>
@@ -1197,15 +1291,12 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
                     </>
                   )}
                   <div className="vp-toolbar">
-                    {currentProduction ? (
+                    {pendingProduction ? (
                       <button className="primary" onClick={openTasks}>查看制作任务</button>
                     ) : hasStoryboard ? (
-                      !textOnly && (canMakeRough ? (
-                        <button className="primary" disabled={locked || !!st.draft} onClick={() => void makeRough()}>
-                          <Film />
-                          {roughPicture === 'wan' ? '制作草片' : '制作占位草片'}
-                        </button>
-                      ) : <button className="outline" onClick={() => page('清单')}>查看制作清单</button>)
+                      canMakeRough ? roughActions() : !textOnly && (
+                        <button className="outline" onClick={() => page('清单')}>查看制作清单</button>
+                      )
                     ) : conversation && (
                       <button
                         className="outline"

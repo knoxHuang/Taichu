@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type {
   StudioCreationNext,
+  StudioCreationProgress,
   ChatRequest,
   EditorBridge,
   RecordIntent,
@@ -25,6 +26,7 @@ type Candidate = {
   name: string
   description: string
   reason?: string
+  confirmBrief?: true
   prepare(
     text: string,
     previous: string | undefined,
@@ -105,6 +107,7 @@ export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () =>
     onUsage: UsageListener,
     onText: (text: string) => void,
     steer?: SteeringPort,
+    onCreationProgress?: (progress: StudioCreationProgress) => void,
   ): Promise<Decision | { unavailable: string } | undefined> {
     const pending = questions.get(x.thread)
     questions.delete(x.thread)
@@ -148,13 +151,28 @@ export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () =>
     let result: Decision | undefined
     let callId: string | undefined
     let actionError: unknown
-    const actions = available.map(({ provider, projectId, name, description, prepare }) =>
+    const actions = available.map(({ provider, projectId, name, description, confirmBrief, prepare }) =>
       operation(name, description, 'external', source, async () => {
-        const prepared = await prepare(
-          text,
-          prior && (!prior.owner || prior.owner === provider.id) ? prior.text : undefined,
-          signal,
-        )
+        const followUp = prior && (!prior.owner || prior.owner === provider.id) ? prior : undefined
+        if (confirmBrief) {
+          const answer = await view({
+            phase: 'creationBrief',
+            target: x.workspaceId,
+            title: provider.title,
+            text,
+            previous: followUp?.text,
+          }, signal)
+          check()
+          if (!('approved' in answer) || answer.approved !== true) {
+            result = {
+              reply: '未确认需求，已取消新建请求。',
+              question: 'editBrief' in answer && followUp ? { ...followUp, parent: x.id } : undefined,
+            }
+            return { status: 'declined' }
+          }
+          onCreationProgress?.('preparing')
+        }
+        const prepared = await prepare(text, followUp?.text, signal)
         check()
         if ('question' in prepared) {
           if (!prepared.question.trim() || prepared.question.length > 500) fail('BAD_OUTPUT')
@@ -186,17 +204,22 @@ export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () =>
             phase: 'create',
             target: x.workspaceId,
             summary: provider.title + '\n' + prepared.summary,
+            confirmedBrief: confirmBrief,
           },
           signal,
         )
         if (signal.aborted) fail('CANCELLED')
         if (!('approved' in answer) || answer.approved !== true) {
           trace('declined')
-          result = { reply: '未确认保存，工程未创建。' }
+          result = {
+            reply: '未确认保存，工程未创建。',
+            question: 'editBrief' in answer && followUp ? { ...followUp, parent: x.id } : undefined,
+          }
           return { status: 'declined' }
         }
         check()
         trace('confirmed')
+        if (confirmBrief) onCreationProgress?.('saving')
         const saved = await host.save(intent, check, projectId)
         if (saved?.revision !== 1 || !isDeepStrictEqual(saved.project, prepared.project))
           fail('BAD_OUTPUT')
@@ -297,6 +320,7 @@ export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () =>
         kind: 'tools',
         system: policy + (unavailable ? '\n' + unavailable : ''),
         onUsage,
+        excludeToolTime: (name) => available.some((item) => item.name === name && !!item.confirmBrief),
         tools: {
           specs: tools.specs,
           async invoke(id, name, args) {
@@ -312,8 +336,11 @@ export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () =>
         },
       })
     } catch (error) {
-      // The verified receipt remains authoritative even if the final model request fails.
-      if (result?.createdStudio) return result
+      // A completed review result remains authoritative even if the final model request fails.
+      if (result) return result
+      const detail = actionError instanceof Error ? actionError.message : ''
+      if (detail.startsWith('STUDIO:'))
+        return { reply: detail.slice(7, 380) + ' 本轮未保存工程。' }
       throw actionError ?? error
     }
     if (!result?.createdStudio) check()

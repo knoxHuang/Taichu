@@ -1,16 +1,17 @@
 import { z } from 'zod'
 import type { StudioPack } from '../../pack.ts'
-import { aspectOptions, duration, episode, fps, project, seconds, shot, timeline } from '../../../shared/video.ts'
+import { aspectOptions, duration, episode, fps, project, roughDraftIssue, seconds, shot, timeline, type Episode } from '../../../shared/video.ts'
 import { requirements } from './decisions.ts'
 import { fault } from './model.ts'
 import { answer } from './writing.ts'
 
 const draftRequest = /^(?:(?:并且?|然后|接着|再|先|直接|同时|请|帮我|继续)\s*)*(?:制作|做|生成|出|合成)\s*(?:一版|一份|一个)?\s*(?:本机)?有声草片(?:吧|给我看看)?$/u
 const clauses = (value: string) => value.split(/[，。；！？,;!?、\n]/u).map((part) => part.trim())
+const productionRequest = /(?:制作|做成|做|生成|剪出|剪成|合成|出|给我).{0,28}(?:草片|粗剪|占位预览)/u
 function wantsDraft(text: string) {
   return (
-    clauses(text).some((part) => draftRequest.test(part)) &&
-    !/只(?:想|要|需|打算)?(?:新建|创建|讨论)|(?:不要|不用|暂不|先不|别).{0,8}(?:草片|制作)/u.test(text)
+    clauses(text).some((part) => productionRequest.test(part)) &&
+    !/只(?:想|要|需|打算)?(?:新建|创建|讨论|写)|(?:不要|不用|无需|暂不|先不|别).{0,12}(?:草片|粗剪|占位预览|制作)/u.test(text)
   )
 }
 const premise = (value: string) =>
@@ -39,12 +40,25 @@ const storyboardShot = remoteShot.extend({
   movement: shortText(24).min(1).optional(),
 })
 const draftStep = '\n\n分镜保存后，可在导演台制作草片。'
-const roughStep = (picture: 'wan' | 'assets' | undefined) =>
-  picture === 'wan'
-    ? '\n\n创建后另行确认使用本机 Wan 2.2 生成三镜视频，并用系统语音制作有声草片。'
+function roughHandoff(target: Episode, text: string, legacyLocal: boolean, wanReady: boolean) {
+  const wanRequested = /(?:用|使用|通过|指定)\s*(?:本机\s*)?(?:Wan|ComfyUI)/iu.test(text)
+  const assetsRequested = /(?:用|使用|选择|制作)\s*(?:已绑定素材|占位(?:卡|分镜|草片|预览))/u.test(text)
+  const picture = wanRequested ? 'wan' : assetsRequested ? 'assets' : legacyLocal ? undefined : wanReady ? 'wan' : 'assets'
+  const issue = roughDraftIssue(target, picture) ?? (picture === 'wan' && !wanReady
+    ? '本机 Wan 2.2 当前未就绪，请检查生成服务。' : undefined)
+  if (issue) return { summary: '\n\n' + issue + draftStep }
+  const count = target.shots.length === 3 ? '三' : String(target.shots.length)
+  const details = picture === 'wan'
+    ? `使用本机 Wan 2.2 制作本集${count}镜的画面，并用系统语音制作有声草片。`
     : picture === 'assets'
-      ? '\n\n本机 Wan 未就绪。创建后可另行确认，用分镜占位卡和系统语音制作有声草片。'
-      : '\n\n创建后另行确认制作本机有声草片，使用这三镜的绘本静帧和系统旁白。'
+      ? '用分镜占位卡、已绑定素材和系统语音制作本集的有声占位分镜。'
+      : '制作本机有声草片，使用本集的绘本静帧和系统旁白。'
+  return {
+    summary: '\n\n' + (picture === 'assets' && !wanReady && !assetsRequested ? '本机 Wan 未就绪。' : '') +
+      '创建后可另行确认' + details,
+    next: { method: 'produce', args: { episode: target.id, existingDraft: true, ...(picture ? { picture } : {}) } },
+  }
+}
 
 const numeral = '[0-9零〇一二两三四五六七八九十]+'
 const count = (value: string) => {
@@ -105,7 +119,7 @@ function framesFor(shots: number, episodeSeconds: number | undefined, shotSecond
 type CreationContext = Parameters<NonNullable<StudioPack['create']>>[1]
 async function createOutline(
   brief: string, aspect: typeof aspectOptions[number], spec: ReturnType<typeof format>,
-  { ask, remote, services }: CreationContext,
+  { ask, services }: CreationContext,
 ) {
   if (spec.episodes !== undefined && (!Number.isInteger(spec.episodes) || spec.episodes < 1 || spec.episodes > 40))
     fault('请输入 1 至 40 集的集数。')
@@ -127,7 +141,7 @@ async function createOutline(
   if (plannedSeconds !== undefined && plannedSeconds > 600)
     fault('每集最长 10 分钟，请缩短单集时长。')
   const frameCounts = shotCount ? framesFor(shotCount, plannedSeconds, spec.shotSeconds) : []
-  const rough = shotCount === 3
+  const rough = shotCount > 0 && shotCount <= 8
   const schema = z.union([z.strictObject({
     title: shortText(100).min(1),
     style: shortText(80).min(1),
@@ -172,10 +186,8 @@ async function createOutline(
     return { ...defaults, action, prompt, line: line ?? '', framing: framing ?? defaults.framing,
       movement: movement ?? defaults.movement, frames: frameCounts[i] }
   })
-  const picture = remote ? services?.generation ? 'wan' : 'assets' : undefined
-  const makeDraft = !!target && rough && plan.makeDraft
-  if (makeDraft && picture === 'wan' && frameCounts.some((n) => n > 126))
-    fault('Wan 单镜最多 5.04 秒，请缩短镜头时长。')
+  const handoff = target && rough && plan.makeDraft && wantsDraft(brief)
+    ? roughHandoff(target, brief, false, !!services?.generation) : undefined
   const overview = [`《${plan.title}》 · ${episodes} 集 · ${aspect} · ${fps} fps`, plan.style,
     `全剧梗概 · ${plan.synopsis}`]
   const outlines = plan.episodes.map(({ name, outline }, i) => `第 ${i + 1} 集 · ${name} · ${outline}`)
@@ -186,7 +198,7 @@ async function createOutline(
   const closing = [
     episodes > 1 && plannedSeconds !== undefined ? `单集目标 ${plannedSeconds} 秒。` : '',
     target && episodes > 1 ? '其余各集已拟大纲，分镜待编写。' : '',
-  ].filter(Boolean).join('') + (makeDraft ? roughStep(picture) : target ? draftStep : '')
+  ].filter(Boolean).join('') + (handoff?.summary ?? (target ? draftStep : ''))
   const sections = [...overview, '', '分集大纲', ...outlines, '', boardHeading, ...shots, closing]
   const fullSummary = sections.join('\n').trim()
   const preview = (line: string, max: number) => line.length <= max ? line : line.slice(0, max - 1) + '…'
@@ -198,9 +210,7 @@ async function createOutline(
   return {
     project: item,
     summary,
-    next: makeDraft && target ? {
-      method: 'produce', args: { episode: target.id, existingDraft: true, ...(picture ? { picture } : {}) },
-    } : undefined,
+    next: handoff?.next,
   }
 }
 
@@ -234,7 +244,6 @@ export const create: NonNullable<StudioPack['create']> = async (
     if (!parsed.success) throw Error('BAD_OUTPUT')
     if ('question' in parsed.data) return parsed.data
     const { title, style, shots, makeDraft } = parsed.data
-    const picture = services?.generation ? 'wan' : 'assets'
     const perShot = requirements(brief).seconds
     const total = brief.match(/(?:全片(?:时长|长)?|总时长|共)\s*[为：:]?\s*(\d+(?:\.\d+)?)\s*秒/u)?.[1]
     const totalFrames = total === undefined ? undefined : Math.round(Number(total) * fps)
@@ -248,8 +257,6 @@ export const create: NonNullable<StudioPack['create']> = async (
     ) throw Error('STUDIO:请核对总时长与三镜时长。')
     if (shotFrames.reduce((sum, n) => sum + n, 0) > 15000)
       throw Error('STUDIO:每集最长 10 分钟，请缩短镜头时长。')
-    if (makeDraft && picture === 'wan' && shotFrames.some((n) => n > 126))
-      throw Error('STUDIO:Wan 单镜最多 5.04 秒，请缩短镜头时长。')
     const item = project(title)
     item.aspect = aspect
     item.idea = brief
@@ -266,11 +273,13 @@ export const create: NonNullable<StudioPack['create']> = async (
     const detail = shots.map(({ action, prompt, line }, i) =>
       `${i + 1}. ${action}\n画面 · ${prompt}` + (line ? '\n对白 · ' + line : ''),
     ).join('\n')
+    const handoff = makeDraft && wantsDraft(brief)
+      ? roughHandoff(episode, brief, false, !!services?.generation) : undefined
     return {
       project: item,
       summary: `《${title}》 · ${aspect} · ${fps} fps · 3 镜 · ${seconds(duration(episode))} 秒\n${style}\n${detail}` +
-        (makeDraft ? roughStep(picture) : draftStep),
-      next: makeDraft ? { method: 'produce', args: { episode: episode.id, existingDraft: true, picture } } : undefined,
+        (handoff?.summary ?? draftStep),
+      next: handoff?.next,
     }
   }
   if (premise(brief).length < 2) return { question: '这部短剧想讲什么故事？给我一句设想就行。' }
@@ -295,11 +304,12 @@ export const create: NonNullable<StudioPack['create']> = async (
   const [episode] = item.episodes
   episode.script = scenes.join('\n')
   episode.shots = scenes.map((action, i) => ({ ...shot(i + 1), action }))
+  const handoff = makeDraft ? roughHandoff(episode, brief, true, !!services?.generation) : undefined
   return {
     project: item,
     summary:
       '《' + name + '》 · ' + aspect + ' · 25 fps · 3 镜\n' + episode.script +
-      (makeDraft ? roughStep(undefined) : draftStep),
-    next: makeDraft ? { method: 'produce', args: { episode: episode.id, existingDraft: true } } : undefined,
+      (handoff?.summary ?? draftStep),
+    next: handoff?.next,
   }
 }

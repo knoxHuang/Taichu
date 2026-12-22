@@ -334,6 +334,15 @@ export function timeline(e: Episode) {
   })
 }
 export const duration = (e: Episode) => e.shots.reduce((s, c) => s + c.frames, 0)
+export function roughDraftIssue(e: Episode, picture?: 'wan' | 'assets' | 'local') {
+  if (!e.shots.length || e.shots.length > 8)
+    return '有声草片支持本集一至八镜。'
+  if (e.shots.some((s) => s.locked)) return '请先解锁本集的镜头。'
+  if (e.shots.some((s) => !s.title.trim() || (!s.action.trim() && !s.prompt.trim() && !s.media)))
+    return '请为本集每个镜头填写镜名和画面描述，或绑定画面素材。'
+  if (picture === 'wan' && e.shots.some((s) => s.frames > 126))
+    return 'Wan 单镜最多 5.04 秒。请先缩短对应镜头。'
+}
 export function findShot(p: Project, id: string) {
   for (const e of p.episodes) {
     const s = e.shots.find((x) => x.id === id)

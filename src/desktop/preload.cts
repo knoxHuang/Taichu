@@ -6,9 +6,12 @@ const desktop: import('./bridge.ts').Desktop = {
   model: (action) => ipcRenderer.invoke('model', action),
   videoModel: (action) => ipcRenderer.invoke('video-model', action),
   configureMedia: (draft) => ipcRenderer.invoke('configure-media', draft),
-  chat: async (target, request, stream, view) => {
+  chat: async (target, request, stream, view, creationProgress) => {
     const listener = (_: unknown, id: string, delta: string) => {
       if (id === request.id) stream?.(delta)
+    }
+    const progress = (_: unknown, id: string, phase: import('../shared/protocol.ts').StudioCreationProgress) => {
+      if (id === request.id) creationProgress?.(phase)
     }
     const active = new Set<string>()
     const expire = (_: unknown, nonce: string) => {
@@ -31,10 +34,12 @@ const desktop: import('./bridge.ts').Desktop = {
     }
     if (view) ipcRenderer.on('chat-editor', editor).on('chat-editor-expired', expire)
     if (stream) ipcRenderer.on('chat-delta', listener)
+    if (creationProgress) ipcRenderer.on('chat-creation-progress', progress)
     try {
       return await ipcRenderer.invoke('chat', target, request)
     } finally {
       ipcRenderer.removeListener('chat-delta', listener)
+      ipcRenderer.removeListener('chat-creation-progress', progress)
       active.clear()
       ipcRenderer.removeListener('chat-editor', editor)
       ipcRenderer.removeListener('chat-editor-expired', expire)

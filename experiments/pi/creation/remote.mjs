@@ -131,8 +131,13 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
       }
       assert.fail('没有收到制作确认')
     }
+    const confirmBrief = async () => {
+      const step = page.getByRole('group', { name: '第 1 步：确认需求' })
+      await step.getByRole('button', { name: '确认需求', exact: true }).click({ timeout: 55000 })
+    }
     await composer.fill(creationBrief)
     await composer.press('Enter')
+    await confirmBrief()
     const review = page.getByRole('group', { name: '确认新建工程' })
     await review.getByText(/25 fps/).waitFor()
     assert(!((await page.locator('.messages').innerText()).includes('TAICHU_ACTION')))
@@ -144,6 +149,7 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
       assert.equal((await state()).jobs.length, 0)
       await composer.fill(creationBrief)
       await composer.press('Enter')
+      await confirmBrief()
       await review.getByText(/25 fps/).waitFor()
     }
     await page.screenshot({ path: join(evidence, 'create.png') })
@@ -186,7 +192,7 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
       await openStudio()
       await projectLog.getByText(/已创建并保存短剧制作工程/).waitFor()
       assert.equal(await projectLog.getByText(unrelated, { exact: true }).count(), 0)
-      const start = stage.getByRole('button', { name: '制作占位草片', exact: true })
+      const start = stage.getByRole('button', { name: '制作占位预览', exact: true })
       await start.click()
       assert.match((await productionPrompt()).detail, /占位/)
       assert.equal((await state()).jobs.length, 0)
@@ -204,7 +210,8 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
     const latest = await state()
     const result = latest.jobs.find((job) => job.method === 'produce' && job.phase === 'ready')
     assert(result?.media)
-    assert.deepEqual(result.conversation, createOnly ? undefined : { thread: origin.thread, after: origin.id, attached: true })
+    assert.deepEqual(result.conversation, createOnly ? { thread: origin.thread, after: origin.id }
+      : { thread: origin.thread, after: origin.id, attached: true })
     assert.deepEqual(latest.project, saved.project)
     assert.equal(latest.revision, 1)
     const output = latest.assets.find((asset) => asset.id === result.media)
@@ -225,6 +232,7 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
       if (createOnly) await page.getByRole('button', { name: '新对话', exact: true }).click()
       await composer.fill(existingProject)
       await composer.press('Enter')
+      await confirmBrief()
       await review.getByText(new RegExp(secondName)).waitFor()
       const snapshot = async () => (await request(f.dir, { op: 'open' })).snapshot
       assert.equal((await snapshot()).studios.find((p) => p.id === 'videopack').projects?.length ?? 0, 0)

@@ -30,7 +30,13 @@ export async function askPi(
         steer?: SteeringPort
         endpoint?: ModelEndpoint
       }
-    | { kind: 'tools'; system: string; tools: PiTools; onUsage?: UsageListener } = {
+    | {
+        kind: 'tools'
+        system: string
+        tools: PiTools
+        onUsage?: UsageListener
+        excludeToolTime?: (name: string) => boolean
+      } = {
     kind: 'structured',
   },
 ): Promise<string> {
@@ -149,10 +155,26 @@ export async function askPi(
       const id = randomUUID()
       const onUsage = mode.kind === 'structured' ? undefined : mode.onUsage
       const plain = piResponse(id, onText, onUsage)
+      const excludeToolTime = mode.kind === 'tools' ? mode.excludeToolTime : undefined
       const receive = tools
         ? nativeResponse(
             id,
-            tools,
+            excludeToolTime ? {
+              ...tools,
+              async invoke(id, name, args) {
+                if (!excludeToolTime(name)) return tools.invoke(id, name, args)
+                clearTimeout(timer)
+                const remaining = Math.max(0, deadline - Date.now())
+                try {
+                  return await tools.invoke(id, name, args)
+                } finally {
+                  if (!done) {
+                    deadline = Date.now() + remaining
+                    timer = setTimeout(expire, remaining)
+                  }
+                }
+              },
+            } : tools,
             (requestId, value) => {
               if (!done)
                 child.stdin.write(
@@ -184,7 +206,10 @@ export async function askPi(
       }
       const abort = () => finish('CANCELLED')
       const bad = () => finish('PI_FAILED')
-      const timer = setTimeout(() => finish('TIMEOUT'), mode.kind !== 'structured' ? 90000 : 20000)
+      const limit = mode.kind !== 'structured' ? 90000 : 20000
+      const expire = () => finish('TIMEOUT')
+      let deadline = Date.now() + limit
+      let timer = setTimeout(expire, limit)
       signal.addEventListener('abort', abort, { once: true })
       child.once('error', bad).once('close', bad)
       child.stdin.on('error', bad)

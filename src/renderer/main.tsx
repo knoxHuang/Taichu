@@ -73,7 +73,7 @@ import { ArtifactTile } from './extensions/Artifacts.tsx'
 import { usePublications } from './extensions/usePublications.ts'
 import { Extensions } from './extensions/Extensions.tsx'
 import type { ApprovalMode, CanvasState, Offer } from '../shared/protocol.ts'
-import { studioProjectKey } from '../shared/studio.ts'
+import { studioProjectKey, type StudioConversationRef } from '../shared/studio.ts'
 import type { Destination, Desktop, DesktopState } from '../desktop/bridge.ts'
 import { ThreadList, ThreadPicker } from './chat/ThreadList.tsx'
 import { useThreadActions, type ThreadModal } from './chat/useThreadActions.tsx'
@@ -367,6 +367,13 @@ function App() {
     activeStudioGeneration,
     tab === 'studio' ? activeStudio?.projectId : undefined,
   )
+  const activeConversation = useRef<StudioConversationRef | undefined>(undefined)
+  useLayoutEffect(() => {
+    activeConversation.current = tab === 'studio' && !chat.isArchived
+      ? { thread: chat.thread, after: chat.turns.at(-1)?.id }
+      : undefined
+  }, [tab, chat.isArchived, chat.thread, chat.turns])
+  const conversationReference = useCallback(() => activeConversation.current, [])
   const prefill = useRef<(text: string, onlyIfEmpty?: boolean) => boolean>(() => false)
   useLayoutEffect(() => {
     prefill.current = (text, onlyIfEmpty) => {
@@ -1516,6 +1523,7 @@ function App() {
                           }
                           registerConversation={registerConversation}
                           openConversation={openStudioConversation}
+                          conversationReference={conversationReference}
                           openVideoSettings={activePage('settings') ? openVideoSettings : undefined}
                           prefill={prefillConversation}
                           online={state.online}

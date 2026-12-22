@@ -80,7 +80,9 @@ function editorCall(socket: net.Socket, editor: EditorRequest, signal: AbortSign
         closed()
       }
     }
-    const timer = setTimeout(closed, editor.phase === 'review' || editor.phase === 'create' ? 90000 : editorReplyTimeout + 500)
+    const timeout = editor.phase === 'review' || editor.phase === 'create' || editor.phase === 'creationBrief'
+      ? 90000 : editorReplyTimeout + 500
+    const timer = setTimeout(closed, timeout)
     if (socket.destroyed || signal.aborted) return closed()
     signal.addEventListener('abort', closed, { once: true })
     socket.on('data', read)
@@ -216,6 +218,9 @@ function serve(path: string, create: boolean, managed: boolean, scratch: boolean
               if (!socket.destroyed) socket.write(JSON.stringify({ delta }) + '\n')
             },
             (edit, signal) => editorCall(socket, edit, signal ?? controller.signal),
+            (creationProgress) => {
+              if (!socket.destroyed) socket.write(JSON.stringify({ creationProgress }) + '\n')
+            },
           )
           return send({ ...reply, snapshot: host.snapshot() })
         }

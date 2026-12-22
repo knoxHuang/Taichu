@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,6 +8,7 @@ import { create } from '../../../src/core/packs/videopack/create.ts'
 import { schema } from '../../../src/core/packs/videopack/model.ts'
 
 const live = process.env.TAICHU_CREATION_SOL === '1'
+const desktop = process.env.TAICHU_CREATION_WAN === '1'
 const fixtureBrief = [
   '题材：雨天邮局动画。',
   '主角：见习邮差兔和一只坚持坐在收件箱里的灰鸽。',
@@ -54,7 +56,7 @@ function checkProject(project) {
   assert.equal(project.episodes[0].shots.reduce((sum, shot) => sum + shot.frames, 0), 750)
 }
 
-if (!live) {
+if (!live && !desktop) {
   test('生成五集大纲并校验首集八镜的时间轴', async () => {
     const result = await create(brief, { remote: true, ask: async (system, user) => {
       assert.equal(user, brief)
@@ -108,22 +110,32 @@ if (!live) {
     assert.deepEqual(local.next, { method: 'produce', args: { episode: local.project.episodes[0].id, existingDraft: true } })
   })
 } else {
-  test('真实远程模型路由并确认保存五集短剧', { timeout: 150000 }, async (t) => {
+  test(live ? '真实 Sol 生成并保存五集八镜提案' : '八镜从确认需求到批准制作、播放和单镜重制', { timeout: 240000 }, async (t) => {
     const { _electron } = await import('playwright-core')
     const { relay } = await import('../../../src/desktop/modelService.ts')
     const { fixture } = await import('../../../tests/support.ts')
+    const { request } = await import('../../../src/shared/client.ts')
     const f = fixture(t)
     const modelId = 'codex/gpt-6.2-sol'
     const evidence = mkdtempSync(join(tmpdir(), 'taichu-office-series-'))
     console.log('证据目录', evidence)
-    const connection = await relay({ provider: 'Magpie', modelId, name: 'GPT 6.2 Sol', baseUrl: 'http://127.0.0.1:3425/v1' }, 'magpie-taichu')
-    t.after(connection.stop)
+    const peer = desktop ? await (await import('../../../tests/fixtures/videoService.ts')).videoService(t) : undefined
+    let preparing = false
+    const requests = live ? undefined : await (await import('../../../tests/fixtures/textModel.ts')).textModel(t, f,
+      (prompt) => prompt.trimEnd().endsWith(brief) ? preparing ? JSON.stringify(plan) : 'TAICHU_ACTION {"action":"video_create"}' : null,
+    )
+    if (live) {
+      const connection = await relay({ provider: 'Magpie', modelId, name: 'GPT 6.2 Sol', baseUrl: 'http://127.0.0.1:3425/v1' }, 'magpie-taichu')
+      t.after(connection.stop)
+      Object.assign(f.env, {
+        TAICHU_PI_PORT: String(connection.endpoint.port),
+        TAICHU_PI_MODEL_ID: modelId,
+        TAICHU_PI_MODEL_NAME: connection.endpoint.name,
+        TAICHU_RELAY_TOKEN: connection.endpoint.relayToken,
+      })
+    } else delete f.env.TAICHU_RELAY_TOKEN
     Object.assign(f.env, {
       TAICHU_PI_DIR: process.env.TAICHU_PI_DIR || join(homedir(), '.taichu/local-ai/pi'),
-      TAICHU_PI_PORT: String(connection.endpoint.port),
-      TAICHU_PI_MODEL_ID: modelId,
-      TAICHU_PI_MODEL_NAME: connection.endpoint.name,
-      TAICHU_RELAY_TOKEN: connection.endpoint.relayToken,
       TAICHU_REMOTE: '1',
     })
     delete f.env.TAICHU_AGENT
@@ -139,8 +151,15 @@ if (!live) {
       await page.locator('.online').waitFor()
       const state = () => f.cli('studio', f.dir, 'videopack', '{"method":"state"}')
       const composer = page.getByRole('textbox', { name: '对话消息', exact: true })
-      await composer.fill(brief)
-      await composer.press('Enter')
+      const send = async (text) => { await composer.fill(text); await composer.press('Enter') }
+      await send(brief)
+      const scope = page.getByRole('group', { name: '第 1 步：确认需求' })
+      await scope.getByText(brief.split('\n')[0], { exact: false }).last().waitFor()
+      assert.equal((await state()).revision, 0)
+      if (requests) assert.equal(requests.length, 1)
+      await page.screenshot({ path: join(evidence, 'brief.png') })
+      preparing = true
+      await scope.getByRole('button', { name: '确认需求', exact: true }).click()
       const review = page.getByRole('group', { name: '确认新建工程' })
       await review.getByText(/第 1 集分镜 · 8 镜 · 30 秒/).waitFor({ timeout: 80000 })
       assert.equal((await state()).revision, 0)
@@ -156,11 +175,115 @@ if (!live) {
       assert.equal(f.manifest().studioThreads?.videopack, origin.thread)
       writeFileSync(join(evidence, 'project.json'), JSON.stringify(saved.project, null, 2))
       await page.screenshot({ path: join(evidence, 'saved.png') })
+      if (desktop) {
+        assert(peer)
+        await app.evaluate(({ dialog }) => {
+          const previous = dialog.showMessageBox
+          dialog.showMessageBox = (window, options) => {
+            if (!options.buttons?.includes('制作草片')) return previous(window, options)
+            globalThis.roughPrompt = options
+            return new Promise((resolve) => { globalThis.roughAnswer = resolve })
+          }
+        })
+        const confirmation = async () => {
+          for (let i = 0; i < 80; i++) {
+            const prompt = await app.evaluate(() => globalThis.roughPrompt)
+            if (prompt) return prompt
+            await new Promise((resolve) => setTimeout(resolve, 60))
+          }
+          assert.fail('没有收到草片确认')
+        }
+        const choice = (response) => app.evaluate((_, response) => {
+          globalThis.roughAnswer({ response, checkboxChecked: false })
+          delete globalThis.roughPrompt
+        }, response)
+        const steps = page.getByRole('navigation', { name: '短剧制作步骤' })
+        const director = page.locator('.directorControls')
+        await steps.getByRole('button', { name: /制作与预览/ }).waitFor()
+        await send('开始')
+        await director.getByRole('button', { name: '连接 Wan', exact: true }).waitFor()
+        assert.equal((await state()).jobs.length, 0)
+        assert.equal(peer.posts.length, 0)
+        await director.getByRole('button', { name: '制作占位预览', exact: true }).click()
+        assert.match((await confirmation()).message, /占位/)
+        await choice(0)
+        assert.equal((await state()).jobs.length, 0)
+        const { snapshot } = await request(f.dir, { op: 'open' })
+        await request(f.dir, { op: 'wan', workspaceId: snapshot.workspaceId, epoch: snapshot.epoch, port: Number(peer.port) })
+        await page.locator('.dd-empty').getByRole('button', { name: '制作本集草片', exact: true }).waitFor()
+        await send('开始')
+        const wan = await confirmation()
+        assert.match(wan.message, /Wan 2.2/)
+        assert.match(wan.detail, /8 镜/)
+        assert.equal((await state()).jobs.length, 0)
+        assert.equal(peer.posts.length, 0)
+        await composer.press('Enter')
+        await choice(1)
+        await page.locator('.studioTaskCard').getByText(/第 1\/8 镜/).first().waitFor()
+        assert.equal(peer.posts.length, 1)
+        const running = await state()
+        assert.equal(running.jobs.find((job) => job.method === 'produce')?.phase, 'running')
+        assert.equal(running.jobs.find((job) => job.method === 'produce')?.media, undefined)
+        peer.behavior.completeNext = true
+        peer.complete.add(peer.posts[0])
+        const rough = page.getByRole('button', { name: '看草片', exact: true })
+        await rough.first().waitFor({ timeout: 100000 })
+        await rough.first().click()
+        await page.locator('.dd-stage video').waitFor()
+        const cut = await state()
+        assert.equal(cut.jobs.filter((job) => job.method === 'produce').length, 1)
+        assert.equal(peer.posts.length, 8)
+        const before = cut.jobs.find((job) => job.method === 'produce' && job.phase === 'ready')
+        assert(before?.media)
+        const asset = cut.assets.find((item) => item.id === before.media)
+        const file = join(f.dir, '.taichu-studios', 'videopack', 'media', `${asset.sha}.${asset.ext}`)
+        execFileSync('ffmpeg', ['-v', 'error', '-xerror', '-i', file, '-f', 'null', '-'])
+        assert.equal(asset.frames, 750)
+        assert.equal(asset.hasAudio, true)
+        await page.screenshot({ path: join(evidence, 'playing.png') })
+        await steps.getByRole('button', { name: /确认需求/ }).click()
+        assert.equal(await page.getByLabel('创作要求').inputValue(), brief)
+        await steps.getByRole('button', { name: /核对分镜/ }).click()
+        await page.getByLabel('画面与动作', { exact: true }).fill('邮差兔将信封放在窗边的木桌上。')
+        await page.keyboard.press('Meta+s')
+        await page.getByText('已保存', { exact: true }).waitFor()
+        assert.equal((await state()).revision, 2)
+        await steps.getByRole('button', { name: /制作与预览/ }).click()
+        assert.equal(await rough.count(), 1)
+        await rough.first().click()
+        await page.getByText('正在查看旧草片。可以按当前分镜重新制作。').waitFor()
+        await page.getByRole('button', { name: '制作本集草片', exact: true }).click()
+        assert.match((await confirmation()).detail, /8 镜/)
+        assert.equal(peer.posts.length, 8)
+        await choice(1)
+        await rough.nth(1).waitFor({ timeout: 100000 })
+        const revised = await state()
+        assert.equal(peer.posts.length, 9)
+        assert.equal(revised.jobs.filter((job) => job.method === 'produce' && job.phase === 'ready').length, 2)
+        assert(revised.assets.some((entry) => entry.id === before.media))
+        const after = revised.jobs.find((job) => job.method === 'produce' && job.base === 2 && job.phase === 'ready')
+        assert(after?.media)
+        assert.equal(revised.assets.find((entry) => entry.id === after.media)?.frames, 750)
+        assert(revised.project.episodes[0].shots.every((shot) => !shot.media))
+        assert.deepEqual(revised.project.episodes[0].shots.slice(1), saved.project.episodes[0].shots.slice(1))
+        assert.equal(requests.length, 2)
+        writeFileSync(join(evidence, 'flow-result.json'), JSON.stringify({
+          first: { job: before.id, frameCount: asset.frames, media: before.media, prompts: 8 },
+          changed: { job: after.id, media: after.media, prompts: peer.posts.length - 8 },
+        }, null, 2))
+      }
     } catch (error) {
       const page = await app.firstWindow()
-      console.log('失败现场', (await page.locator('body').innerText()).slice(-2800))
+      console.log('失败现场', (await page.locator('body').innerText()).slice(-3600))
+      console.log('制作状态', (await f.cli('studio', f.dir, 'videopack', '{"method":"state"}')).jobs.map(({ method, phase, detail }) => ({ method, phase, detail })), peer?.posts.length)
       await page.screenshot({ path: join(evidence, 'failed.png') }).catch(() => {})
       throw error
-    } finally { await app.close() }
+    } finally {
+      await app.evaluate(({ dialog }) => {
+        globalThis.roughAnswer?.({ response: 0, checkboxChecked: false })
+        dialog.showMessageBoxSync = () => 1
+      }).catch(() => {})
+      await app.close()
+    }
   })
 }

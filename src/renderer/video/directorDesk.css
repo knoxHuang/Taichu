@@ -1,11 +1,49 @@
 .dd {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
   flex: 1;
   background: #111516;
   --accent: #a2ebcb;
   --chosen: #9bf4ca17;
+}
+.dd-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.dd-steps button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  color: var(--sub);
+  font-size: var(--caption);
+}
+.dd-steps button span {
+  width: 1.25em;
+  text-align: center;
+  color: var(--accent);
+}
+.dd-steps button[aria-current='step'] {
+  color: var(--ink);
+  background: var(--chosen);
+}
+.dd-brief textarea {
+  width: min(100%, 650px);
+  min-height: 10em;
+  resize: vertical;
+}
+.dd-rough-options {
+  display: grid;
+  gap: 6px;
+}
+.dd-upgrade {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
 }
 .directorControls {
   display: grid;

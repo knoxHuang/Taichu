@@ -26,7 +26,10 @@ import {
   duration,
   fps,
   bindMedia,
+  generationInputs,
+  roughDraftIssue,
   timeline,
+  wanFrames,
   voiceOptions,
   uid,
   type Project,
@@ -466,6 +469,7 @@ async function execute(io: StudioIO, q: Brief, r: Run, plan: Planner, link?: Stu
     r.digest = hash(schema.parse(p))
     io.checkpoint!(r)
   }
+  const fixedRough = q.existingDraft && q.picture !== 'local'
   const step = async (key: string, method: string, task: StudioTask) => {
     const old = get().jobs.find(
       (j) =>
@@ -502,6 +506,29 @@ async function execute(io: StudioIO, q: Brief, r: Run, plan: Planner, link?: Stu
       fault('存在结果未知的外部任务，请先按原号核对。')
     }
     const submitted = get().jobs
+    if (fixedRough && !prior && (method === 'generate' || method === 'speech')) {
+      const roughs = new Set(submitted.flatMap((j) =>
+        j.method === 'produce' && j.target === q.episode &&
+        j.recipe?.request?.existingDraft === true && j.recipe.request.picture === q.picture
+          ? [j.id] : [],
+      ))
+      const matching = submitted.find((j) =>
+        j.parent && roughs.has(j.parent) && j.method === method &&
+        j.target === task.target && j.signature === task.signature &&
+        j.recipe?.inputs === task.recipe?.inputs &&
+        (j.phase === 'ready' || (j.external && j.phase === 'unknown')),
+      )
+      const reusable = matching?.phase === 'ready' ? matching : matching && submitted.find((j) =>
+        j.retryOf === matching.id && j.method === 'recover' && j.phase === 'ready' &&
+        j.target === task.target && j.recipe?.inputs === task.recipe?.inputs,
+      )
+      if (reusable?.media && get().assets.some((a) => a.id === reusable.media)) {
+        const job = await reuse(reusable)
+        r.steps[key] = job.id
+        r.trace.push({ action: '复用 ' + method, facts: job.id })
+        return job
+      }
+    }
     if (
       !prior &&
       submitted.some(
@@ -537,7 +564,6 @@ async function execute(io: StudioIO, q: Brief, r: Run, plan: Planner, link?: Stu
   const queue: NonNullable<Run['queue']> = (r.queue = [])
   const graph = schedule(io, queue, checkpoint)
   const sheet = (e: Episode) => e.name + ' · '
-  const fixedRough = q.existingDraft && q.picture !== 'local'
   const references = new Map<string, string>()
   async function picture(e: Episode, i: number, retry?: string) {
     const s = e.shots[i]
@@ -545,17 +571,31 @@ async function execute(io: StudioIO, q: Brief, r: Run, plan: Planner, link?: Stu
     if (s.media && get().assets.some((a) => a.id === s.media && a.kind === 'video')) return
     if (q.picture === 'wan' && s.frames > 126)
       fault('Wan 单镜最多 121 个源帧。请把超过 5.04 秒的镜头拆开再制作。')
-    io.progress(42 + Math.floor((i / e.shots.length) * 35), '制作画面 · ' + s.title)
+    const label = '第 ' + (i + 1) + '/' + e.shots.length + ' 镜 · ' + s.title
+    io.progress(42 + Math.floor((i / e.shots.length) * 35), '制作画面 · ' + label)
     if (q.picture === 'wan') {
-      const j = await perform('video-' + s.id + suffix, 'generate', {
+      const reference = s.reference ? 'shot' : 'none'
+      const inputs = generationInputs(p, s, reference)
+      // Keep the original request seed when resuming a pre-existing submission.
+      const submitted = fixedRough && get().jobs.find((j) =>
+        j.parent && r.runs.includes(j.parent) && j.method === 'generate' &&
+        j.target === s.id && j.recipe?.inputs === inputs,
+      )
+      const originalSeed = submitted ? submitted.recipe?.request?.seed : undefined
+      const seed = typeof originalSeed === 'number' ? originalSeed : parseInt(hash(
+        fixedRough ? ['saved-rough', e.id, s.id, inputs] : [r.runs[0], s.id, suffix],
+      ).slice(0, 8), 16)
+      const task = requestTask(plan, get(), 'generate', {
         episode: e.id,
         shot: s.id,
-        reference: s.reference ? 'shot' : 'none',
-        seed: parseInt(hash([r.runs[0], s.id, suffix]).slice(0, 8), 16),
+        reference,
+        seed,
         width: 448,
         steps: 20,
-        length: Math.min(121, Math.max(17, Math.ceil(((s.frames * 24) / 25 - 1) / 4) * 4 + 1)),
+        length: wanFrames(s),
       })
+      if (fixedRough) task.label = 'Wan · ' + label
+      const j = await step('video-' + s.id + suffix, 'generate', task)
       const file = get().assets.find((a) => a.id === j.media && a.kind === 'video')
       if (!file) fault('未取得可用的 Wan 视频回执。')
       Object.assign(s, bindMedia(file, s, j))
@@ -763,7 +803,7 @@ async function execute(io: StudioIO, q: Brief, r: Run, plan: Planner, link?: Stu
         label + '有声草片',
         prepare,
         async () => {
-          io.progress(33, '组装有声草片')
+          io.progress(33, fixedRough && q.picture === 'assets' ? '组装有声占位分镜' : '组装有声草片')
           const j = await perform('rough-' + e.id, 'render', {
             episode: e.id,
             draft: true,
@@ -1326,16 +1366,12 @@ export function production(
     fault('请重新选择已导入的逐镜首帧。')
   const { project: base, episode } = selected(state, q.episode)
   const fixedRough = q.existingDraft && q.picture !== 'local'
-  if (
-    q.existingDraft &&
-    (base.episodes.length !== 1 || !episode.shots.length || episode.shots.some((s) => s.locked) ||
-      (fixedRough ? episode.shots.length !== 3 : episode.shots.length > 8))
-  )
-    fault(fixedRough
-      ? '本次有声草片需要单集、三个未锁定的镜头。'
-      : '仅支持将单集、一至八个未锁定的镜头制作成有声草片。')
-  if (fixedRough && q.picture === 'wan' && episode.shots.some((s) => s.frames > 126))
-    fault('Wan 单镜最多 5.04 秒。请先缩短对应镜头。')
+  if (q.existingDraft) {
+    const issue = roughDraftIssue(episode, q.picture === 'wan' ? 'wan' : undefined)
+    if (issue) fault(issue)
+    if (q.picture === 'wan' && !state.services?.generation)
+      fault('本机 Wan 2.2 当前未就绪，请检查生成服务。')
+  }
   if (fixedRough && episode.shots.some((s) =>
     s.line && !s.voice && base.cast.some((c) => c.id === s.speaker && c.voice.startsWith('qwen:')),
   ))

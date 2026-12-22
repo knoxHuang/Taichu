@@ -16,6 +16,7 @@ import type {
   ThreadChange,
   Snapshot,
   EditorBridge,
+  StudioCreationProgress,
 } from '../shared/protocol.ts'
 import { chatSystem, chatPrompt } from './chatPrompt.ts'
 import type { skillLibrary } from './skills.ts'
@@ -107,6 +108,7 @@ export function conversations(
     signal: AbortSignal,
     stream: (delta: string) => void,
     view: EditorBridge,
+    onCreationProgress?: (progress: StudioCreationProgress) => void,
   ) {
     const s = snapshot()
     if (x.workspaceId !== s.workspaceId || x.epoch !== s.epoch || !validId(x.id)) fail('DENIED')
@@ -246,7 +248,7 @@ export function conversations(
       const found = await discovery.run(
         s, x, chatPrompt(history, x.text, x.files, context.preferences), view, attempt,
         (value) => (run.saved ? run.next?.output : run.first)?.onUsage(value),
-        run.first.append, plain(x) ? run.port : undefined,
+        run.first.append, plain(x) ? run.port : undefined, onCreationProgress,
       ).catch((error): typeof manualStop => {
         if (attempt.reason !== manualStop || codeOf(error) !== 'CANCELLED') throw error
         return manualStop

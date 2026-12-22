@@ -815,6 +815,7 @@ export function studios(
         projectId: p.saved && review.multiple && !reason ? randomUUID() : undefined,
         name: p.action + '_create',
         description: review.description,
+        confirmBrief: review.confirmBrief,
         reason,
         async prepare(text: string, previous: string | undefined, signal: AbortSignal) {
           const live = host.lookup(p.generation)

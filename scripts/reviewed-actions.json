@@ -6,7 +6,8 @@
     "create": {
       "description": "用户要求创建短剧、微短剧，或按具体规格完成短剧的全剧梗概、分集大纲、剧情分镜或草片时，提出可确认的短剧提案。保存由用户确认。只有作品类型时可调用，由动作追问故事设想。明确只聊天、讨论创意、评价例句或不建工程时，直接对话。默认竖屏。",
       "next": "produce",
-      "multiple": true
+      "multiple": true,
+      "confirmBrief": true
     },
     "draft": [
       {

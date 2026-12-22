@@ -113,7 +113,16 @@ async function send(page, text) {
   await input.fill(text)
   await input.press('Enter')
 }
+const scopeReview = (page) => page.getByRole('group', { name: '第 1 步：确认需求' })
 const review = (page) => page.getByRole('group', { name: '确认新建工程' })
+async function confirmBrief(w, text) {
+  const { page } = w
+  await scopeReview(page).getByText(text, { exact: true }).waitFor()
+  assert.equal(await review(page).count(), 0)
+  assert.equal((await w.read('videopack')).revision, 0)
+  await scopeReview(page).getByRole('button', { name: '确认需求' }).click()
+  await review(page).getByText('第 2 步：确认方案', { exact: true }).waitFor()
+}
 async function answer(page, text) {
   await page
     .locator('.messages article:not(.streaming) .answer')
@@ -133,6 +142,8 @@ test('video', async (t) => {
   const w = await session(t)
   const { page } = w
   await send(page, original)
+  await page.getByRole('status').filter({ hasText: /^正在理解需求$/u }).waitFor()
+  await confirmBrief(w, original)
   await review(page)
     .getByText(/9:16 · 25 fps · 3 镜/)
     .waitFor()
@@ -162,7 +173,9 @@ test('video', async (t) => {
 async function createForRough(w) {
   const { page } = w
   await w.captureProduction()
-  await send(page, original + '，先做一版有声草片。')
+  const text = original + '，先做一版有声草片。'
+  await send(page, text)
+  await confirmBrief(w, text)
   await review(page).getByText(/另行确认制作本机有声草片/).waitFor()
   assert.deepEqual((await w.read('videopack')).jobs, [])
   await review(page).getByRole('button', { name: '确认创建' }).click()
@@ -330,12 +343,29 @@ test('cancel and decline', async (t) => {
   await review(w.page).getByRole('button', { name: '拒绝' }).click()
   await answer(w.page, '未确认保存，工程未创建')
   assert.equal((await w.read('podcast')).revision, 0)
+
+  await send(w.page, original)
+  await scopeReview(w.page).getByRole('button', { name: '取消', exact: true }).click()
+  await answer(w.page, '未确认需求，已取消新建请求')
+  assert.equal((await w.read('videopack')).revision, 0)
+
+  const input = w.page.getByRole('textbox', { name: '对话消息', exact: true })
+  await send(w.page, original)
+  await scopeReview(w.page).getByRole('button', { name: '编辑需求' }).click()
+  await answer(w.page, '未确认需求，已取消新建请求')
+  assert.equal(await input.inputValue(), original)
+  assert.equal((await w.read('videopack')).revision, 0)
+  await input.press('Enter')
+  await confirmBrief(w, original)
+  await review(w.page).getByRole('button', { name: '拒绝' }).click()
+  await answer(w.page, '未确认保存，工程未创建')
   assert.equal((await w.read('videopack')).revision, 0)
   assert.equal(await w.page.locator('.studioSurface:visible').count(), 0)
 })
 test('existing and unavailable', async (t) => {
   const w = await session(t)
   await send(w.page, original)
+  await confirmBrief(w, original)
   await review(w.page).getByRole('button', { name: '确认创建' }).waitFor()
   // Another authorized caller saves before the confirmation. Its revision must survive.
   const sample = JSON.parse(

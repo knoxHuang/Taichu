@@ -17,13 +17,24 @@ export function chatEditorBridge(
   const finished = new AbortController()
   const live = () => !finished.signal.aborted && connected()
   let approved: string | undefined
+  let creation: 'brief' | 'confirmedBrief' | 'proposal' | undefined
   const view: EditorBridge = async (edit) => {
     if (!live() || x.op !== 'chat') return { error: 'CHANGED' }
     if (x.approval === 'chat') return { error: 'DENIED' }
-    if (edit.phase === 'create') {
+    if (edit.phase === 'creationBrief' || edit.phase === 'create') {
       if (approved || !x.discover || x.editor || edit.target !== x.workspaceId)
         return { error: 'DENIED' }
-      approved = 'create'
+      if (edit.phase === 'creationBrief') {
+        if (creation || edit.text !== x.text) return { error: 'DENIED' }
+        creation = 'brief'
+        const result = await dispatch(80000)
+        if (!live()) return { error: 'CHANGED' }
+        if ('approved' in result && result.approved === true) creation = 'confirmedBrief'
+        return result
+      }
+      if (creation !== (edit.confirmedBrief ? 'confirmedBrief' : undefined))
+        return { error: 'DENIED' }
+      creation = 'proposal'
       const result = await dispatch(80000)
       return live() ? result : { error: 'CHANGED' }
     }

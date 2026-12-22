@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { endpoint } from './endpoint.ts'
 import { requestTimeout, protocolVersion, catalogKey, codeOf, fail } from './protocol.ts'
-import type { Request, Save, SaveResult, Result, Snapshot, EditorBridge } from './protocol.ts'
+import type { Request, Save, SaveResult, Result, Snapshot, EditorBridge, StudioCreationProgress } from './protocol.ts'
 
 function launch(path: string, create: boolean, temporary = false) {
   const script = fileURLToPath(
@@ -53,6 +53,7 @@ export function createScratch(parent: string) {
 type RequestOptions = {
   summary?: boolean
   stream?: (delta: string) => void
+  creationProgress?: (progress: StudioCreationProgress) => void
   cached?: Snapshot
   view?: EditorBridge
   signal?: AbortSignal
@@ -62,7 +63,7 @@ function exchange(
   path: string,
   request: Request,
   events?: Updates,
-  { stream, cached, view, signal, summary }: RequestOptions = {},
+  { stream, creationProgress, cached, view, signal, summary }: RequestOptions = {},
 ) {
   if (signal?.aborted) fail('CANCELLED')
   const ep = endpoint(path)
@@ -125,12 +126,14 @@ function exchange(
           return
         }
         if (data.editor && request.op === 'chat') {
+          const phase = data.editor.phase
+          const creation = phase === 'create' || phase === 'creationBrief'
           if (
             !view ||
             request.approval === 'chat' ||
             (!plainMessage(request) && !request.picks?.includes('/tools')) ||
-            !['read', 'review', 'apply', 'create'].includes(data.editor.phase) ||
-            (data.editor.phase === 'create' && request.discover !== true)
+            !['read', 'review', 'apply', 'create', 'creationBrief'].includes(phase) ||
+            (creation && (request.discover !== true || !plainMessage(request)))
           ) {
             socket.destroy()
             return
@@ -141,6 +144,13 @@ function exchange(
                 socket.write(JSON.stringify({ id: data.id, reply }) + '\n')
             })
             .catch(() => socket.destroy())
+          continue
+        }
+        if (
+          request.op === 'chat' && request.discover === true &&
+          (data.creationProgress === 'preparing' || data.creationProgress === 'saving')
+        ) {
+          creationProgress?.(data.creationProgress)
           continue
         }
         if (typeof data.delta === 'string' && request.op === 'chat') {

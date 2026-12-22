@@ -159,6 +159,7 @@ export interface Desktop {
     request: ChatRequest | StopChat,
     stream?: (delta: string) => void,
     view?: (edit: EditorRequest, live: () => boolean) => Promise<EditorResult>,
+    creationProgress?: (progress: import('../shared/protocol.ts').StudioCreationProgress) => void,
   ): Promise<ChatResult>
   dirty(value: boolean): void
   refresh(): Promise<void>

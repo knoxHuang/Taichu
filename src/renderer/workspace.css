@@ -281,6 +281,23 @@
 .creationSummary {
   white-space: pre-wrap;
 }
+.studioDecision .creationActions {
+  flex-wrap: wrap;
+}
+.creationSteps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+  color: var(--sub);
+  font-size: var(--caption);
+}
+.creationSteps [aria-current='step'] {
+  color: var(--accent);
+  font-weight: 600;
+}
 .studioUndo {
   margin: 6px 0 0 24px;
   font-size: var(--caption);

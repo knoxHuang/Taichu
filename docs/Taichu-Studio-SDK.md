@@ -18,6 +18,10 @@
 
 后续兼容扩展应允许现有包按原声明运行，不扩大既有授权。删除或收窄已承诺的输入、改变结果含义、提高必需权限或破坏既有工程回读时，先提出新契约版本和迁移办法。保留 v1 标签及原验收样例，禁止用新预期覆盖旧基线。
 
+## Host 12 的需求确认
+
+受审新建入口可在 `scripts/reviewed-actions.json` 设置 `create.confirmBrief: true`。模型选中入口后，宿主展示原始需求。用户确认后才调用包准备提案，保存仍需要确认提案。退出或编辑需求时保留原工程状态。VideoPack release 12 使用这条路径。核对见[首次短剧流程实验](../experiments/pi/creation/flow.html)和[真实桌面走查](../experiments/pi/creation/series.mjs)。
+
 ## Host 11 的多工程
 
 VideoPack 的审核项 `create.multiple` 开放同一工作区的新建入口。首次保存沿用原工程库，新增短剧使用宿主生成的 `projectId`。工程模型和业务动作沿用各包实现。新增工程各自保存版本、素材、任务和创建会话。
@@ -171,6 +175,7 @@ TAICHU_PI_DIR=disabled npm --prefix "$out/app" start -- "$out/work"
 
 | 组合 | 支持范围 |
 |---|---|
+| Host 12 | 支持审核项选择需求确认。VideoPack release 12 使用该扩展。 |
 | Host 11 | 支持显式工程 ID 和按审核项创建多部作品。VideoPack release 11 使用该扩展。 |
 | Host 10 | 支持文字路线的新建提案和本机视频模型设置。VideoPack release 8 使用该扩展。 |
 | Host 9 | 可在统一对话中提交 Studio 委托并阅读关联任务。VideoPack release 7 使用该扩展。 |

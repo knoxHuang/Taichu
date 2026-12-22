@@ -106,11 +106,13 @@ export type ToolRequest = { workspaceId: string; epoch: string; accessKey?: stri
 )
 export type EditorRequest = { target: string } & (
   | { phase: 'read' }
-  | { phase: 'create'; summary: string }
+  | { phase: 'creationBrief'; title: string; text: string; previous?: string }
+  | { phase: 'create'; summary: string; confirmedBrief?: true }
   | { phase: 'review' | 'apply'; change: Adjustment; summary: string }
 )
 export type EditorResult =
   | { approved: true }
+  | { editBrief: true }
   | { reading: Adjustment }
   | { error: 'CHANGED' | 'DENIED' | 'UNKNOWN' }
 export type EditorBridge = (request: EditorRequest, signal?: AbortSignal) => Promise<EditorResult>
@@ -262,6 +264,7 @@ export function catalogKey(s: Snapshot) {
     ? undefined
     : JSON.stringify([s.workspaceId, s.epoch, s.catalogRevision])
 }
+export type StudioCreationProgress = 'preparing' | 'saving'
 export type StudioCreationNext = Pick<StudioCall, 'method' | 'args'> & { base: number }
 export type Result = {
   libraryResult?: LibraryResult
