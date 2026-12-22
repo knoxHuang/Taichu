@@ -507,6 +507,10 @@ test('shortcuts: narrow viewport, search, cursor insertion, menus', async (t) =>
     assert(info && info.x + info.width === composer.x + composer.width)
     await page.keyboard.press('Escape')
     await approval.click()
+    // The popover becomes visible before its toggle event positions it.
+    await page.waitForFunction(() =>
+      !!document.querySelector<HTMLElement>('.approvalPanel:popover-open')?.style.left,
+    )
     const policy = await page.locator('.approvalPanel:popover-open').boundingBox()
     assert(policy && policy.x === composer.x)
     await page.keyboard.press('Escape')

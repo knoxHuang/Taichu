@@ -1279,6 +1279,8 @@ test('VideoPack desktop: declining a local job sends nothing, comparing and adop
     await page.locator('.composer .ruleButton[data-mode=full]').waitFor()
     await dialogs(false)
     await projectLink.click()
+    await page.getByTitle('《雨后的车站》 · 第 01 集').waitFor()
+    assert.equal(await chatInput.inputValue(), '')
     await hit('专注模式')
     assert.equal(await back.count(), 0)
     await hit('退出专注')

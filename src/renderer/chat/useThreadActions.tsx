@@ -16,9 +16,10 @@ type Props = {
   show: (name: ThreadModal | null) => void
   run: (task: () => Promise<void>) => Promise<void>
   warn: (message: string) => void
+  openChat: (id: string) => void
 }
 
-export function useThreadActions({ chat, owner, busy, modal, show, run, warn }: Props) {
+export function useThreadActions({ chat, owner, busy, modal, show, run, warn, openChat }: Props) {
   const [editing, setEditing] = useState<Required<Thread>>()
   const [deletion, setDeletion] = useState<{
     title: string
@@ -37,7 +38,7 @@ export function useThreadActions({ chat, owner, busy, modal, show, run, warn }: 
       } else if (action === 'restore') {
         chat.select(thread, scope(target))
       } else if (action === 'archive') {
-        if (chat.thread === thread) chat.select(crypto.randomUUID())
+        if (chat.thread === thread) chat.resetThread()
       } else show(null)
     })
   }
@@ -50,7 +51,7 @@ export function useThreadActions({ chat, owner, busy, modal, show, run, warn }: 
   ) {
     if (busy) return
     if (!last) {
-      chat.select(id)
+      openChat(id)
       show('放弃草稿')
       return
     }

@@ -67,7 +67,7 @@ export function conversations(
         checking = false
         stream(text)
       },
-      save(result: string | typeof manualStop, tags: string[] = []) {
+      save(result: string | typeof manualStop, tags: string[] = [], createdStudio?: string) {
         const stopped = result === manualStop
         const reply = stopped ? text : result
         if (stopped) {
@@ -92,7 +92,7 @@ export function conversations(
           files: x.files.map((f) => f.name),
           ...(x.plan ? { plan: true as const } : {}),
           ...(tags.length ? { tags } : {}),
-        })
+        }, createdStudio)
         if (reading) usage.set(x.thread, { ...reading, turn: x.id })
         else usage.delete(x.thread)
         published()
@@ -260,12 +260,12 @@ export function conversations(
           run.next.output.save(reply)
           run.next.resolve()
         } else {
-          run.first.save(reply, context.tags)
+          run.first.save(reply, context.tags, created?.createdStudio?.id)
         }
         if (created?.question && reply !== manualStop) discovery.remember(x.thread, created.question)
         return {
           modelResponded: true as const,
-          createdStudio: created?.createdStudio,
+          createdStudio: created?.createdStudio?.generation,
           studioNext: attempt.aborted ? undefined : created?.studioNext,
         }
       }

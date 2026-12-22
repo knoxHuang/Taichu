@@ -76,6 +76,13 @@ const empty: Input = { text: '', files: [], picks: [] }
 const summaryPrompt = '整理当前对话摘要'
 const hasDraft = (d: Input) => !!(d.text || d.files.length || d.picks.length || d.plan)
 
+function emptyStudioThread(studio: string, archived: Set<string>) {
+  const base = 'studio/' + studio
+  let thread = base
+  for (let i = 2; archived.has(thread); i++) thread = base + '-' + i
+  return thread
+}
+
 export function useChat(
   s: Snapshot | undefined,
   approval: Approval | undefined,
@@ -87,9 +94,11 @@ export function useChat(
   review: (offer: Offer, text: string) => void,
   creation?: Pending['creation'],
   director?: StudioConversation,
+  project?: string,
 ) {
   const studio = useStudioSelection()
   const key = scope(s)
+  const selectionKey = project ? JSON.stringify([key, project]) : key
   const [selection, setSelection] = useState<Record<string, string>>({})
   const [inputs, setInputs] = useState<Record<string, Input>>({})
   const drafts = useRef(inputs)
@@ -98,8 +107,17 @@ export function useChat(
   const [, redraw] = useReducer((v: number) => v + 1, 0)
   const [held, setHeld] = useState<Record<string, Input[]>>({})
   const initial = useMemo(() => crypto.randomUUID(), [key])
-  const thread = selection[key] ?? initial
   const archived = useMemo(() => new Set(s?.archivedThreads), [s?.archivedThreads])
+  const chosenThread = selection[selectionKey]
+  const origin = director?.origin
+  const previousCreation = origin && s?.turns?.some((turn) => turn.id === origin.after && turn.thread === origin.thread)
+    ? origin.thread
+    : undefined
+  const links = s?.studioThreads
+  const linked = project && links && Object.hasOwn(links, project) ? links[project] : undefined
+  const thread = project
+    ? [chosenThread, linked, previousCreation].find((id) => id && !archived.has(id)) ?? emptyStudioThread(project, archived)
+    : chosenThread ?? initial
   const isArchived = !!thread && archived.has(thread)
   const inputKey = JSON.stringify([key, thread])
   const bindingId = useMemo(
@@ -141,8 +159,8 @@ export function useChat(
   const codex = s?.agent?.name === 'Codex'
   useLayoutEffect(() => {
     if (!s?.agent) return
-    const previous = lastAgent.current.get(key)
-    lastAgent.current.set(key, codex)
+    const previous = lastAgent.current.get(selectionKey)
+    lastAgent.current.set(selectionKey, codex)
     if (previous === undefined || previous === codex || !turns.length) return
     const next = crypto.randomUUID()
     const draft = drafts.current[inputKey]
@@ -151,7 +169,7 @@ export function useChat(
       put(inputKey, empty)
     }
     select(next)
-  }, [key, codex, !!s?.agent])
+  }, [selectionKey, codex, !!s?.agent])
   const history = useMemo(() => recentHistory(turns), [turns])
   const completed = useMemo(() => new Set(turns.map((t) => t.id)), [turns])
   const [pending, ...queued] = batch?.jobs.filter((job) => !completed.has(job.id)) ?? []
@@ -170,8 +188,16 @@ export function useChat(
     if (hasDraft(d)) addDraft(k, d.text || d.files[0]?.name || d.picks[0]?.label || '计划模式')
   for (const [k, q] of batches.current) if (q.jobs[0]) addDraft(k, q.jobs[0].text)
   for (const [k, items] of Object.entries(held)) if (items[0]) addDraft(k, items[0].text)
-  function select(id: string, owner = key) {
+  function select(id: string, owner = selectionKey) {
     setSelection((all) => ({ ...all, [owner]: id }))
+  }
+  function resetThread() {
+    if (!project) return select(crypto.randomUUID())
+    setSelection((all) => {
+      const next = { ...all }
+      delete next[selectionKey]
+      return next
+    })
   }
   function put(k: string, d: Input) {
     const next = { ...drafts.current }
@@ -193,7 +219,7 @@ export function useChat(
     plan = input.plan,
     picks = input.picks,
   ) {
-    if (!selection[key]) select(thread)
+    if (!project && !chosenThread) select(thread)
     put(inputKey, { text, files, error, retry, plan, picks })
   }
   function add(files: File[]) {
@@ -581,6 +607,7 @@ export function useChat(
     held: held[inputKey] ?? [],
     restore,
     select,
+    resetThread,
     edit,
     send,
     revise,

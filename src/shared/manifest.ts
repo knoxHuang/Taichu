@@ -59,6 +59,10 @@ export function parse(raw: string): Manifest {
       ids.add(turn.id)
     }
   }
+  if (m.studioThreads !== undefined && (
+    !m.studioThreads || typeof m.studioThreads !== 'object' || Array.isArray(m.studioThreads) ||
+    Object.entries(m.studioThreads).some(([studio, thread]) => !validId(studio) || !validId(thread))
+  )) fail('INVALID')
   if (m.threadMeta !== undefined) {
     const threads = new Set(m.turns?.map((t: ChatTurn) => t.thread))
     if (

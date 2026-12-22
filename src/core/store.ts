@@ -118,8 +118,9 @@ export function workspace(directory: string, create: boolean) {
     const next = { ...data, tool }
     commit(next)
   }
-  function appendTurn(turn: ChatTurn) {
+  function appendTurn(turn: ChatTurn, createdStudio?: string) {
     const next = { ...data, turns: [...(data.turns ?? []), turn] }
+    if (createdStudio) next.studioThreads = { ...data.studioThreads, [createdStudio]: turn.thread }
     commit(next)
   }
   function recordOutcome(id: string, line: string) {
@@ -168,7 +169,10 @@ export function workspace(directory: string, create: boolean) {
     if (x.action === 'archive') lastArchive = Math.max(Date.now(), lastArchive + 1)
     const archivedAt = { ...data.archivedAt, [x.thread]: new Date(lastArchive).toISOString() }
     if (x.action !== 'archive') delete archivedAt[x.thread]
-    const next = { ...data, turns, threadMeta, archivedThreads: [...ids], archivedAt }
+    const studioThreads = x.action === 'delete' && data.studioThreads
+      ? Object.fromEntries(Object.entries(data.studioThreads).filter(([, thread]) => thread !== x.thread))
+      : data.studioThreads
+    const next = { ...data, turns, threadMeta, archivedThreads: [...ids], archivedAt, studioThreads }
     commit(next)
   }
   return { snapshot, save, cancel, publish, setTool, appendTurn, recordOutcome, changeThread }

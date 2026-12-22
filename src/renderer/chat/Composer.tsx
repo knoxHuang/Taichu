@@ -37,6 +37,7 @@ type Props = {
   settings: () => void
   discard: () => void
   studioControls?: import('react').ReactNode
+  studioContext?: string
 }
 export function Composer({
   chat,
@@ -49,6 +50,7 @@ export function Composer({
   newChat,
   settings,
   studioControls,
+  studioContext,
 }: Props) {
   const { state, models, agents } = connection
   const s = state.snapshot
@@ -202,6 +204,7 @@ export function Composer({
             ))}
         </div>
       )}
+      {studioContext && <small className="studioChatScope cut" title={studioContext}>{studioContext}</small>}
       {studioControls}
       <div className="composeBlock">
         <ComposerBar

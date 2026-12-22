@@ -329,6 +329,7 @@ function App() {
         }
       : undefined,
     director,
+    tab === 'studio' ? studioId || undefined : undefined,
   )
   const prefill = useRef<(text: string, onlyIfEmpty?: boolean) => boolean>(() => false)
   useLayoutEffect(() => {
@@ -357,7 +358,7 @@ function App() {
       if (result.error) warn(result.error)
     },
   }), [state.approval, state.online, s?.approvalSupported, switching])
-  const threads = useThreadActions({ chat, owner: s, busy, modal, show, run, warn })
+  const threads = useThreadActions({ chat, owner: s, busy, modal, show, run, warn, openChat })
   function discuss(note: string) {
     const draft = [chat.input.text, note].filter(Boolean).join('\n')
     if (busy || draft.length > 4000) return false
@@ -488,10 +489,12 @@ function App() {
   const directorHistory = directorLog.filter((item) =>
     item.conversation?.thread !== chat.thread && item !== recentProjectJob,
   )
-  const hasMessages = (chatEntry && !!(chat.turns.length || chat.pending)) ||
+  const hasMessages = ((chatEntry || studioChat) && !!(chat.turns.length || chat.pending)) ||
     !!(directorItems.length || directorHistory.length)
   const welcome = tab === 'home' && !hasMessages
-  const title = chat.threads.find((t) => t.id === chat.thread)?.title ?? '新对话'
+  const title = inStudio
+    ? activeStudio?.title ?? '项目对话'
+    : chat.threads.find((t) => t.id === chat.thread)?.title ?? '新对话'
   const pageName =
     tab === 'home' && hasMessages ? '对话' : inStudio ? activeStudio?.provider.title : pages[tab]
   useLayoutEffect(() => setFocused(false), [key, tab, target, focus, studioId])
@@ -709,10 +712,13 @@ function App() {
   }
   function openChat(id?: string) {
     if (busy) return
-    chat.select(id ?? crypto.randomUUID())
     if (id && director?.items.some((item) => item.conversation?.thread === id)) {
+      chat.select(id)
       openStudioConversation()
-    } else focusInput()
+    } else {
+      chat.select(id ?? crypto.randomUUID(), key)
+      focusInput()
+    }
     if (!id && !hidden) setSidebar('open')
   }
   const canvas = s?.pi
@@ -809,6 +815,7 @@ function App() {
       busy={busy}
       editor={editor}
       studioControls={chat.studio.selection ? undefined : director?.controls}
+      studioContext={director?.contextLabel}
       newChat={() => openChat()}
       settings={() => settings('general')}
       manage={manage}
@@ -1586,7 +1593,7 @@ function App() {
                           <div className="bar">
                             <Mark />
                             <strong className="cut" title={title}>
-                              {hasMessages ? title : '太初对话'}
+                              {hasMessages || inStudio ? title : '太初对话'}
                             </strong>
                             <div className="grow" />
                             {studioChat ? (
@@ -1605,7 +1612,10 @@ function App() {
                               className="icon"
                               title="展开对话"
                               aria-label="展开对话"
-                              onClick={home}
+                              onClick={() => {
+                                if (inStudio) chat.select(chat.thread, key)
+                                home()
+                              }}
                             >
                               <ArrowUpRight />
                             </button>
@@ -1622,7 +1632,9 @@ function App() {
                                 ? chat.selected
                                   ? '可以查询当前读数，或描述想做的调整。修改前会请你确认。'
                                   : director
-                                    ? '选择当前集或镜头，在这里委托导演。'
+                                    ? director.ready || s?.nativeTools
+                                      ? '选择当前集或镜头，在这里委托导演。'
+                                      : '在这里讨论当前短剧。'
                                     : '在这里继续对话。关联选区后可调整草稿。'
                                 : '点击画布标注位置，或在这里描述要调整的细节。'}
                             </div>

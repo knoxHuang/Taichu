@@ -24,6 +24,8 @@ export type StudioConversationItem = {
 }
 export type StudioConversation = {
   label: string
+  contextLabel?: string
+  origin?: StudioConversationRef
   attached: boolean
   ready: boolean
   controls: ReactNode

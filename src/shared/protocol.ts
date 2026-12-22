@@ -183,6 +183,7 @@ export type Manifest = {
   revision: number
   history: Receipt[]
   turns?: ChatTurn[]
+  studioThreads?: Record<string, string>
   threadMeta?: Record<string, ThreadMeta>
   archivedThreads?: string[]
   archivedAt?: Record<string, string>

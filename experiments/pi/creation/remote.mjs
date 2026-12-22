@@ -21,6 +21,7 @@ const createOnly = process.env.TAICHU_CREATION_ONLY === '1'
 const creationBrief = createOnly ? '帮我创建一个卡通短剧，题材你来决定' : brief
 const invalidProposal = '请从能力目录选择一个不存在的创作入口。'
 const existingProject = '再创建一部关于雨夜等车的短剧。'
+const unrelated = '请用一句话描述我桌上的蓝色书签。'
 const shots = [
   { action: '小狐狸戴着黄围巾在车站等车。', prompt: 'A small fox waiting at a bus stop in rain.', line: '' },
   { action: '车灯照亮水洼。', prompt: 'A puddle reflecting a pair of warm headlights.', line: '' },
@@ -49,7 +50,7 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
         const action = !route ? undefined : user.endsWith(invalidProposal) ? 'unknown_create'
           : user.endsWith(existingProject) ? 'explain_unavailable'
           : user.endsWith(creationBrief) ? 'video_create' : undefined
-        if (route && user.endsWith(existingProject)) {
+        if (route && (user.endsWith(existingProject) || user.endsWith(unrelated))) {
           assert.match(system, /已有工程/)
           assert.doesNotMatch(system, /video_create/)
         } else if (route) assert.match(system, /video_create/)
@@ -155,13 +156,35 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
     assert.equal(saved.jobs.length, 0)
     const origin = f.manifest().turns.at(-1)
     assert.equal(origin.text, creationBrief)
+    assert.equal(f.manifest().studioThreads?.videopack, origin.thread)
     if (createOnly) {
       assert.equal(await app.evaluate(() => !!globalThis.productionQuestion), false)
       const stage = page.locator('.dd-empty:visible')
       await stage.getByRole('heading', { name: '分镜已保存' }).waitFor()
       await page.screenshot({ path: join(evidence, 'first-draft.png') })
+      const openStudio = async () => {
+        const link = page.locator('aside .capLinks').getByText('短剧制作', { exact: true })
+        if (!(await link.isVisible())) await page.getByRole('button', { name: '展开侧栏', exact: true }).click()
+        await link.click()
+      }
+      const projectLog = page.getByRole('log', { name: '对话记录' })
       await page.getByRole('button', { name: '新对话', exact: true }).click()
-      await page.locator('aside .capLinks').getByText('短剧制作', { exact: true }).click()
+      await composer.fill(unrelated)
+      await composer.press('Enter')
+      await answers.first().waitFor()
+      await openStudio()
+      await projectLog.getByText(/已创建并保存短剧制作工程/).waitFor()
+      assert.equal(await projectLog.getByText(unrelated, { exact: true }).count(), 0)
+      await page.getByTitle(`《${saved.project.name}》 · 第 01 集`).waitFor()
+      await page.locator('.assistant .bar').getByText(saved.project.name, { exact: true }).waitFor()
+      await page.screenshot({ path: join(evidence, 'project-conversation.png') })
+      await page.getByRole('button', { name: '首页', exact: true }).click()
+      await projectLog.getByText(unrelated, { exact: true }).waitFor()
+      await page.reload()
+      await page.locator('.online').waitFor()
+      await openStudio()
+      await projectLog.getByText(/已创建并保存短剧制作工程/).waitFor()
+      assert.equal(await projectLog.getByText(unrelated, { exact: true }).count(), 0)
       const start = stage.getByRole('button', { name: '制作占位草片', exact: true })
       await start.click()
       assert.match((await productionPrompt()).detail, /占位/)
@@ -199,7 +222,8 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
       await answers.getByText(/当前无法新建.*已有工程/).waitFor()
       assert.deepEqual(await state(), latest)
       assert.deepEqual(prompts, [
-        '普通对话', 'unknown_create', 'video_create', '分镜', 'video_create', '分镜', 'explain_unavailable',
+        '普通对话', 'unknown_create', 'video_create', '分镜', 'video_create', '分镜',
+        ...(createOnly ? ['普通对话'] : []), 'explain_unavailable',
       ])
     }
     fs.writeFileSync(join(evidence, 'result.json'), JSON.stringify({ live, modelId, prompts, probe, origin: origin.id, result: result.id }, null, 2) + '\n')

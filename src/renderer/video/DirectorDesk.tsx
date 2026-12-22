@@ -1021,6 +1021,8 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
   )
   useLayoutEffect(() => conversation?.register({
     label: assistantView ? assistant.label : targetLabel,
+    contextLabel: `《${p.name}》 · ${e.name}`,
+    origin: state.jobs.find((job) => job.conversation?.attached)?.conversation,
     attached: attached && !textOnly,
     ready: !locked && !!state.services?.model && (!assistantView || assistant.ready),
     controls,

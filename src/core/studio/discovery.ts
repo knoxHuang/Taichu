@@ -70,7 +70,7 @@ function proposalStream(append: (text: string) => void) {
 type Question = { parent: string; scope: string; text: string; owner?: string; expires: number }
 type Decision = {
   reply: string
-  createdStudio?: string
+  createdStudio?: Pick<StudioProvider, 'id' | 'generation'>
   studioNext?: StudioCreationNext
   question?: Question
 }
@@ -201,7 +201,7 @@ export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () =>
         trace('saved')
         result = {
           reply: '已创建并保存' + provider.title + '工程。\n\n' + prepared.summary,
-          createdStudio: provider.generation,
+          createdStudio: { id: provider.id, generation: provider.generation },
           studioNext: prepared.next && { ...prepared.next, base: saved.revision },
         }
         return { status: 'saved', revision: saved.revision, summary: prepared.summary }
