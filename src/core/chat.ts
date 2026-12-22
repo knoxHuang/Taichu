@@ -242,16 +242,31 @@ export function conversations(
     try {
       const prior = questions.take(x)
       const found = await discovery.run(
-        s, x, chatPrompt(history, x.text, x.files, context.preferences), view, attempt, run.first.onUsage,
-      )
-      if (found && 'reply' in found) {
-        if (attempt.aborted && !found.createdStudio) fail('CANCELLED')
-        run.first.save(found.reply, context.tags)
-        if (found.question) discovery.remember(x.thread, found.question)
+        s, x, chatPrompt(history, x.text, x.files, context.preferences), view, attempt,
+        (value) => (run.saved ? run.next?.output : run.first)?.onUsage(value),
+        run.first.append, plain(x) ? run.port : undefined,
+      ).catch((error): typeof manualStop => {
+        if (attempt.reason !== manualStop || codeOf(error) !== 'CANCELLED') throw error
+        return manualStop
+      })
+      if (found === manualStop || (found && 'reply' in found)) {
+        const created = typeof found === 'object' ? found : undefined
+        if (attempt.aborted && !created?.createdStudio &&
+          (s.nativeTools || attempt.reason !== manualStop || signal.aborted)) fail('CANCELLED')
+        const reply = found === manualStop || (attempt.aborted && !created?.createdStudio)
+          ? manualStop
+          : found.reply
+        if (run.saved && run.next) {
+          run.next.output.save(reply)
+          run.next.resolve()
+        } else {
+          run.first.save(reply, context.tags)
+        }
+        if (created?.question && reply !== manualStop) discovery.remember(x.thread, created.question)
         return {
           modelResponded: true as const,
-          createdStudio: found.createdStudio,
-          studioNext: attempt.aborted ? undefined : found.studioNext,
+          createdStudio: created?.createdStudio,
+          studioNext: attempt.aborted ? undefined : created?.studioNext,
         }
       }
       const unavailable = found?.unavailable

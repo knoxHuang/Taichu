@@ -15,7 +15,10 @@ const evidence = fs.mkdtempSync('/private/tmp/taichu-remote-creation-')
 const pi = process.env.TAICHU_PI_DIR || join(homedir(), '.taichu/local-ai/pi')
 const live = process.env.TAICHU_CREATION_SOL === '1'
 const modelId = live ? 'codex/gpt-6.2-sol' : 'codex/controlled'
-const brief = '帮我实际创建一部名叫《雨夜末班车》的短剧。小狐狸在雨夜等车，车灯照亮水洼，它抬头看到末班车。只在最后一镜讲一句「车来了」。先做一版有声草片。'
+const brief = '「帮我创建一部定格玩偶风的《雨夜末班车》，小狐狸戴着黄围巾在雨夜等车，用三镜讲完，先做一版有声草片。'
+const discussion = brief + '」这句够清楚吗？只讨论场景，不要新建。'
+const invalidProposal = '请从能力目录选择一个不存在的创作入口。'
+const existingProject = '再创建一部关于雨夜等车的短剧。'
 const shots = [
   { action: '小狐狸戴着黄围巾在车站等车。', prompt: 'A small fox waiting at a bus stop in rain.', line: '' },
   { action: '车灯照亮水洼。', prompt: 'A puddle reflecting a pair of warm headlights.', line: '' },
@@ -35,18 +38,30 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
         const chunks = []
         for await (const chunk of req) chunks.push(chunk)
         const payload = JSON.parse(Buffer.concat(chunks).toString())
-        const system = payload.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n')
+        const flatten = (content) => typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join('')
+        const system = payload.messages.filter((m) => m.role === 'system').map((m) => flatten(m.content)).join('\n')
         assert(!payload.tools?.length)
-        const route = system.includes('已审核入口')
-        const draft = system.includes('恰好三项') && !route
-        prompts.push(route ? '选择' : draft ? '分镜' : '普通对话')
-        const content = route ? '{"action":"video_create"}' : draft
-          ? JSON.stringify({ title: '雨夜末班车', style: '定格玩偶', shots })
+        const route = system.includes('工作区已审核的创作入口')
+        const draft = system.includes('恰好三项')
+        const user = flatten(payload.messages.findLast((m) => m.role === 'user')?.content).trimEnd()
+        const action = !route ? undefined : user.endsWith(invalidProposal) ? 'unknown_create'
+          : user.endsWith(existingProject) ? 'explain_unavailable'
+          : user.endsWith(brief) ? 'video_create' : undefined
+        if (route && user.endsWith(existingProject)) {
+          assert.match(system, /已有工程/)
+          assert.doesNotMatch(system, /video_create/)
+        } else if (route) assert.match(system, /video_create/)
+        prompts.push(action ?? (draft ? '分镜' : '普通对话'))
+        const content = action ? 'TAICHU_ACTION ' + JSON.stringify({ action }) : draft
+          ? JSON.stringify({ title: '雨夜末班车', style: '定格玩偶', shots, makeDraft: true })
           : '雨声由远到近。'
         res.writeHead(200, { 'Content-Type': 'text/event-stream' })
-        res.end('data: ' + JSON.stringify({ id: 'draft', object: 'chat.completion.chunk',
-          model: payload.model, choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason: 'stop' }],
-        }) + '\n\ndata: [DONE]\n\n')
+        const chunksOfText = action ? [content.slice(0, 4), content.slice(4, 14), content.slice(14)] : [content]
+        res.end(chunksOfText.map((chunk, i) => 'data: ' + JSON.stringify({
+          id: 'draft', object: 'chat.completion.chunk', model: payload.model,
+          choices: [{ index: 0, delta: { role: 'assistant', content: chunk },
+            finish_reason: i === chunksOfText.length - 1 ? 'stop' : null }],
+        }) + '\n\n').join('') + 'data: [DONE]\n\n')
       } catch { res.writeHead(500).end() }
     })
     peer.listen(0, '127.0.0.1')
@@ -80,11 +95,20 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
     assert.equal(open.nativeTools, undefined)
     const state = () => f.cli('studio', f.dir, 'videopack', '{"method":"state"}')
     const composer = page.getByRole('textbox', { name: '对话消息', exact: true })
+    const answers = page.locator('.messages article:not(.streaming) .answer')
+    await composer.fill(discussion)
+    await composer.press('Enter')
+    if (live) await answers.first().waitFor()
+    else await answers.getByText('雨声由远到近。', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('group', { name: '确认新建工程' }).count(), 0)
+    assert.equal((await state()).revision, 0)
+    assert.equal(f.manifest().turns.at(-1).text, discussion)
     if (!live) {
-      await composer.fill('我们只讨论雨夜短剧的环境声。')
-      await composer.press('Enter')
-      await page.locator('.messages article:not(.streaming) .answer').getByText('雨声由远到近。', { exact: true }).waitFor()
       assert.deepEqual(prompts, ['普通对话'])
+      await composer.fill(invalidProposal)
+      await composer.press('Enter')
+      await answers.getByText(/当前没有匹配的新建入口/).waitFor()
+      assert.deepEqual(prompts, ['普通对话', 'unknown_create'])
       assert.equal((await state()).revision, 0)
     }
     await app.evaluate(({ dialog }) => {
@@ -99,6 +123,7 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
     await composer.press('Enter')
     const review = page.getByRole('group', { name: '确认新建工程' })
     await review.getByText(/25 fps/).waitFor()
+    assert(!((await page.locator('.messages').innerText()).includes('TAICHU_ACTION')))
     assert.equal((await state()).revision, 0)
     if (!live) {
       await review.getByRole('button', { name: '拒绝', exact: true }).click()
@@ -115,8 +140,11 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
     const saved = await state()
     assert.equal(saved.revision, 1)
     assert.equal(saved.project.episodes[0].shots.length, 3)
+    assert(saved.project.episodes[0].shots.some((shot) => shot.line))
+    assert.equal(saved.project.idea, brief)
     assert.equal(saved.jobs.length, 0)
     const origin = f.manifest().turns.at(-1)
+    assert.equal(origin.text, brief)
     let question
     for (let i = 0; i < 40 && !question; i++) {
       question = await app.evaluate(() => globalThis.productionQuestion)
@@ -132,7 +160,6 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
     assert.deepEqual(result.conversation, { thread: origin.thread, after: origin.id, attached: true })
     assert.deepEqual(latest.project, saved.project)
     assert.equal(latest.revision, 1)
-    if (!live) assert.deepEqual(prompts, ['普通对话', '选择', '分镜', '选择', '分镜'])
     const output = latest.assets.find((asset) => asset.id === result.media)
     const path = join(evidence, 'rough.mp4')
     fs.copyFileSync(join(f.dir, '.taichu-studios/videopack/media', output.sha + '.' + output.ext), path)
@@ -142,6 +169,16 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
     await task.getByRole('button', { name: '看草片', exact: true }).click()
     await page.locator('.dd-stage video').first().waitFor()
     await page.screenshot({ path: join(evidence, 'rough.png') })
+    if (!live) {
+      await page.getByRole('button', { name: '新对话', exact: true }).click()
+      await composer.fill(existingProject)
+      await composer.press('Enter')
+      await answers.getByText(/当前无法新建.*已有工程/).waitFor()
+      assert.deepEqual(await state(), latest)
+      assert.deepEqual(prompts, [
+        '普通对话', 'unknown_create', 'video_create', '分镜', 'video_create', '分镜', 'explain_unavailable',
+      ])
+    }
     fs.writeFileSync(join(evidence, 'result.json'), JSON.stringify({ live, modelId, prompts, probe, origin: origin.id, result: result.id }, null, 2) + '\n')
   } catch (error) {
     const page = await app.firstWindow()

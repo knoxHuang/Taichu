@@ -28,34 +28,36 @@ const remoteDraft = z.strictObject({
   title: shortText(100).min(1),
   style: shortText(80).min(1),
   shots: z.array(remoteShot).length(3),
+  makeDraft: z.boolean(),
 })
-const roughRequest = /^(?:(?:并且?|然后|接着|再|先|直接|同时|请|帮我|继续|也)\s*)*(?:制作|做|生成|出|合成|给我|来)\s*(?:一?[版份个])?\s*(?:(?:本机|动态|有声|占位|Wan)\s*)*(?:草片|粗剪|有声分镜)(?:吧|给我看看)?$/iu
-const englishRoughRequest = /^(?:please\s+)?(?:make|create|render|generate)\s+(?:(?:a|the)\s+)?(?:rough cut|animatic)(?:\s+please)?$/iu
-const isRoughRequest = (part: string) => roughRequest.test(part) || englishRoughRequest.test(part)
-const roughClauses = (value: string) => clauses(value).flatMap((part) =>
-  part.split(/(?:并且?|然后|接着|再|同时)(?=\s*(?:先|直接|请|帮我|制作|做|生成|出|合成|给我|来))|\s+(?:and|then)\s+(?=(?:please|make|create|render|generate)\b)/iu),
-).map((part) => part.trim())
-const roughDenial = /只(?:想|要|需|打算)?(?:新建|创建|讨论)|(?:不要|不用|暂不|先不|暂时不|别|不必).{0,12}(?:草片|粗剪|制作|有声分镜)|\b(?:don't|do not|without|no)\b.{0,35}(?:rough cut|animatic)/iu
-function wantsRemoteDraft(text: string) {
-  return !roughDenial.test(text) && roughClauses(text).some(isRoughRequest)
-}
+const remoteProposal = z.union([remoteDraft, z.strictObject({ question: shortText(240).min(1) })])
 
 export const create: NonNullable<StudioPack['create']> = async (
   text, { ask, previous, remote, services },
 ) => {
-  const wantsRough = remote ? wantsRemoteDraft : wantsDraft
-  const story = (value: string) => remote
-    ? premise(roughClauses(value).filter((part) => !isRoughRequest(part)).join('\n'))
-    : premise(value)
   const newProject = /(?:新建|创建|另做)(?:一部|一个)?(?:微)?短剧/u.test(text)
-  const carry =
-    previous && !newProject &&
-    ((story(previous).length >= 2 && story(text).length < 2) || wantsRough(previous))
+  const carry = previous && (remote || (!newProject &&
+    ((premise(previous).length >= 2 && premise(text).length < 2) || wantsDraft(previous))))
   const brief = carry ? previous + '\n' + text : text
-  if (story(brief).length < 2) return { question: '这部短剧想讲什么故事？给我一句设想就行。' }
-  const makeDraft = wantsRough(brief)
   const aspect = aspectOptions.find((value) => brief.replace('：', ':').includes(value)) ?? '9:16'
   if (remote) {
+    const draft = await ask(
+      [
+        '根据用户创意写一部原创微短剧。用户最新要求优先。只返回 JSON 对象。',
+        '若缺少具体的故事设想，只返回 {"question":"一句澄清问题"}。',
+        '字段为 title（剧名，100 字以内）、style（画面风格，80 字以内）、shots（恰好三项，依次是开始、冲突和结局）。',
+        'makeDraft 是布尔值。明确要求制作可看的草片或粗剪时为 true；只要求创建、写剧本或编写分镜时为 false。',
+        '每镜填写 action（画面动作，96 字以内）、prompt（视频生成画面描述，180 字以内，说明人物外观、场景和可见动作）。',
+        'line 是一句能直接朗读的对白或旁白，尽量不超过 12 字，最多 24 字。明确要求有声草片时，至少一镜填写 line。用户要求无对白无旁白时省略。',
+        '保持人物外观和道具连续，保留用户指定的人物和情节。每个字段用单行字符串。',
+      ].join('\n'),
+      brief,
+    )
+    if (draft.length > 4000) throw Error('BAD_OUTPUT')
+    const parsed = remoteProposal.safeParse(answer(draft))
+    if (!parsed.success) throw Error('BAD_OUTPUT')
+    if ('question' in parsed.data) return parsed.data
+    const { title, style, shots, makeDraft } = parsed.data
     const picture = services?.generation ? 'wan' : 'assets'
     const perShot = requirements(brief).seconds
     const total = brief.match(/(?:全片(?:时长|长)?|总时长|共)\s*[为：:]?\s*(\d+(?:\.\d+)?)\s*秒/u)?.[1]
@@ -72,20 +74,6 @@ export const create: NonNullable<StudioPack['create']> = async (
       throw Error('STUDIO:每集最长 10 分钟，请缩短镜头时长。')
     if (makeDraft && picture === 'wan' && shotFrames.some((n) => n > 126))
       throw Error('STUDIO:Wan 单镜最多 5.04 秒，请缩短镜头时长。')
-    const draft = await ask(
-      [
-        '根据用户创意写一部原创微短剧。只返回 JSON 对象。',
-        '字段为 title（剧名，100 字以内）、style（画面风格，80 字以内）、shots（恰好三项，依次是开始、冲突和结局）。',
-        '每镜填写 action（画面动作，96 字以内）、prompt（视频生成画面描述，180 字以内，说明人物外观、场景和可见动作）。',
-        '可用 line 另写一句能直接朗读的对白或旁白，尽量不超过 12 字，最多 24 字。无台词就省略。',
-        '保持人物外观和道具连续，保留用户指定的人物和情节。每个字段用单行字符串。',
-      ].join('\n'),
-      brief,
-    )
-    if (draft.length > 4000) throw Error('BAD_OUTPUT')
-    const parsed = remoteDraft.safeParse(answer(draft))
-    if (!parsed.success) throw Error('BAD_OUTPUT')
-    const { title, style, shots } = parsed.data
     const item = project(title)
     item.aspect = aspect
     item.idea = brief
@@ -113,6 +101,8 @@ export const create: NonNullable<StudioPack['create']> = async (
       next: makeDraft ? { method: 'produce', args: { episode: episode.id, existingDraft: true, picture } } : undefined,
     }
   }
+  if (premise(brief).length < 2) return { question: '这部短剧想讲什么故事？给我一句设想就行。' }
+  const makeDraft = wantsDraft(brief)
   const draft = await ask(
     '根据用户创意写一部原创微短剧的文字分镜。第一行只写剧名。后面用三行叙述开始、冲突和结局，每行不超过60字。保留用户指定的人物和关系，第一幕明确写出人物设定。只写正文，不要格式标记。',
     brief,

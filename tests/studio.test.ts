@@ -1009,6 +1009,7 @@ test('VideoPack: recovery queries the original generation after a lost receipt o
   const story = {
     title: '潮声',
     style: '纸偶定格',
+    makeDraft: true,
     shots: [
       { action: '小秋打开窗', prompt: '穿蓝雨衣的小秋站在窗边' },
       { action: '小秋看到窗台的信', prompt: '蓝衣袖和窗台上的信封' },
@@ -1023,8 +1024,15 @@ test('VideoPack: recovery queries the original generation after a lost receipt o
     ask: async () => JSON.stringify({ ...story, shots: story.shots.slice(0, 2) }),
   }), /BAD_OUTPUT/)
   const textOnly = await create('只新建短剧，小秋在窗台找到一封信，每镜 8 秒，不要生成粗剪。', {
-    remote: true, ask, services: { generation: 'Wan' },
+    remote: true,
+    ask: async () => JSON.stringify({ ...story, makeDraft: false }),
+    services: { generation: 'Wan' },
   })
+  const clarified = await create('开一个短剧项目', {
+    remote: true,
+    ask: async () => JSON.stringify({ question: '故事发生在哪里？' }),
+  })
+  assert.deepEqual(clarified, { question: '故事发生在哪里？' })
   assert('project' in textOnly)
   assert.equal(textOnly.next, undefined)
   assert.equal((textOnly.project as Project).episodes[0].shots[0].frames, 200)
