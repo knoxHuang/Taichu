@@ -4,8 +4,8 @@ import fs from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { _electron } from 'playwright-core'
-import { configured } from '../src/shared/piRuntime.ts'
-import { fixture, controlHost } from './support.ts'
+import { fixture, controlHost, controlledModels, piTestConfigured as configured } from './support.ts'
+import { canvasModel } from './fixtures/textModel.ts'
 function observe() {
   const output = document.querySelector('.viewer > output')!
   new MutationObserver(() => {
@@ -18,6 +18,7 @@ test(
   { skip: !configured(), timeout: 45000 },
   async (t) => {
     const f = fixture(t)
+    if (controlledModels) await canvasModel(t, f, () => true)
     const { entry } = controlHost(f)
     let originalGeneration = ''
     const flag = join(f.home, 'hold-3')
@@ -137,6 +138,8 @@ test(
   async (t) => {
     const { request } = await import('../src/shared/client.ts')
     const f = fixture(t)
+    let holdFeedback = true
+    if (controlledModels) await canvasModel(t, f, () => holdFeedback)
     const home = process.env.HOME
     process.env.HOME = f.home
     t.after(() => {
@@ -265,6 +268,7 @@ test(
 
       // An explicit revocation for the last AI draw must not revert a later
       // user edit, even if its value is indistinguishable from the AI result.
+      holdFeedback = false
       const third = await propose()
       await release()
       await page.getByText(/已回传 Pi/).waitFor()

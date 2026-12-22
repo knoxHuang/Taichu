@@ -2,6 +2,8 @@ import { request } from './client.ts'
 import { fail, type Snapshot } from './protocol.ts'
 import type { StudioScope, StudioResponse, StudioCall } from './studio.ts'
 
+export const studioConflict = '工程版本已更新。请重新读取工程，核对当前内容和你的草稿，再保存。'
+
 export function selection(s: Snapshot, id: string, base = 0): StudioScope {
   const p = s.studios?.find((p) => p.id === id)
   if (!p?.ready || !p.enabled) fail('DISABLED')

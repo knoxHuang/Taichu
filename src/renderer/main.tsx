@@ -339,11 +339,7 @@ function App() {
         if (!window.confirm('用这条审片意见替换未发送的消息？')) return false
       }
       chat.edit(text)
-      setFocused(false)
-      closePanel(false)
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus(),
-      )
+      openStudioConversation()
       return true
     }
   })
@@ -413,9 +409,48 @@ function App() {
   const editor = tab === 'project'
   const inStudio = tab === 'studio'
   const [panelClosed, closePanel] = useState<boolean>()
+  const workarea = useRef<HTMLDivElement>(null)
+  const studioSurface = useRef<HTMLDivElement>(null)
+  const studioToggle = useRef<HTMLButtonElement>(null)
+  const studioFocus = useRef<HTMLElement>(null)
+  const wasStudioChatOnly = useRef(false)
+  const [stackStudio, setStackStudio] = useState(false)
   const studioChatAvailable = chatEntry || !!director
   const studioChat = inStudio && studioChatAvailable && !(panelClosed ?? narrow) && !focused
+  const studioChatOnly = studioChat && stackStudio
   const sideChat = editor || studioChat
+  useLayoutEffect(() => {
+    if (!inStudio || !workarea.current) return
+    const area = workarea.current
+    const sync = (width: number) => setStackStudio(width < 840)
+    sync(area.getBoundingClientRect().width)
+    const observer = new ResizeObserver(([entry]) => sync(entry.contentRect.width))
+    observer.observe(area)
+    return () => observer.disconnect()
+  }, [inStudio])
+  const focusStudioConversation = useCallback(() => {
+    workarea.current?.querySelector<HTMLTextAreaElement>('.assistant .composer textarea')
+      ?.focus({ preventScroll: true })
+  }, [])
+  const openStudioConversation = useCallback(() => {
+    setFocused(false)
+    closePanel(false)
+    requestAnimationFrame(focusStudioConversation)
+  }, [focusStudioConversation])
+  useLayoutEffect(() => {
+    const wasOnly = wasStudioChatOnly.current
+    wasStudioChatOnly.current = studioChatOnly
+    if (studioChatOnly && !wasOnly) focusStudioConversation()
+    if (!wasOnly || studioChat || !inStudio) return
+    const previous = studioFocus.current
+    if (previous?.isConnected && studioSurface.current?.contains(previous))
+      previous.focus({ preventScroll: true })
+    if (document.activeElement !== previous) studioToggle.current?.focus({ preventScroll: true })
+  }, [studioChatOnly, studioChat, inStudio, focusStudioConversation])
+  const toggleStudioConversation = useCallback(() => {
+    setFocused(false)
+    closePanel(studioChat)
+  }, [studioChat])
   useEffect(() => {
     if (!inStudio || !studioChatAvailable) return
     function toggle(event: KeyboardEvent) {
@@ -427,13 +462,12 @@ function App() {
         !overlayOpen()
       ) {
         event.preventDefault()
-        setFocused(false)
-        closePanel(studioChat)
+        toggleStudioConversation()
       }
     }
     window.addEventListener('keydown', toggle)
     return () => window.removeEventListener('keydown', toggle)
-  }, [inStudio, studioChatAvailable, studioChat])
+  }, [inStudio, studioChatAvailable, toggleStudioConversation])
   const missingStudio = inStudio && state.online && !activeStudio
   useLayoutEffect(() => {
     if (missingStudio) go('home')
@@ -677,9 +711,7 @@ function App() {
     if (busy) return
     chat.select(id ?? crypto.randomUUID())
     if (id && director?.items.some((item) => item.conversation?.thread === id)) {
-      setFocused(false)
-      closePanel(false)
-      requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus())
+      openStudioConversation()
     } else focusInput()
     if (!id && !hidden) setSidebar('open')
   }
@@ -764,6 +796,11 @@ function App() {
         else document.querySelector<HTMLTextAreaElement>('.packComposer textarea')?.focus()
       }),
   }
+  const videoSettings = useRef<() => void>(() => {})
+  useLayoutEffect(() => {
+    videoSettings.current = () => connection.models('Wan2.2-TI2V-5B')
+  })
+  const openVideoSettings = useCallback(() => videoSettings.current(), [])
   const composer = (
     <Composer
       chat={chat}
@@ -980,13 +1017,11 @@ function App() {
         )}
         {inStudio && studioChatAvailable && (
           <button
+            ref={studioToggle}
             aria-label={studioChat ? '收起太初对话' : '展开太初对话'}
             title="切换太初对话 ⌘ J"
             aria-pressed={studioChat}
-            onClick={() => {
-              setFocused(false)
-              closePanel(studioChat)
-            }}
+            onClick={toggleStudioConversation}
           >
             {studioChat ? <PanelRightClose /> : <PanelRightOpen />}
             太初 AI
@@ -1414,8 +1449,19 @@ function App() {
               ))}
             <EditorBinding.Provider value={editor && !busy ? activeEditor : undefined}>
               <Discuss.Provider value={editor && !busy ? { add: discuss } : undefined}>
-                <div className="workarea" hidden={tab !== 'home' && !editor && !inStudio}>
-                  <div className="studioSurface" hidden={!inStudio}>
+                <div
+                  className={studioChatOnly ? 'workarea studioChatOnly' : 'workarea'}
+                  ref={workarea}
+                  hidden={tab !== 'home' && !editor && !inStudio}
+                >
+                  <div
+                    className="studioSurface"
+                    ref={studioSurface}
+                    hidden={!inStudio || studioChatOnly}
+                    onFocusCapture={(event) => {
+                      if (event.target instanceof HTMLElement) studioFocus.current = event.target
+                    }}
+                  >
                     {s &&
                       studios.map(({ provider, view }) => (
                         <StudioSlot
@@ -1423,7 +1469,8 @@ function App() {
                           s={s}
                           provider={provider}
                           view={view}
-                          visible={inStudio && studioId === provider.id}
+                          active={inStudio && studioId === provider.id}
+                          visible={inStudio && studioId === provider.id && !studioChatOnly}
                           opened={opened.includes(provider.id)}
                           register={
                             chatEntry && !busy && s.nativeTools && !chat.textOnly && state.approval
@@ -1431,6 +1478,8 @@ function App() {
                               : undefined
                           }
                           registerConversation={registerConversation}
+                          openConversation={openStudioConversation}
+                          openVideoSettings={activePage('settings') ? openVideoSettings : undefined}
                           prefill={prefillConversation}
                           online={state.online}
                           update={updateEntries}
@@ -1466,7 +1515,7 @@ function App() {
                       side="right"
                       variable="--studio-chat-width"
                       label="调整太初对话宽度"
-                      shown={studioChat}
+                      shown={studioChat && !studioChatOnly}
                     />
                   ) : (
                     <PaneDivider shown={editor && chatEntry} />
@@ -1542,12 +1591,12 @@ function App() {
                             <div className="grow" />
                             {studioChat ? (
                               <button
-                                className="icon"
-                                title="收起对话"
-                                aria-label="收起对话"
+                                className={studioChatOnly ? undefined : 'icon'}
+                                title={studioChatOnly ? undefined : '收起对话'}
+                                aria-label={studioChatOnly ? undefined : '收起对话'}
                                 onClick={() => closePanel(true)}
                               >
-                                <PanelRightClose />
+                                {studioChatOnly ? '返回编辑' : <PanelRightClose />}
                               </button>
                             ) : (
                               turnCount

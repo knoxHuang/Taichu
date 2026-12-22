@@ -26,6 +26,24 @@ const videoPolicy: StudioPolicy = {
       if (scopeArgs.existingDraft === true) {
         const episode = project?.episodes.find((e) => e.id === scopeArgs.episode)
         if (!episode) return { error: '分镜已变化，请重新打开工程。' }
+        if (scopeArgs.picture === 'wan' || scopeArgs.picture === 'assets') {
+          const wan = scopeArgs.picture === 'wan'
+          if (episode.shots.length !== 3 || episode.shots.some((s) => s.locked))
+            return { error: '本次有声草片需要三个未锁定的镜头。' }
+          if (parent && args.mode !== 'draft') return { error: '这项委托只支持续做草片。' }
+          if (wan && !latest.services?.generation)
+            return { error: '本机 Wan 2.2 当前未就绪，请检查生成服务。' }
+          return {
+            message: wan ? '使用本机 Wan 2.2 制作有声草片？' : '制作有声占位分镜？',
+            detail:
+              `${project?.name} · ${episode.name} · 3 镜\n` +
+              (wan
+                ? '允许向本机离线 ComfyUI 提交最多三镜的画面描述和已选参考帧。每镜短边 448、20 步、最多 121 个源帧。服务会保留副本。'
+                : '使用本机 FFmpeg 渲染已绑定素材和分镜占位卡。') +
+              '用 macOS 系统语音制作最多三段已有台词。旁白超过镜长时暂停。服务费 ¥0，结果为待审草片。',
+            approve: '制作草片',
+          }
+        }
         return {
           message: '制作本机有声草片？',
           detail: `${project?.name} · ${episode.name} · ${episode.shots.length} 镜\n` +

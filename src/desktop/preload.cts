@@ -4,6 +4,8 @@ const desktop: import('./bridge.ts').Desktop = {
   stopLibrary: (callId) => ipcRenderer.send('stop-library', callId),
   setApproval: (version, mode) => ipcRenderer.invoke('approval', version, mode),
   model: (action) => ipcRenderer.invoke('model', action),
+  videoModel: (action) => ipcRenderer.invoke('video-model', action),
+  configureMedia: (draft) => ipcRenderer.invoke('configure-media', draft),
   chat: async (target, request, stream, view) => {
     const listener = (_: unknown, id: string, delta: string) => {
       if (id === request.id) stream?.(delta)

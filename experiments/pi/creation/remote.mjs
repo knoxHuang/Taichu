@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { once } from 'node:events'
+import fs from 'node:fs'
+import { createServer } from 'node:http'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { _electron } from 'playwright-core'
+import { request } from '../../../src/shared/client.ts'
+import { relay } from '../../../src/desktop/modelService.ts'
+import { fixture } from '../../../tests/support.ts'
+
+const evidence = fs.mkdtempSync('/private/tmp/taichu-remote-creation-')
+const pi = process.env.TAICHU_PI_DIR || join(homedir(), '.taichu/local-ai/pi')
+const live = process.env.TAICHU_CREATION_SOL === '1'
+const modelId = live ? 'codex/gpt-6.2-sol' : 'codex/controlled'
+const brief = '帮我实际创建一部名叫《雨夜末班车》的短剧。小狐狸在雨夜等车，车灯照亮水洼，它抬头看到末班车。只在最后一镜讲一句「车来了」。先做一版有声草片。'
+const shots = [
+  { action: '小狐狸戴着黄围巾在车站等车。', prompt: 'A small fox waiting at a bus stop in rain.', line: '' },
+  { action: '车灯照亮水洼。', prompt: 'A puddle reflecting a pair of warm headlights.', line: '' },
+  { action: '小狐狸抬头看向车灯。', prompt: 'The fox tilts its head toward the arriving bus.', line: '车来了。' },
+]
+console.log('证据目录', evidence)
+
+test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, async (t) => {
+  const f = fixture(t)
+  const prompts = []
+  let target = 'http://127.0.0.1:3425/v1'
+  if (!live) {
+    const peer = createServer(async (req, res) => {
+      if (req.url === '/api/hello') return res.end('{"name":"magpie"}')
+      if (req.url !== '/v1/chat/completions') return res.writeHead(404).end()
+      try {
+        const chunks = []
+        for await (const chunk of req) chunks.push(chunk)
+        const payload = JSON.parse(Buffer.concat(chunks).toString())
+        const system = payload.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n')
+        assert(!payload.tools?.length)
+        const route = system.includes('已审核入口')
+        const draft = system.includes('恰好三项') && !route
+        prompts.push(route ? '选择' : draft ? '分镜' : '普通对话')
+        const content = route ? '{"action":"video_create"}' : draft
+          ? JSON.stringify({ title: '雨夜末班车', style: '定格玩偶', shots })
+          : '雨声由远到近。'
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+        res.end('data: ' + JSON.stringify({ id: 'draft', object: 'chat.completion.chunk',
+          model: payload.model, choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason: 'stop' }],
+        }) + '\n\ndata: [DONE]\n\n')
+      } catch { res.writeHead(500).end() }
+    })
+    peer.listen(0, '127.0.0.1')
+    await once(peer, 'listening')
+    target = `http://127.0.0.1:${peer.address().port}/v1`
+    t.after(() => { peer.closeAllConnections(); peer.close() })
+  }
+  const connection = await relay({ provider: 'Magpie', modelId, name: live ? 'GPT 6.2 Sol' : '受控网关', baseUrl: target }, 'magpie-taichu')
+  t.after(connection.stop)
+  Object.assign(f.env, {
+    TAICHU_PI_DIR: pi,
+    TAICHU_PI_PORT: String(connection.endpoint.port),
+    TAICHU_PI_MODEL_ID: modelId,
+    TAICHU_PI_MODEL_NAME: connection.endpoint.name,
+    TAICHU_RELAY_TOKEN: connection.endpoint.relayToken,
+    TAICHU_REMOTE: '1',
+  })
+  delete f.env.TAICHU_AGENT
+  delete f.env.TAICHU_COMFY_PORT
+  await f.core(f.dir, '', 'dist/core/main.js').ready
+  const priorHome = process.env.HOME
+  process.env.HOME = f.home
+  t.after(() => { if (priorHome === undefined) delete process.env.HOME; else process.env.HOME = priorHome })
+  const app = await _electron.launch({ args: ['dist/desktop/main.js', f.dir, '--user-data-dir=' + join(f.home, 'profile')], env: f.env })
+  try {
+    const page = await app.firstWindow()
+    page.setDefaultTimeout(live ? 55000 : 10000)
+    await page.locator('.online').waitFor()
+    const open = (await request(f.dir, { op: 'open' })).snapshot
+    assert.equal(open.agent.modelId, modelId)
+    assert.equal(open.nativeTools, undefined)
+    const state = () => f.cli('studio', f.dir, 'videopack', '{"method":"state"}')
+    const composer = page.getByRole('textbox', { name: '对话消息', exact: true })
+    if (!live) {
+      await composer.fill('我们只讨论雨夜短剧的环境声。')
+      await composer.press('Enter')
+      await page.locator('.messages article:not(.streaming) .answer').getByText('雨声由远到近。', { exact: true }).waitFor()
+      assert.deepEqual(prompts, ['普通对话'])
+      assert.equal((await state()).revision, 0)
+    }
+    await app.evaluate(({ dialog }) => {
+      const before = dialog.showMessageBox
+      dialog.showMessageBox = (window, options) => {
+        if (!options.buttons?.includes('制作草片')) return before(window, options)
+        globalThis.productionQuestion = options
+        return new Promise((resolve) => { globalThis.answerProduction = resolve })
+      }
+    })
+    await composer.fill(brief)
+    await composer.press('Enter')
+    const review = page.getByRole('group', { name: '确认新建工程' })
+    await review.getByText(/25 fps/).waitFor()
+    assert.equal((await state()).revision, 0)
+    if (!live) {
+      await review.getByRole('button', { name: '拒绝', exact: true }).click()
+      await page.getByText('未确认保存，工程未创建。', { exact: true }).waitFor()
+      assert.equal((await state()).revision, 0)
+      assert.equal((await state()).jobs.length, 0)
+      await composer.fill(brief)
+      await composer.press('Enter')
+      await review.getByText(/25 fps/).waitFor()
+    }
+    await page.screenshot({ path: join(evidence, 'create.png') })
+    await review.getByRole('button', { name: '确认创建' }).click()
+    await page.getByText(/已创建并保存短剧制作工程/).waitFor()
+    const saved = await state()
+    assert.equal(saved.revision, 1)
+    assert.equal(saved.project.episodes[0].shots.length, 3)
+    assert.equal(saved.jobs.length, 0)
+    const origin = f.manifest().turns.at(-1)
+    let question
+    for (let i = 0; i < 40 && !question; i++) {
+      question = await app.evaluate(() => globalThis.productionQuestion)
+      if (!question) await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    assert.match(question?.detail ?? '', /占位/)
+    await app.evaluate(() => globalThis.answerProduction({ response: 1, checkboxChecked: false }))
+    const task = page.getByRole('log', { name: '对话记录' }).locator('.studioTaskCard').first()
+    await task.getByRole('button', { name: '看草片', exact: true }).waitFor({ timeout: 45000 })
+    const latest = await state()
+    const result = latest.jobs.find((job) => job.method === 'produce' && job.phase === 'ready')
+    assert(result?.media)
+    assert.deepEqual(result.conversation, { thread: origin.thread, after: origin.id, attached: true })
+    assert.deepEqual(latest.project, saved.project)
+    assert.equal(latest.revision, 1)
+    if (!live) assert.deepEqual(prompts, ['普通对话', '选择', '分镜', '选择', '分镜'])
+    const output = latest.assets.find((asset) => asset.id === result.media)
+    const path = join(evidence, 'rough.mp4')
+    fs.copyFileSync(join(f.dir, '.taichu-studios/videopack/media', output.sha + '.' + output.ext), path)
+    execFileSync('ffmpeg', ['-v', 'error', '-xerror', '-i', path, '-f', 'null', '-'])
+    const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type:format=duration', '-of', 'json', path], { encoding: 'utf8' }))
+    assert.deepEqual(probe.streams.map((stream) => stream.codec_type), ['video', 'audio'])
+    await task.getByRole('button', { name: '看草片', exact: true }).click()
+    await page.locator('.dd-stage video').first().waitFor()
+    await page.screenshot({ path: join(evidence, 'rough.png') })
+    fs.writeFileSync(join(evidence, 'result.json'), JSON.stringify({ live, modelId, prompts, probe, origin: origin.id, result: result.id }, null, 2) + '\n')
+  } catch (error) {
+    const page = await app.firstWindow()
+    console.log('失败现场', (await page.locator('body').innerText()).slice(-2500), prompts)
+    await page.screenshot({ path: join(evidence, 'failed.png') }).catch(() => {})
+    throw error
+  } finally {
+    await app.evaluate(({ dialog }) => {
+      globalThis.answerProduction?.({ response: 0, checkboxChecked: false })
+      dialog.showMessageBoxSync = () => 1
+    }).catch(() => {})
+    await app.close()
+  }
+})

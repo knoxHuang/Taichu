@@ -52,6 +52,11 @@ export function Generate({
   )
   const over = group.length + pending.length > p.budget.batch
   const service = state.services?.generation
+  const serviceLabel = service || (state.services?.generationStatus === 'offline'
+    ? '服务离线'
+    : state.services?.generationStatus === 'incompatible'
+      ? '服务模式不兼容'
+      : '未配置')
   const current = state.assets.find((a) => a.id === s.media)
   const busyPreview = all.find((j) => j.method === 'context' && activeJob(j))
   const previews = all.filter(
@@ -107,7 +112,7 @@ export function Generate({
           镜头候选
         </h4>
         <div className="grow" />
-        <small>{service || '未配置'}</small>
+        <small>{serviceLabel}</small>
       </div>
       <small>仅使用本机，单镜和整集服务费均为 ¥0。候选不会自动替换当前版。</small>
       <FileChoice
@@ -238,7 +243,15 @@ export function Generate({
       )}
       {group.length > 1 && <small>本批次 · {group.map((s) => s.title).join('、')}</small>}
       {over && <small>超出批次上限，当前队列 {pending.length} 镜。</small>}
-      {!service && <small>请按开发入口启动本机视频服务。仍可导入现有视频。</small>}
+      {!service && (
+        <div className="vp-toolbar">
+          <small>连接离线 Wan 后可生成，也可导入已有视频。</small>
+          {studio.openVideoSettings && (
+            <button type="button" onClick={studio.openVideoSettings}>配置视频模型</button>
+          )}
+          <button type="button" onClick={() => void studio.refresh()}>重新检测</button>
+        </div>
+      )}
       <button
         className="primary"
         disabled={!service || over || !!fail || busy || conflict}

@@ -27,7 +27,9 @@ import type { providerHost } from '../providers.ts'
 import type { execution } from '../execution.ts'
 import type { StudioPack, StudioPlan } from '../pack.ts'
 import { runtime } from '../../shared/piRuntime.ts'
+import { checkWan, probeWan, wanPort } from '../../shared/wanService.ts'
 import { askPi } from '../agent/pi/rpc.ts'
+import { askModel } from '../agent/text.ts'
 import { database, exists, sha, storedCommand, type StudioDB } from './database.ts'
 import { checkedSources, staging, sourcePath, deliver, confirmDelivery } from './files.ts'
 
@@ -115,6 +117,16 @@ function serviceInfo(pack: StudioPack) {
   return {
     ...pack.services?.(),
     model: local?.nativeTools ? local.agent.model : '',
+  }
+}
+
+async function checkedServiceInfo(pack: StudioPack) {
+  return {
+    ...serviceInfo(pack),
+    ...(await pack.checkServices?.(async () => {
+      const port = wanPort(process.env.TAICHU_COMFY_PORT)
+      return port === undefined ? 'unconfigured' : checkWan(port)
+    })),
   }
 }
 
@@ -229,6 +241,16 @@ export function studios(
         put: stage.put,
         source: stage.source,
         recheck,
+        async checkLocalVideo(port) {
+          recheck()
+          if (port !== wanPort(process.env.TAICHU_COMFY_PORT)) fail('CHANGED')
+          const service = await probeWan(port, signal)
+          recheck()
+          if (service.status === 'incompatible')
+            throw Error('STUDIO:请使用本机回环离线模式并禁用自定义节点，未提交。')
+          if (service.status !== 'ready') fail('UNKNOWN')
+          return service.version
+        },
         ask: async (prompt) => {
           usesModel = true
           recheck()
@@ -705,7 +727,9 @@ export function studios(
     }
     if (x.overview === true && pack.title)
       return { studio: { overview: db?.overview(pack.title) ?? {} } }
-    return { studio: { state: { ...(db?.state() ?? empty()), services: serviceInfo(pack) } } }
+    const services = await checkedServiceInfo(pack)
+    assertLive(p, x.generation)
+    return { studio: { state: { ...(db?.state() ?? empty()), services } } }
   }
   function readable(p: StudioProvider, pack: StudioPack) {
     try {
@@ -777,9 +801,14 @@ export function studios(
           const pack = await load(live)
           assertLive(live, p.generation)
           if (!pack.create) fail('DENIED')
+          const remote = !runtime()?.nativeTools
+          const services = remote ? await checkedServiceInfo(pack) : serviceInfo(pack)
+          assertLive(live, p.generation)
           const output = await pack.create(text, {
             previous,
-            ask: (system, prompt) => askPi(prompt, signal, { kind: 'chat', system, onText() {} }),
+            remote,
+            services,
+            ask: (system, prompt) => askModel(prompt, signal, { kind: 'chat', system, onText() {} }),
           })
           if ('question' in output) return output
           if (output.next && output.next.method !== review.next) fail('DENIED')
@@ -790,6 +819,10 @@ export function studios(
   }
   return {
     creation,
+    servicesChanged() {
+      for (const p of host.studios) p.sequence = (p.sequence ?? 0) + 1
+      notify()
+    },
     diagnose,
     checkDraft(generation: string, base: number) {
       const p = host.lookup(generation)

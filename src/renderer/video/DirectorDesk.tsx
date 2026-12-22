@@ -4,7 +4,7 @@ import { SourceText, PlotEvidence } from './Preparation.tsx'
 import { ReviewPrompt } from './Review.tsx'
 import { Workflow, Impact } from './Workflow.tsx'
 import { useDirectorAssistant } from './Director.tsx'
-import { ServiceProfiles } from './ServiceProfiles.tsx'
+import { MediaProfiles } from '../ui/MediaProfiles.tsx'
 import {
   useState,
   useEffect,
@@ -66,19 +66,27 @@ export function useDelegation(st: Studio, prefill?: StudioConversationPort['pref
       else st.prompts.current.delete(episodeKey)
     }
   }, [text, source, filename, episodeKey, st.prompts])
-  const [picture, style] = useState('local')
+  const [pictureChoice, style] = useState('local')
   const [voice, speaker] = useState('system')
   const [limit, budget] = useState(4)
   const [rework, permit] = useState(false)
   const [extended, allowExtra] = useState(false)
   const [storyReview, reviewStory] = useState(false)
   const [foley, soundDesign] = useState(false)
-  const [art, setArt] = useState('')
-  const [review, setReview] = useState('')
+  const [artChoice, setArt] = useState('')
+  const [reviewChoice, setReview] = useState('')
   const [referenceEpisode, reference] = useState('')
   const [titleOnly, restrict] = useState(false)
   const previous = st.e && st.p ? st.p.episodes.slice(0, st.p.episodes.indexOf(st.e)) : []
   const profiles = st.state?.profiles ?? []
+  const matchesProfile = (id: string, kind: string) =>
+    profiles.some((profile) => profile.id === id && profile.kind === kind)
+  const picture =
+    ['local', 'assets', 'wan', 'boards'].includes(pictureChoice) || matchesProfile(pictureChoice, 'video')
+      ? pictureChoice
+      : 'local'
+  const art = matchesProfile(artChoice, 'image') ? artChoice : ''
+  const review = reviewChoice === 'local' || matchesProfile(reviewChoice, 'review') ? reviewChoice : ''
   const file = useRef<HTMLInputElement>(null)
   const boards = importedMedia(st.state?.assets ?? [], st.state?.jobs ?? []).filter(
     (a) => a.kind === 'image',
@@ -257,8 +265,11 @@ export function useDelegation(st: Studio, prefill?: StudioConversationPort['pref
         </label>
       )}
       <b>模型与服务</b>
-      <ServiceProfiles
-        studio={st}
+      <MediaProfiles
+        profiles={profiles}
+        busy={st.busy}
+        notice={st.notice}
+        configure={(draft) => st.perform('configureMedia', draft)}
         changed={(old, next, kind) => {
           if (picture === old) style('local')
           if (review === old) setReview('')
@@ -768,7 +779,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
     state = st.state!
   const compose = useDelegation(st, conversation?.prefill)
   const assistantView = view === '助手'
-  const assistant = useDirectorAssistant(st, assistantView)
+  const assistant = useDirectorAssistant(st, assistantView, st.visible || !!conversation)
   const [focus, setFocus] = useState(''),
     [from, setFrom] = useState(0),
     [to, setTo] = useState(0)
@@ -977,7 +988,9 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
           )}
           {note && <small>已关联逐帧意见 · <button type="button" onClick={() => linkNote(undefined)}>取消关联</button></small>}
           {compose.draft.source && <small>已附原文 · {compose.draft.filename}</small>}
-          {!state.services?.model && <small>连接本机直连 Pi 后可委托制作。</small>}
+          {!state.services?.model && (
+            <small>当前相邻对话仅回复文字。可手工修改镜头，或在「生成」中制作视频候选。</small>
+          )}
           {live && live.target !== e.id && <small>另一集正在制作。</small>}
         </>
       ) : <button type="button" onClick={() => attach(true)}>关联导演目标</button>}
@@ -1025,10 +1038,16 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
       {visible && (
         <section className="dd-canvas">
           <div className="dd-bar">
-            <div className="vp-tabs">
-              {['预览', '剧本', '资产', '审片', '清单'].map((k) => (
-                <button key={k} aria-pressed={panel === k} onClick={() => page(k)}>
-                  {k}
+            <div className="vp-tabs" role="group" aria-label="导演台视图">
+              {[
+                ['预览', '预览'],
+                ['剧本', '剧本速览'],
+                ['资产', '资产'],
+                ['审片', '审片记录'],
+                ['清单', '本集清单'],
+              ].map(([key, label]) => (
+                <button key={key} aria-pressed={panel === key} onClick={() => page(key)}>
+                  {label}
                 </button>
               ))}
             </div>
@@ -1130,10 +1149,20 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
                 <div className="dd-empty">
                   <Film />
                   <h2>{e.shots.length ? '还没有可播放版本' : '从故事或素材开始'}</h2>
-                  <p>
-                    {current?.shot.action || p.idea || '在导演对话里描述故事，或导入已有画面。'}
-                  </p>
+                  {(current?.shot.action || p.idea) && <p>{current?.shot.action || p.idea}</p>}
                   <div className="vp-toolbar">
+                    {conversation && (
+                      <button
+                        className="outline"
+                        onClick={() => {
+                          attach(true)
+                          conversation.open()
+                        }}
+                      >
+                        <Sparkles />
+                        在太初 AI 描述故事
+                      </button>
+                    )}
                     <button onClick={() => void st.perform('import')}>
                       <Paperclip />
                       导入素材

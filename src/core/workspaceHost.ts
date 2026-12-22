@@ -9,6 +9,7 @@ import { execution } from './execution.ts'
 import { proposals } from './proposals.ts'
 import { randomUUID } from 'node:crypto'
 import { runtime } from '../shared/piRuntime.ts'
+import { wanPort } from '../shared/wanService.ts'
 import { modelSession } from './modelSession.ts'
 import { providerHost } from './providers.ts'
 import { viewRevocations } from './viewRevocations.ts'
@@ -19,6 +20,7 @@ import {
   protocolVersion,
   fail,
   type ModelRequest,
+  type WanRequest,
   type Save,
   type ExtensionRequest,
   type Snapshot,
@@ -166,7 +168,19 @@ export function workspaceHost(
     if (!auth.canSave(x.id)) fail('ID_MISMATCH')
     return store.save(x)
   }
-  async function handle(x: ExtensionRequest | ModelRequest, signal?: AbortSignal): Promise<Result> {
+  async function handle(x: ExtensionRequest | ModelRequest | WanRequest, signal?: AbortSignal): Promise<Result> {
+    if (x.op === 'wan') {
+      const s = snapshot()
+      if (x.workspaceId !== s.workspaceId || x.epoch !== s.epoch) fail('DENIED')
+      const next = typeof x.port === 'number' ? wanPort(x.port) : undefined
+      if (x.port !== null && next === undefined) fail('INVALID_INPUT')
+      if (next === wanPort(process.env.TAICHU_COMFY_PORT)) return { snapshot: s }
+      if (projects.working()) fail('BUSY')
+      if (next === undefined) delete process.env.TAICHU_COMFY_PORT
+      else process.env.TAICHU_COMFY_PORT = String(next)
+      projects.servicesChanged()
+      return { snapshot: snapshot() }
+    }
     if (x.op === 'library') {
       if (x.action?.type === 'publish' && projects.claimed(x.action.command)) fail('ID_MISMATCH')
       if (!local) fail('PACK_STORAGE')

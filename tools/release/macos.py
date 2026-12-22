@@ -78,7 +78,7 @@ def build(tmp, commit, verify_log):
     # Electron's installer checks the platform archive against its packaged SHA-256 list.
     run('node', 'node_modules/electron/install.js', cwd=src)
     if verify_log:
-        verify_checkout(src, verify_log)
+        verify_checkout(src, verify_log, native_mlx=True)
     else:
         for step in ('typecheck', 'build', 'test:fast'):
             run('npm', 'run', step, cwd=src)

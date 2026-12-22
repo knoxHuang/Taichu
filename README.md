@@ -6,7 +6,7 @@
 
 正式构建在持久工作区提供「短剧制作」。源码直接启动的 Core 与临时对话保持空基座。工作台和 CLI 复用同一个 Core。MCP 的两个方向默认关闭。
 
-**[基座开发契约 v1](docs/Taichu-Studio-SDK.md) 已冻结**，独立标签为 `taichu-dev-contract-v1`。冻结参考宿主为 Host 3。当前 Host 9 可在首页对话新建 Studio 工程，并在同一条对话里继续制作、看进度和打开候选。见[冻结决定、验收与回退](docs/Taichu-dev-contract-v1.md)。桌面应用单独版本化。历史 [M0 基座](docs/M0-testing.md) 使用 `taichu-foundation-v1.0`。
+**[基座开发契约 v1](docs/Taichu-Studio-SDK.md) 已冻结**，独立标签为 `taichu-dev-contract-v1`。冻结参考宿主为 Host 3。当前 Host 10 可在首页对话新建 Studio 工程，并在同一条对话里继续制作、看进度和打开候选。见[冻结决定、验收与回退](docs/Taichu-dev-contract-v1.md)。桌面应用单独版本化。历史 [M0 基座](docs/M0-testing.md) 使用 `taichu-foundation-v1.0`。
 
 无需模型即可使用工作区、草稿和历史。配置可用的 Agent 和模型后可聊天。临时工作区在关闭窗口且最后一个客户端断开后清理。需要保留记录时请打开正式工作区。
 
@@ -14,7 +14,7 @@
 
 1. 在 macOS 上准备 Node 24.15+、项目依赖、FFmpeg 和 ffprobe。执行 `npm ci`，再用 `npm start` 新建或打开正式工作区。如果已有工程，可用 `npm start -- "/完整工作区路径"`。不要只拷贝 workspace.taichu.json。
 2. 点左上角的「展开侧栏」，选择「短剧制作」。在左侧栏切换对话、素材或工作区。窗口宽度小于 980 像素时默认使用图标栏，也可以手动展开。点右上角「专注模式」隐藏侧栏，按 Esc 恢复。离开编辑器时暂停播放，回到同一工作区的短剧时保留编辑位置。写下梗概或粘贴剧本，也可从素材库导入图片、视频和声音。手工剪辑、系统配音和渲染无需模型。按 ⌘ S 保存。版本记录可对照并恢复旧稿。
-3. 需要剧本分镜或导演建议时，在设置中选择本机直连 Pi。需要本机 Wan 生成时，按[运行环境](docs/VideoPack-M1.md#本机环境)配置项目外的服务，再用 `npm run video -- "/完整工作区路径"` 启动。普通启动不会自动下载权重或运行 ComfyUI。
+3. 在「设置 → 模型」的「语言模型」里选择本机或兼容服务，例如经 Magpie 使用 Sol。「视频模型」可启动已安装的本机 Wan，也可测试并连接正在运行的离线 ComfyUI，以及管理符合太初媒体协议的自定义服务。模型安装见[运行环境](docs/VideoPack-M1.md#本机环境)。
 4. 在「审片」中先看有声草片。核对镜头、对白和字幕后合成成片。检查选中的回放版本，再用「另存 MP4」和「另存 SRT」导出。不会覆盖已有文件。
 5. 查看[产品与能力架构](docs/VideoPack-M1.md)、[验证记录](docs/VideoPack-validation.md)和[实验入口](experiments/README.md#videopack--m1)。
 
@@ -133,7 +133,7 @@ npm run cli -- save /path/to/workspace "输出可执行的步骤"
 npm run cli -- watch /path/to/workspace
 ```
 
-- [CLI](src/cli.ts) 和 [桌面](src/desktop/main.ts)按需启动或复用[独立 Core](src/core/main.ts)。自动启动的服务在没有客户端连接 3 秒后退出。需要持续运行时，可先用 `npm run core -- /path/to/workspace --init` 新建并启动，已有工作区去掉 `--init`。显式服务由启动者按 Ctrl+C 停止。
+- [CLI](src/cli.ts) 和 [桌面](src/desktop/main.ts)按需启动或复用[独立 Core](src/core/main.ts)。自动启动的服务在没有客户端连接 3 秒后退出。持续运行通用源码 Core 可用 `npm run core -- /path/to/workspace --init`。需要 VideoPack 时，先构建并运行 `node dist/core/main.js /path/to/workspace --init`，或由已构建的桌面应用打开该目录。已有工作区去掉 `--init`。临时对话提供通用入口，专业工程需持久工作区。显式服务由启动者按 Ctrl+C 停止。
 - 个性化内容和启用状态保存在本机应用用户目录的 `taichu-personalization.json`，不写入项目清单。启用的偏好随普通对话发送给当前模型。模型可能在回复中引用这些内容。摘要、显式工具调用和画布提案不附带偏好。
 - 工作区的 `workspace.taichu.json` 沿用 `goal.text` 和 `useGoalInChat` 保存项目偏好和启用状态，同时保存修订和命令回执。保存记录不含历史正文。运行时不要移动或删除 `.taichu.lock`。它使用 Node 内置 SQLite 的写锁防止第二个写入者。连接端点和随机凭据仅存于当前用户的 `~/.taichu/`。同一系统用户下的程序仍须受信。
 - 保存使用读到的基线修订。手动重发时保持命令 ID、项目偏好与 `--revision` 一致。相同命令只生效一次，编号相同但输入不同会被拒绝。工作台检测到并发改动后保留本地输入并展示最新项目偏好。
@@ -192,7 +192,7 @@ npm start
 5. 在侧栏切换会话，用 ⌘ K 搜索当前工作区的消息和回复。将指针移到会话上，点击右侧归档图标即可归档。在「设置 → 归档」中搜索最近打开过且仍可用的工作区，按工作区和会话类型筛选，取消归档或删除。确认删除会移除该会话的消息和本窗口的对应草稿，保留独立保存的项目偏好和产物。
 6. 重新打开工作区可离线阅读。对话正文和文件名以明文保存在 `workspace.taichu.json` 的 `turns` 中，CLI 的工作区快照也包含这些记录。共享目录或快照前请检查内容。临时对话使用独立的系统临时目录，异常退出可能留下文件。
 
-持久工作区的首页对话使用本机 Pi 时，可以直接描述要新建的作品。例如「帮我创建一个双鱼男与天秤女的爱情故事短剧」。有缺项时，能力包会追问。确认卡列出实际内容和默认值。确认保存后，太初打开 Studio 并保留当前对话。想继续制作，可在原请求末尾加上「先做一版有声草片」。确认制作后，短剧使用已保存的分镜，本机绘制静帧并合成系统旁白。制作进度和候选出现在同一条「太初 AI」对话里。点「看草片」打开导演台播放器。拒绝制作时保留已创建的工程。拒绝创建、取消新建，或已有工程时，太初保护原有工作区。没有可用动作时可继续文字讨论。
+在持久工作区首页可以直接要求「帮我创建一部关于雨夜车站的短剧，先做一版有声草片」。本机直连 Pi 通过审核工具选用新建入口，经 Magpie 等文字路线则可以提交受审的新建提案。太初核对并展示待保存的分镜。先确认创建，打开 Studio 后再单独确认制作。Sol 路线若 Wan 已就绪，可用它逐镜生成并加上有台词镜头的系统配音。Wan 未就绪时，确认中会写明制作的是有声占位分镜。本机直连路线仍支持本机绘本。制作进度和候选留在同一条太初 AI 对话，点「看草片」打开播放器。已有工程可手工编辑和生成视频候选。本机直连 Pi 还支持针对当前选区的导演委托。
 
 [Core](src/core/chat.ts) 按轮带入同一对话的最近问答，包括手动停止后保留的回复，最多 6 轮，序列化后合计不超过 8,000 个 UTF-16 码元。手动停止的摘要不会替换之前的历史。断线或模型报错时不保存未完成的回复。聊天不会改变项目偏好的修订或自动应用提案。
 
@@ -271,9 +271,9 @@ npm start
 
 `npm test` 通过 [Node 汇总报告](scripts/test-budget.mjs)限制总量为 90 项，包含跳过项和动态生成项。超出上限即失败。单独运行文件用于定位问题，不能代替整套校验。视觉对照单独统计。
 
-按上文配置本机 Pi 和 MLX。完整回归设置 `TAICHU_PI_MODEL_NAME=Qwen3-4B-Instruct-2507-4bit`。桌面测试串行运行。默认隐藏真实 Electron 窗口并保留后台绘制，仍需 macOS 图形会话。要观察界面，运行 `TAICHU_TEST_WINDOW=visible npm run test:visual`，也可在单测或 `npm run verify` 前设置同一变量。正常启动不受影响。用 `TAICHU_VISUAL_REF` 对比旧版时，旧版窗口可能仍会显示。
+桌面测试串行运行。默认隐藏真实 Electron 窗口并保留后台绘制，仍需 macOS 图形会话。要观察界面，运行 `TAICHU_TEST_WINDOW=visible npm run test:visual`，也可在单测或 `npm run verify` 前设置同一变量。正常启动不受影响。用 `TAICHU_VISUAL_REF` 对比旧版时，旧版窗口可能仍会显示。
 
-配置上面的环境并启动模型后，`npm test` 会运行[模型切换与失败恢复](tests/models.test.ts)、[连续对话与附件隔离](tests/chat.test.ts)以及[提案联调和故障注入](tests/pi.test.ts)。未配置时跳过需要 Pi 的用例，仍检查上下文、输入与保存格式。故障注入使用本地固定回复，只验证协议和拦截行为。
+开发与普通交付可运行 `bash tools/verify-delivery.sh`。使用本机 Pi 1.10.0、真实 Core 和 Electron，模型端用受控回环响应。它检查实际请求、授权、错误恢复、保存与读回。确认发版使用 `bash tools/verify-delivery.sh --native-mlx` 的同一回归入口，另需本机两套 Qwen 权重，包含真实 MLX 推理用例。两种模式的日志均标注运行条件。
 
 运行 `npm run test:core` 检查无界面路径。运行 `npm test` 构建正式代码并测试真实 Node 服务、CLI 和 Electron 窗口，需要图形会话。测试使用临时工作区，故障注入仅在测试子进程加载。
 

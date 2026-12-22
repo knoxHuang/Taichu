@@ -100,7 +100,11 @@ type Planner = StudioPack['plan']
 const choose = z.strictObject({ job: id })
 const feedback = choose.extend({ reason: z.string().trim().max(300).optional() })
 const resume = choose.extend({ mode: z.enum(['draft', 'auto']) })
-const roughFromSaved = z.strictObject({ episode: id, existingDraft: z.literal(true) })
+const roughFromSaved = z.strictObject({
+  episode: id,
+  existingDraft: z.literal(true),
+  picture: z.enum(['wan', 'assets']).optional(),
+})
 function source(state: StudioState, job: string) {
   const parent = state.jobs.find((x) => x.id === job && x.method === 'produce')
   if (!parent || parent.stop === 'cancel' || state.revision !== parent.base || activeJob(parent))
@@ -367,7 +371,14 @@ function edit(
     }
   }
 }
-async function timing(io: StudioIO, p: Project, e: Episode, r: Run, allowExtend: boolean, fitNarration = false) {
+async function timing(
+  io: StudioIO,
+  p: Project,
+  e: Episode,
+  r: Run,
+  allowExtend: boolean,
+  narration?: 'fit' | 'fixed',
+) {
   const rows = timeline(e),
     assets = io.read!().assets
   const facts = rows.flatMap(({ shot: s, index, start, end }) => {
@@ -389,12 +400,18 @@ async function timing(io: StudioIO, p: Project, e: Episode, r: Run, allowExtend:
   const allowed = ['keep', 'cross', 'stop', ...(allowExtend ? ['extend'] : [])]
   r.digest = hash(schema.parse(p))
   io.checkpoint!(r)
-  const choice = fitNarration && allowExtend
+  const overrun = facts.some((x) => x.end > x.cut)
+  const choice = narration === 'fixed'
     ? {
-        decision: facts.some((x) => x.end > x.cut) ? 'extend' : 'keep',
-        reason: '按每镜实测旁白长度保留完整录音。',
+        decision: overrun ? 'stop' : 'keep',
+        reason: overrun ? '旁白超过该镜时长。' : '实测旁白均在对应镜头内。',
       }
-    : await structured(
+    : narration === 'fit' && allowExtend
+      ? {
+          decision: overrun ? 'extend' : 'keep',
+          reason: '按每镜实测旁白长度保留完整录音。',
+        }
+      : await structured(
         io,
         z.strictObject({
           decision: z.enum(['keep', 'extend', 'cross', 'stop']).refine((v) => allowed.includes(v)),
@@ -520,6 +537,7 @@ async function execute(io: StudioIO, q: Brief, r: Run, plan: Planner, link?: Stu
   const queue: NonNullable<Run['queue']> = (r.queue = [])
   const graph = schedule(io, queue, checkpoint)
   const sheet = (e: Episode) => e.name + ' · '
+  const fixedRough = q.existingDraft && q.picture !== 'local'
   const references = new Map<string, string>()
   async function picture(e: Episode, i: number, retry?: string) {
     const s = e.shots[i]
@@ -538,7 +556,8 @@ async function execute(io: StudioIO, q: Brief, r: Run, plan: Planner, link?: Stu
         steps: 20,
         length: Math.min(121, Math.max(17, Math.ceil(((s.frames * 24) / 25 - 1) / 4) * 4 + 1)),
       })
-      const file = get().assets.find((a) => a.id === j.media)!
+      const file = get().assets.find((a) => a.id === j.media && a.kind === 'video')
+      if (!file) fault('未取得可用的 Wan 视频回执。')
       Object.assign(s, bindMedia(file, s, j))
       if (file.frames! < s.frames)
         r.decisions.push(s.title + ' · 视频短于目标，尾部保持末帧，请复核动作。')
@@ -637,7 +656,11 @@ async function execute(io: StudioIO, q: Brief, r: Run, plan: Planner, link?: Stu
         voices,
         async () => {
           const text = q.existingDraft ? p.idea : q.text
-          await timing(io, p, e, r, d.op === 'story' && !requirements(text).seconds, q.existingDraft)
+          await timing(
+            io, p, e, r,
+            !fixedRough && d.op === 'story' && !requirements(text).seconds,
+            fixedRough ? 'fixed' : q.existingDraft ? 'fit' : undefined,
+          )
         },
         { done: r.timing || priorDone.has(sync), independent: true, priority: 2 },
       )
@@ -723,6 +746,14 @@ async function execute(io: StudioIO, q: Brief, r: Run, plan: Planner, link?: Stu
           ),
         )
         for (const id of bindings) references.set(id, key)
+      }
+    }
+    if (fixedRough && q.picture === 'wan') {
+      for (const [i, s] of e.shots.entries()) {
+        const key = 'video-' + s.id
+        prepare.push(graph.add(key, label + 'Wan 画面 · ' + s.title, waits, () => picture(e, i), {
+          done: get().assets.some((a) => a.id === s.media && a.kind === 'video'),
+        }))
       }
     }
     if (d.op !== 'work') {
@@ -1264,7 +1295,15 @@ export function production(
     parent && ref.success
       ? { ...parse(brief, parent.recipe?.request), mode: ref.data.mode }
       : handoff.success
-        ? parse(brief, { ...handoff.data, mode: 'draft', text: '用已保存的分镜制作本机有声草片。' })
+        ? parse(brief, {
+            ...handoff.data,
+            mode: 'draft',
+            text: handoff.data.picture === 'wan'
+              ? '用已保存的分镜和本机 Wan 2.2 制作有声草片。'
+              : handoff.data.picture === 'assets'
+                ? '用已保存的分镜制作有声占位分镜。'
+                : '用已保存的分镜制作本机有声草片。',
+          })
         : parse(brief, call.args)
   if (q.existingDraft && (q.mode !== 'draft' || (!handoff.success && !parent)))
     fault('已保存分镜的这项委托只支持本机有声草片。')
@@ -1286,12 +1325,21 @@ export function production(
   )
     fault('请重新选择已导入的逐镜首帧。')
   const { project: base, episode } = selected(state, q.episode)
+  const fixedRough = q.existingDraft && q.picture !== 'local'
   if (
     q.existingDraft &&
-    (base.episodes.length !== 1 || !episode.shots.length ||
-      episode.shots.length > 8 || episode.shots.some((s) => s.locked))
+    (base.episodes.length !== 1 || !episode.shots.length || episode.shots.some((s) => s.locked) ||
+      (fixedRough ? episode.shots.length !== 3 : episode.shots.length > 8))
   )
-    fault('仅支持将单集、一至八个未锁定的镜头制作成有声草片。')
+    fault(fixedRough
+      ? '本次有声草片需要单集、三个未锁定的镜头。'
+      : '仅支持将单集、一至八个未锁定的镜头制作成有声草片。')
+  if (fixedRough && q.picture === 'wan' && episode.shots.some((s) => s.frames > 126))
+    fault('Wan 单镜最多 5.04 秒。请先缩短对应镜头。')
+  if (fixedRough && episode.shots.some((s) =>
+    s.line && !s.voice && base.cast.some((c) => c.id === s.speaker && c.voice.startsWith('qwen:')),
+  ))
+    fault('本次草片仅使用系统语音。请先为对应台词选择系统声音或关联录音。')
   selection(episode, q)
   if (q.titleOnly && (q.work || q.boards || q.source || q.rework))
     fault('仅改镜名不能同时委托制作。')
@@ -1349,7 +1397,7 @@ export function production(
     fault('请等待本次素材全部导入后再委托。')
   const vision = q.review === 'local' ? localVision() : undefined
   if (q.review === 'local' && !vision) fault('本机视听审片配置不可用，请检查模型。')
-  const explicit = q.work?.every(
+  const explicit = fixedRough || q.work?.every(
     (item) =>
       !item.picture ||
       q.picture === 'wan' ||
@@ -1410,7 +1458,14 @@ export function production(
         }
         const e = p.episodes.find((e) => e.id === q.episode)!
         const d: Decision = r.plan ?? (q.existingDraft
-          ? { op: 'story', episodes: 1, shots: e.shots.length, style: p.style || '本机绘本', score: 'none', speech: true }
+          ? {
+              op: 'story',
+              episodes: 1,
+              shots: e.shots.length,
+              style: fixedRough ? p.style.slice(0, 200) || '分镜草片' : p.style || '本机绘本',
+              score: 'none',
+              speech: true,
+            }
           : q.work ? { op: 'work', items: q.work } : await decide(io, p, e, state, q, r))
         if (
           q.note &&
@@ -1427,8 +1482,14 @@ export function production(
           if ((q.focus || q.from !== undefined) && ['story', 'assemble'].includes(d.op))
             fault('新建分镜需选择整集。')
           if (q.existingDraft) {
-            for (const s of e.shots) if (!s.line && !s.voice) s.line = s.action
-            r.decisions.push('使用已保存的分镜制作草片，旁白和画面仅加入候选。')
+            if (fixedRough) {
+              r.decisions.push(q.picture === 'wan'
+                ? '使用已保存的分镜，以本机 Wan 2.2 视频和系统语音制作草片。'
+                : '使用已保存的分镜，以占位分镜卡和系统语音制作草片。')
+            } else {
+              for (const s of e.shots) if (!s.line && !s.voice) s.line = s.action
+              r.decisions.push('使用已保存的分镜制作草片，旁白和画面仅加入候选。')
+            }
           } else if (d.op === 'story') {
             const episodes = await adapt(io, p, e, q, d)
             r.targets = episodes.map((ep) => ep.id)
@@ -1532,13 +1593,18 @@ export function production(
               : a.problems.length),
           0,
         )
+        const roughReady = fixedRough
+          ? q.picture === 'wan'
+            ? 'Wan 有声草片已就绪，待你审看。'
+            : '有声占位分镜已就绪，待你审看。'
+          : '草片就绪。可以采用当前编排或继续制作。'
         r.message = r.final
           ? pending
             ? '候选成片已解码，模型仍有 ' + pending + ' 项疑点，请先核对。'
             : '候选成片已解码，待你审看。'
           : d.op === 'work'
             ? '所选镜头待采用，整集未合成。'
-            : '草片就绪。可以采用当前编排或继续制作。'
+            : roughReady
         if (r.passed === false) r.message = '未能证实返工有效，候选保留返工前版本，请人工复核。'
         return { output: r, detail: r.message, media: r.final ?? r.preview, sidecar: r.sidecar }
       },

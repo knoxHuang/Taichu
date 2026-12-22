@@ -318,17 +318,28 @@ def verify(tree, tmp):
     verify_checkout(work, HOME / 'verify.log')
 
 
-def verify_checkout(work, log):
+def verify_checkout(work, log, *, native_mlx=False):
     print('完整回归日志', log, flush=True)
-    with log.open('wb') as output:
-        sp.run(['bash', 'tools/verify-delivery.sh'], cwd=work, env=ENV,
-               stdout=output, stderr=sp.STDOUT, check=True)
-    lines = log.read_text().splitlines()
-    require(all(f'ℹ {key} 0' in lines for key in ('fail', 'cancelled', 'skipped', 'todo'))
-            and any(re.fullmatch('ℹ pass [1-9][0-9]*', line) for line in lines)
-            and any(re.fullmatch('Matched PNGs: [1-9][0-9]*', line) for line in lines),
-            '回归不完整，请核对日志。')
-    print('\n'.join(line for line in lines if line.startswith(('ℹ pass ', 'ℹ skipped ', 'Matched PNGs: '))))
+    command = ['bash', 'tools/verify-delivery.sh']
+    if native_mlx:
+        command.append('--native-mlx')
+    with log.open('w', buffering=1) as output, sp.Popen(
+        command, cwd=work, env=ENV, stdout=sp.PIPE, stderr=sp.STDOUT,
+        text=True, errors='replace',
+    ) as child:
+        for line in child.stdout:
+            output.write(line)
+            print(line, end='', flush=True)
+        status = child.wait()
+    require(status == 0, f'回归以状态 {status} 退出。完整日志 {log}')
+    text = log.read_text()
+    counts = re.findall(r'^ℹ (tests|pass|fail|cancelled|skipped|todo) (\d+)$', text, re.M)
+    summary = dict(counts)
+    require(len(counts) == 6 and len(summary) == 6 and summary['tests'] == summary['pass']
+            and int(summary['pass']) > 0
+            and all(summary[key] == '0' for key in ('fail', 'cancelled', 'skipped', 'todo'))
+            and re.search(r'^Matched PNGs: [1-9][0-9]*$', text, re.M),
+            f'回归不完整。须全部通过、零跳过并完成视觉对照。完整日志 {log}')
 
 
 def main(args):

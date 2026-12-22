@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { setTimeout as wait } from 'node:timers/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { mediaReader } from '../src/desktop/mediaStream.ts'
+import videoPolicy from '../src/desktop/videoPolicy.ts'
 import { _electron } from 'playwright-core'
 import { videoService } from './fixtures/videoService.ts'
 import { fixture } from './support.ts'
@@ -1004,6 +1005,103 @@ test('VideoPack: recovery queries the original generation after a lost receipt o
   assert.equal((await job(unchanged)).phase, 'ready')
   assert.deepEqual(peer.posts, [a, b, late, invalid, gate, unchanged])
   assert.deepEqual((await read()).project, prior)
+
+  const story = {
+    title: '潮声',
+    style: '纸偶定格',
+    shots: [
+      { action: '小秋打开窗', prompt: '穿蓝雨衣的小秋站在窗边' },
+      { action: '小秋看到窗台的信', prompt: '蓝衣袖和窗台上的信封' },
+      { action: '小秋收起信', prompt: '小秋把信放进雨衣口袋' },
+    ],
+  }
+  const create = video.create!
+  const requestText = '新建短剧，小秋在窗台找到一封信，每镜 0.68 秒，并做一版有声草片。'
+  const ask = async () => JSON.stringify(story)
+  await assert.rejects(async () => create(requestText, {
+    remote: true,
+    ask: async () => JSON.stringify({ ...story, shots: story.shots.slice(0, 2) }),
+  }), /BAD_OUTPUT/)
+  const textOnly = await create('只新建短剧，小秋在窗台找到一封信，每镜 8 秒，不要生成粗剪。', {
+    remote: true, ask, services: { generation: 'Wan' },
+  })
+  assert('project' in textOnly)
+  assert.equal(textOnly.next, undefined)
+  assert.equal((textOnly.project as Project).episodes[0].shots[0].frames, 200)
+  const native = await create(requestText, {
+    ask: async () => '潮声\n小秋打开窗\n小秋看到窗台的信\n小秋收起信',
+  })
+  assert('project' in native && native.next)
+  assert.deepEqual(native.next.args, {
+    episode: (native.project as Project).episodes[0].id, existingDraft: true,
+  })
+  assert.match(native.summary, /绘本静帧/)
+  const created = await create(requestText, { remote: true, ask, services: { generation: 'Wan' } })
+  assert('project' in created && created.next)
+  assert.match(created.summary, /Wan 2.2/)
+  const rough = created.project as Project
+  const [cut] = rough.episodes
+  assert.deepEqual(created.next.args, { episode: cut.id, existingDraft: true, picture: 'wan' })
+  assert.deepEqual(cut.shots.map((s) => [s.frames, s.line, s.prompt]), story.shots.map((s) => [17, '', s.prompt]))
+  await act('save', rough)
+  const current = await read()
+  const confirm = videoPolicy.confirm.produce
+  assert('error' in confirm(created.next.args, { ...current, services: {} }, []))
+  const approval = confirm(created.next.args, current, [])
+  assert(!('error' in approval))
+  assert.match(approval.detail, /三镜.*448、20 步、最多 121 个源帧/)
+  assert.equal(approval.automatic, undefined)
+  await assert.rejects(act('produce', { ...created.next.args, voice: 'qwen' }), /参数/)
+  const sent = peer.posts.length
+  peer.behavior.loseNext = true
+  const interrupted = await job((await act('produce', created.next.args)).job!)
+  assert.equal(interrupted.phase, 'failed')
+  const original = (await read()).jobs.find((j) => j.parent === interrupted.id && j.phase === 'unknown')!
+  assert.equal(original.id, peer.posts[sent])
+  assert.equal(original.recipe?.request?.steps, 20)
+  const retry = { job: interrupted.id, mode: 'draft' }
+  const blocked = await job((await act('produce', retry)).job!)
+  assert.equal(blocked.phase, 'failed')
+  assert.match(blocked.detail ?? '', /未知/)
+  assert.equal(peer.posts.length - sent, 1)
+  peer.complete.add(original.id)
+  const restored = await task('recover', { job: original.id })
+  peer.behavior.completeNext = true
+  const done = await task('produce', { job: blocked.id, mode: 'draft' })
+  assert.equal(done.recipe?.request?.picture, 'wan')
+  assert.equal(peer.posts.length - sent, 3)
+  const state = await read()
+  const candidate = (done.output as { candidate: Project }).candidate
+  assert.equal(candidate.episodes[0].shots[0].take, restored.id)
+  assert(candidate.episodes[0].shots.every((s) => !!s.media && !s.voice && s.frames === 17))
+  assert.equal(state.assets.find((a) => a.id === done.media)?.frames, 51)
+  assert.deepEqual(state.project, rough)
+
+  cut.shots[0].line = '请在雨停以前把窗台上蓝色的旧信封拿过来。'
+  await act('save', rough)
+  const tooLong = await job((await act('produce', created.next.args)).job!)
+  assert.equal(tooLong.phase, 'failed')
+  assert.match(tooLong.detail ?? '', /录音冲突/)
+  assert.equal(peer.posts.length - sent, 3)
+
+  const assets = await create('新建短剧，小秋在窗台找到一封信，然后生成一版粗剪。', {
+    remote: true,
+    ask: async () => JSON.stringify({ ...story, shots: [{ ...story.shots[0], line: '在这里。' }, ...story.shots.slice(1)] }),
+  })
+  assert('project' in assets && assets.next)
+  assert.match(assets.summary, /分镜占位卡/)
+  const assetProject = assets.project as Project
+  assert.deepEqual(assets.next.args, {
+    episode: assetProject.episodes[0].id, existingDraft: true, picture: 'assets',
+  })
+  await act('save', assetProject)
+  const placeholder = await task('produce', assets.next.args)
+  assert.match(placeholder.detail ?? '', /有声占位分镜/)
+  const placeholders = (placeholder.output as { candidate: Project }).candidate.episodes[0].shots
+  assert(placeholders.every((s) => !s.media))
+  assert(placeholders[0].voice)
+  assert.equal(peer.posts.length - sent, 3)
+  assert.deepEqual((await read()).project, assetProject)
 })
 
 test('VideoPack desktop: declining a local job sends nothing, comparing and adopting a take survives reload and undo', async (t) => {
@@ -1073,7 +1171,19 @@ test('VideoPack desktop: declining a local job sends nothing, comparing and adop
     await drag('调整镜头列表宽度', '.vp-left', 64)
     await tab('导演台')
     assert.equal(await page.getByLabel('导演消息', { exact: true }).count(), 0)
-    await page.getByLabel('对话消息', { exact: true }).waitFor()
+    const directorTabs = page.getByRole('group', { name: '导演台视图' })
+    for (const name of ['剧本速览', '审片记录', '本集清单']) {
+      const button = directorTabs.getByRole('button', { name, exact: true })
+      await button.click()
+      assert.equal(await button.getAttribute('aria-pressed'), 'true')
+      assert.equal(await top.getByRole('button', { name: '导演台', exact: true }).getAttribute('aria-pressed'), 'true')
+    }
+    await directorTabs.getByRole('button', { name: '预览', exact: true }).click()
+    await hit('收起太初对话')
+    await hit('在太初 AI 描述故事')
+    const chatInput = page.getByLabel('对话消息', { exact: true })
+    await chatInput.waitFor()
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '对话消息')
     await drag('调整太初对话宽度', '.assistant', -68)
     await tab('审片')
     await drag('调整审片面板宽度', '.vp-review > .vp-pad', -55)
@@ -1099,8 +1209,56 @@ test('VideoPack desktop: declining a local job sends nothing, comparing and adop
     assert.equal(await back.count(), 0)
     await hit('展开侧栏')
     assert.equal(await back.count(), 0)
-    await page.getByLabel('画面与动作').fill('水滴落在空站台。')
+    const action = page.getByLabel('画面与动作')
+    await action.fill('水滴落在空站台。')
     await page.getByLabel('时长 · 秒', { exact: true }).fill('0.68')
+    const studioViewport = await page.evaluate(() => [innerWidth, innerHeight])
+    const sizeStudio = async (size: number[]) => {
+      await app.evaluate(({ BrowserWindow }, [width, height]) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(width, height)
+      }, size)
+      await page.waitForFunction(([width, height]) => innerWidth === width && innerHeight === height, size)
+    }
+    await sizeStudio([775, 540])
+    await page.getByRole('button', { name: '展开太初对话', exact: true }).waitFor()
+    const frameInput = page.getByLabel('定位帧')
+    await frameInput.press('Home')
+    await frameInput.press('ArrowRight')
+    const frame = await frameInput.inputValue()
+    assert.equal(frame, '1')
+    const selected = await page.locator('.vp-row[aria-pressed=true]').elementHandle()
+    await action.focus()
+    await action.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(2, 4))
+    await page.keyboard.press('Meta+j')
+    await chatInput.waitFor()
+    await top.waitFor({ state: 'hidden' })
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '对话消息')
+    const area = (await page.locator('.workarea').boundingBox())!
+    const chatArea = (await page.locator('.workarea > .assistant').boundingBox())!
+    assert.deepEqual(chatArea, area)
+    assert(await page.getByRole('separator', { name: '调整太初对话宽度' }).isHidden())
+    assert(await selected!.evaluate((el) => el.isConnected))
+    const beforeChat = await read()
+    const chatDraft = await chatInput.inputValue()
+    await chatInput.fill('窄窗对话草稿')
+    await page.keyboard.press('Meta+s')
+    await hit('返回编辑')
+    await top.waitFor()
+    assert.equal((await read()).revision, beforeChat.revision)
+    assert(await action.evaluate((el) => el === document.activeElement))
+    assert.deepEqual(await action.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd]), [2, 4])
+    assert.equal(await action.inputValue(), '水滴落在空站台。')
+    assert.equal(await frameInput.inputValue(), frame)
+    assert.equal(await selected!.getAttribute('aria-pressed'), 'true')
+    await page.keyboard.press('Meta+j')
+    assert.equal(await chatInput.inputValue(), '窄窗对话草稿')
+    await sizeStudio(studioViewport)
+    await top.waitFor()
+    await page.getByRole('separator', { name: '调整太初对话宽度' }).waitFor()
+    const editorBox = (await page.locator('.studioSurface').boundingBox())!
+    assert(editorBox.x + editorBox.width < (await chatInput.boundingBox())!.x)
+    assert.equal(await chatInput.inputValue(), '窄窗对话草稿')
+    await chatInput.fill(chatDraft)
     await hit('生成')
     await page.getByLabel('生成尺寸').selectOption('288')
     const seed = await page.getByLabel('随机种子').inputValue()

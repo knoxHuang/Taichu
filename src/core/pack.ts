@@ -31,6 +31,7 @@ export type StudioIO = {
   ) => Promise<string>
   progress: (percent: number, detail: string, external?: string) => void
   recheck: () => void
+  checkLocalVideo?: (port: number) => Promise<string>
   // ask and consult bind the whole attempt (including steps) to its queued model.
   // A model change invalidates results even if the pack catches the call's error.
   ask: (prompt: string) => Promise<string>
@@ -72,7 +73,12 @@ export type StudioCreation =
 export type StudioPack = {
   create?: (
     text: string,
-    context: { previous?: string; ask: (system: string, prompt: string) => Promise<string> },
+    context: {
+      previous?: string
+      remote?: boolean
+      services?: Record<string, string>
+      ask: (system: string, prompt: string) => Promise<string>
+    },
   ) => StudioCreation | Promise<StudioCreation>
   title?: (project: unknown) => string
   delivery?: (
@@ -82,6 +88,9 @@ export type StudioPack = {
   ) => import('../shared/studio.ts').DeliveryGroup[]
   reviewKeys?: (project: unknown) => Record<string, string>
   services?: () => Record<string, string>
+  checkServices?: (
+    checkLocalVideo: () => Promise<'ready' | 'offline' | 'incompatible' | 'unconfigured'>,
+  ) => Promise<Record<string, string>>
   validResult?: (job: StudioJob) => boolean
   parse: (project: unknown, assets: StudioAsset[]) => unknown
   plan: (call: StudioInput, state: StudioState, version?: (id: number) => unknown) => StudioPlan

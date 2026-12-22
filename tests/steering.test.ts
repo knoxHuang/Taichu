@@ -6,8 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import fs from 'node:fs'
 import { join } from 'node:path'
 import { _electron } from 'playwright-core'
-import { fixture } from './support.ts'
-import { configured } from '../src/shared/piRuntime.ts'
+import { fixture, piTestConfigured as configured } from './support.ts'
 
 test(
   'steer the live Pi, keep turns separate, queue an isolated follow-up and protect drafts on stop',

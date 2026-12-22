@@ -9,6 +9,8 @@ import { randomUUID } from 'node:crypto'
 import { magpieAvailable } from './modelService.ts'
 import { services } from '../shared/models.ts'
 import { modelManager } from './modelManager.ts'
+import { videoModelManager } from './videoModelManager.ts'
+import { configure as configureMedia } from './productionServices.ts'
 import { modelEndpoint } from '../shared/piRuntime.ts'
 import { extensionBridge } from './extensionBridge.ts'
 import { app, BrowserWindow, dialog, ipcMain, session, safeStorage, shell } from 'electron'
@@ -18,7 +20,7 @@ import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { createScratch, open, request } from '../shared/client.ts'
 import { codeOf, errors, fail, validGoal } from '../shared/protocol.ts'
-import type { ChatRequest, StopChat, ThreadChange } from '../shared/protocol.ts'
+import type { ChatRequest, Snapshot, StopChat, ThreadChange } from '../shared/protocol.ts'
 import type { ArchiveGroup, ChatResult, DesktopState, Destination, Workspace } from './bridge.ts'
 
 // Keep the real renderer painting for Playwright without activating the native window.
@@ -36,7 +38,14 @@ let revokeMedia: ReturnType<typeof studioBridge> | undefined
 const models = modelManager(join(app.getPath('userData'), 'taichu-model.json'), safeStorage, () => {
   if (win && !win.isDestroyed()) emit()
 })
+const videoModelPath = join(app.getPath('userData'), 'taichu-video-model.json')
+const videoModels = videoModelManager(videoModelPath, (value) =>
+  writeSettings(videoModelPath, value),
+)
+let videoBindingError: { epoch: string; text: string } | undefined
 let changingModel = false
+let changingVideo = false
+let closingVideo = false
 const modelCalls = new Map<string, AbortController>()
 let win: BrowserWindow
 let dirty = false,
@@ -59,6 +68,14 @@ const link = workspaceConnection({
         apply: true,
       })
     }
+    const port = videoModels.override
+    if (port !== undefined) {
+      try {
+        await bindWan(start, port)
+      } catch {
+        // A busy or older Core can still open for editing.
+      }
+    }
   },
   release: () => {
     for (const request of modelCalls.values()) request.abort()
@@ -77,6 +94,30 @@ const link = workspaceConnection({
   changingModel: () => changingModel,
 })
 const { attach, refresh } = link
+async function bindWan(s: Snapshot, port: number | null) {
+  try {
+    await request(
+      s.directory,
+      { op: 'wan', workspaceId: s.workspaceId, epoch: s.epoch, port },
+      { summary: true },
+    )
+    if (videoBindingError?.epoch === s.epoch) videoBindingError = undefined
+  } catch (error) {
+    const code = codeOf(error)
+    const text =
+      code === 'TASK_BUSY' || code === 'BUSY'
+        ? '工作区还有视频任务，请在任务结束后重试。'
+        : '工作区未能切换视频模型。' + errors[code]
+    videoBindingError = { epoch: s.epoch, text }
+    throw Error(text)
+  }
+}
+async function bindCurrentWan(port: number | null) {
+  const s = link.snapshot
+  if (!s) return
+  if (!link.online) throw Error(errors.OFFLINE)
+  await bindWan(s, port)
+}
 // Only previously opened workspace identities are remembered. Never cache messages here.
 const recentPath = join(app.getPath('userData'), 'taichu-recent.json')
 function restoreRecent() {
@@ -301,8 +342,38 @@ app
       emit()
       return {}
     })
+    ipcMain.handle('video-model', async (event, action: unknown) => {
+      if (!trusted(event)) return { error: errors.DENIED }
+      const bindingError = () =>
+        videoBindingError?.epoch === link.snapshot?.epoch ? videoBindingError?.text : undefined
+      if ((action as { op?: unknown } | undefined)?.op === 'read')
+        return videoModels.action(action, bindCurrentWan, bindingError)
+      if (choosing || changingModel || changingVideo || closingVideo)
+        return { error: '请等待当前操作完成。' }
+      changingVideo = true
+      try {
+        return await videoModels.action(action, bindCurrentWan, bindingError)
+      } finally {
+        changingVideo = false
+      }
+    })
+    ipcMain.handle('configure-media', async (event, draft: unknown) => {
+      const current = () =>
+        !win.isDestroyed() && trusted(event) && !choosing && !closingVideo
+      if (!current()) return { error: errors.DENIED }
+      if (changingModel || changingVideo) return { error: '请等待当前操作完成。' }
+      changingVideo = true
+      try {
+        return await configureMedia(win, draft, current)
+      } catch {
+        return { error: '媒体服务配置无法读取或保存。' }
+      } finally {
+        changingVideo = false
+      }
+    })
     ipcMain.handle('model', async (event, action) => {
-      if (!trusted(event) || choosing || changingModel) return { error: errors.MODEL_BUSY }
+      if (!trusted(event) || choosing || changingModel || changingVideo || closingVideo)
+        return { error: errors.MODEL_BUSY }
       if (action?.op === 'discover')
         return (await magpieAvailable(services.Magpie)) ? { magpie: services.Magpie } : {}
       if (action?.op === 'download') {
@@ -513,7 +584,7 @@ app
       }
     })
     ipcMain.handle('choose', async (event, target: Destination) => {
-      if (!trusted(event) || choosing || changingModel) return
+      if (!trusted(event) || choosing || changingModel || changingVideo || closingVideo) return
       choosing = true
       try {
         if (target === 'temporary') {
@@ -746,7 +817,23 @@ app
       if (!choosing && !changingModel) void refresh()
     })
     win.on('close', (e) => {
-      if (!discard()) e.preventDefault()
+      if (closingVideo || !discard()) {
+        e.preventDefault()
+        return
+      }
+      if (!videoModels.closingRequired) return
+      e.preventDefault()
+      closingVideo = true
+      void videoModels.close(bindCurrentWan).then(async (error) => {
+        if (win.isDestroyed()) return
+        if (error) {
+          await dialog.showMessageBox(win, { type: 'info', message: error, buttons: ['返回太初'] })
+        } else {
+          dirty = false
+        }
+        closingVideo = false
+        if (!error) win.close()
+      })
     })
     win.on('closed', () => {
       link.close()

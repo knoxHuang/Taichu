@@ -18,6 +18,14 @@
 
 后续兼容扩展应允许现有包按原声明运行，不扩大既有授权。删除或收窄已承诺的输入、改变结果含义、提高必需权限或破坏既有工程回读时，先提出新契约版本和迁移办法。保留 v1 标签及原验收样例，禁止用新预期覆盖旧基线。
 
+## Host 10 的文字提案与视频模型配置
+
+首页可从文字模型获得受信 Studio 新建入口的提案。模型只选择审核名单中的入口，原用户请求仍由包解析，结果由包校验并交给既有的新建确认。远程路线继续按文字能力使用。模型不接收原生工具权限。VideoPack release 8 可以将已确认的分镜交给独立制作确认，画面来源以确认单为准。
+
+Studio 可在首份提案读取 `create` 上下文中的 `remote` 和 `services`。可选的 `checkServices` 接收宿主提供的本机视频就绪检查，用于反映当前依赖状态。它不会执行生成。任务可用 `StudioIO.checkLocalVideo` 在实际提交前复核宿主绑定的端口并取得服务版本。既有任务与存储契约可继续使用。
+
+桌面专项可运行 `npm run build` 后执行 `node --test experiments/pi/creation/remote.mjs`。默认使用本机 Pi 和受控回环模型，检查普通对话、拒绝、两次确认、工程修订、原会话任务卡、FFmpeg 合成和播放。设置 `TAICHU_CREATION_SOL=1` 时经本机 Magpie 发送一条合成短剧请求给 Sol 6.2，测试工作区与输出均在临时目录。
+
 ## Host 9 的 Studio 对话与制作任务
 
 Studio 可通过 `StudioProps.conversation.register` 把操作范围、发送回调和任务卡接到统一对话。注销函数随挂载和可见性清理。发送回调沿用桌面 Studio 方法和批准策略。`StudioCall.conversation` 可以把任务关联到一条会话，以及已有消息的位置。引用随任务记录回读，实际执行仍以方法参数、工作区和工程修订为准。使用此接口的包设置 `minHost: 9` 并递增 release。
@@ -142,7 +150,7 @@ TAICHU_PI_DIR=disabled npm --prefix "$out/app" start -- "$out/work"
 
 `review.json` 为数组。`id` 和 `action` 与 manifest 一致。新包用包 ID 作为 action，视频的历史前缀受保护。`feature` 决定策略、共享文件和视图路径。`imports` 列出允许 Core 包直接引用的外部模块。`sharedRuntime: true` 仅供已审核的跨层纯逻辑。`tools` 必须列出全部公开工具的 name、version 和 read 效果。漏登记会令整组在运行时失效。建议每项查询均核对实际工具清单、正常读数和越界输入。
 
-- `api` 与 `version` 当前均为 1，保持已有命令去重语义。`release` 是独立递增的正整数发布号。`minHost` 是最低运行宿主版本，当前宿主为 4。未支持的版本在组装时拒绝。改变工具语义另行更新工具版本并复审。
+- `api` 与 `version` 当前均为 1，保持已有命令去重语义。`release` 是独立递增的正整数发布号。`minHost` 是最低运行宿主版本。以交付套件的 `studioHostVersion` 为准。未支持的版本在组装时拒绝。改变工具语义另行更新工具版本并复审。
 - 模型仅填写业务参数。Studio 在已确认的任务中调用 `io.ask` 或 `io.consult`。模型代次从排队开始计算，子步骤共享。模型切换后，旧结果不能继续提交。`provider` 用于标注来源。按原号核对外部结果未知的任务，禁止自动重发。
 - `ready` 表示任务有结果。采纳前由包复核对象、输入版本、结果和业务条件。宿主检查授权、来源、修订及命令身份。保留工作区级与工程级修订的区别。相同命令号重放时必须保留原方法、参数、基线及文件目标。
 - 媒体包声明 `output: "media"`。媒体服务、原生选择和流播受 StudioPolicy.media 控制。数据包声明 `output: "data"`，并在审核配置指定 `data` 为 `read`、`write` 或 `export`。read 只读已有工程和版本，write 增加工程及产物写入，export 再允许单文件另存。任何一档都不开放媒体配置、导入、流播和批量交付。
@@ -157,6 +165,7 @@ TAICHU_PI_DIR=disabled npm --prefix "$out/app" start -- "$out/work"
 
 | 组合 | 支持范围 |
 |---|---|
+| Host 10 | 支持文字路线的新建提案和本机视频模型设置。VideoPack release 8 使用该扩展。 |
 | Host 9 | 可在统一对话中提交 Studio 委托并阅读关联任务。VideoPack release 7 使用该扩展。 |
 | Host 8 | 允许在新建确认后请求独立制作确认。VideoPack release 6 使用该扩展。 |
 | Host 7 | 首页可确认并首次保存 Studio 工程。VideoPack release 5 使用该扩展。 |

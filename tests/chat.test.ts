@@ -6,8 +6,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { join } from 'node:path'
 import { _electron } from 'playwright-core'
-import { fixture, controlHost } from './support.ts'
-import { configured } from '../src/shared/piRuntime.ts'
+import { fixture, controlHost, controlledModels, piTestConfigured as configured } from './support.ts'
+import { textModel } from './fixtures/textModel.ts'
 import { chatPrompt } from '../src/core/chatPrompt.ts'
 import { workspace } from '../src/core/store.ts'
 import type { ChatTurn } from '../src/shared/protocol.ts'
@@ -504,14 +504,37 @@ test('Chat: Electron archives, reopens, restores and deletes only the selected c
 })
 
 test(
-  'Chat: managed Qwen answers short messages and reports the actual runtime',
+  controlledModels
+    ? 'Chat: real Pi carries short messages, runtime identity and legacy history across the loopback'
+    : 'Chat: managed Qwen answers short messages and reports the actual runtime',
   {
-    skip: !configured() || process.env.TAICHU_PI_MODEL_NAME !== 'Qwen3-4B-Instruct-2507-4bit',
+    skip:
+      !configured() ||
+      (!controlledModels && process.env.TAICHU_PI_MODEL_NAME !== 'Qwen3-4B-Instruct-2507-4bit'),
     timeout: 90000,
   },
   async (t) => {
     const f = fixture(t)
     const question = '你是什么模型？用的是什么 agent ？'
+    const rewrite = '把“夜晚的河面”改写成一句包含“月光”和“渔船”的场景描写。只给出改写后的句子。'
+    const messages = ['测试', '123', '测试，你是什么 agent 什么模型？']
+    const follow = '请回答我的问题'
+    const inputs = [question, rewrite, ...messages, follow]
+    const answers = [
+      '当前是 Pi 与回环测试模型。',
+      '一艘渔船划过铺满月光的河面。',
+      '收到测试。',
+      '收到数字。',
+      '这轮由 Pi 与回环测试模型处理。',
+      '历史问题的回答是 Pi 与回环测试模型。',
+    ]
+    const requests = controlledModels
+      ? await textModel(t, f, (prompt) => {
+          const input = prompt.split('\n\n当前用户消息\n\n').at(-1)!
+          return answers[inputs.indexOf(input)] ?? null
+        })
+      : undefined
+    const model = controlledModels ? /回环测试模型/ : /Qwen3-4B/i
     const prior = {
       id: 'old',
       thread: 'old',
@@ -527,16 +550,17 @@ test(
       const input = page.getByRole('textbox', { name: '对话消息' })
       const engine = await page.locator('.engine').innerText()
       assert.match(await page.locator('.connection').innerText(), /Pi 1.10.0/)
-      assert.match(engine, /Qwen3-4B-Instruct-2507-4bit/)
+      assert.match(engine, controlledModels ? model : /Qwen3-4B-Instruct-2507-4bit/)
       // A fresh thread exposed an echo that the previous multi-turn probe missed.
       await input.fill(question)
       await hit('发送消息')
       await page.getByText('1 轮', { exact: true }).waitFor()
       const identity = (await page.locator('.answer').last().innerText()).trim()
       assert.match(identity, /\bPi\b/i)
-      assert.match(identity, /Qwen3-4B/i)
+      assert.match(identity, model)
+      if (requests) assert.equal(identity, answers[0])
       assert.equal(f.manifest().turns.at(-1).reply.trim(), identity)
-      await input.fill('把“夜晚的河面”改写成一句包含“月光”和“渔船”的场景描写。只给出改写后的句子。')
+      await input.fill(rewrite)
       await hit('发送消息')
       await page.getByText('2 轮', { exact: true }).waitFor()
       const rewritten = await page.locator('.answer').last().innerText()
@@ -548,8 +572,8 @@ test(
           path: join(process.env.TAICHU_PI_SCREEN, 'answers.png'),
           scale: 'css',
         })
+      if (requests) assert.equal(rewritten, answers[1])
       await hit('新对话')
-      const messages = ['测试', '123', '测试，你是什么 agent 什么模型？']
       let last = ''
       for (const [i, q] of messages.entries()) {
         await input.fill(q)
@@ -558,21 +582,38 @@ test(
         const answer = (await page.locator('.answer').last().innerText()).trim()
         assert.notEqual(answer, q)
         assert.notEqual(answer, last)
+        if (requests) assert.equal(answer, answers[i + 2])
         last = answer
       }
       assert.match(last, /\bPi\b/i)
-      assert.match(last, /Qwen3-4B/i)
+      assert.match(last, model)
 
       // The pre-fix conversation is oldest. It must be usable without modifying old messages.
       await page.locator('.threadRow .child').last().click()
       assert.equal(await page.locator('.answer').innerText(), prior.reply)
-      await input.fill('请回答我的问题')
+      await input.fill(follow)
       await hit('发送消息')
       await page.getByText('2 轮', { exact: true }).waitFor()
       const followup = await page.locator('.answer').last().innerText()
       assert.match(followup, /\bPi\b/i)
-      assert.match(followup, /Qwen3-4B/i)
-      assert.deepEqual(f.manifest().turns[0], prior)
+      assert.match(followup, model)
+      const turns = f.manifest().turns
+      assert.deepEqual(turns[0], prior)
+      if (requests) {
+        assert.equal(followup, answers[5])
+        assert.deepEqual(
+          turns.slice(1).map((turn: ChatTurn) => [turn.text, turn.reply]),
+          inputs.map((input, i) => [input, answers[i]]),
+        )
+        assert.equal(requests.length, inputs.length)
+        for (const { system } of requests)
+          assert.match(system, /Agent 是 Pi 1\.10\.0（RPC），模型是 回环测试模型/)
+        assert.equal(requests[0].prompt, question)
+        assert.ok(requests[1].prompt.includes(answers[0]))
+        assert.equal(requests[2].prompt, messages[0])
+        assert.ok(requests[5].prompt.includes(question))
+        assert.ok(!requests[5].prompt.includes(prior.reply))
+      }
       if (process.env.TAICHU_PI_SCREEN)
         await page.screenshot({
           path: join(process.env.TAICHU_PI_SCREEN, 'followup.png'),

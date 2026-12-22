@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { resolve } from 'node:path'
-import { selection, studioRead, studioCall } from './shared/studioClient.ts'
+import { selection, studioRead, studioCall, studioConflict } from './shared/studioClient.ts'
 import { authorized } from './shared/actions.ts'
 import { parseArgs } from 'node:util'
 import { randomUUID } from 'node:crypto'
@@ -90,7 +90,11 @@ async function main() {
         return failure(Error('ACTION_INPUT'), { command, base: scope.base, message: reply.error })
       print({ command, base: scope.base, ...reply })
     } catch (e) {
-      failure(e, { command, base: scope.base })
+      failure(e, {
+        command,
+        base: scope.base,
+        ...(codeOf(e) === 'CONFLICT' ? { message: studioConflict } : {}),
+      })
     }
   } else if (op === 'tools' || op === 'call') {
     const { workspaceId, epoch, revision } = s

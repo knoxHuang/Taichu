@@ -194,11 +194,16 @@ export function VideoStudio(props: StudioProps) {
         ?.querySelectorAll<HTMLMediaElement>('video,audio')
         .forEach((media) => media.pause())
   }, [props.visible])
+  const lastRevealedShot = useRef<{ view: string; rail: string; shot?: string }>(undefined)
   useEffect(() => {
+    const last = lastRevealedShot.current
+    const shot = selected?.id
+    if (!props.visible || (last?.view === view && last.rail === rail && last.shot === shot)) return
+    lastRevealedShot.current = { view, rail, shot }
     root.current
       ?.querySelector('.vp-list .vp-row[aria-pressed=true]')
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [view, rail, selected?.id])
+  }, [props.visible, view, rail, selected?.id])
   useEffect(() => {
     show(undefined)
   }, [selected?.id, e?.id, props.provider.generation])

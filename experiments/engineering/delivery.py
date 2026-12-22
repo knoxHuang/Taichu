@@ -21,8 +21,8 @@ def command(*args):
 def reject(*args):
     try:
         command(*args)
-    except (ValueError, sp.CalledProcessError):
-        return
+    except (ValueError, sp.CalledProcessError) as failure:
+        return failure
     raise AssertionError('unexpected acceptance: ' + args[0])
 
 
@@ -35,8 +35,11 @@ def exercise():
     Path('tools/release/preview.mjs').write_text('')
     Path('tools/verify-delivery.sh').write_text(
         'set -eu\ntest ! -e unrelated.txt\ntest ! -e staged.txt\n'
-        'if test -f skip.txt; then cat skip.txt; else cat check.txt; fi\necho "ℹ fail 0"\necho "ℹ cancelled 0"\necho "ℹ todo 0"\n'
-        'echo "ℹ pass 1"\necho "Matched PNGs: 1"\n')
+        'if test "$#" -eq 1; then test "$1" = --native-mlx; echo "native mode"; fi\n'
+        'echo "ℹ tests 1"\necho "ℹ fail 0"\necho "ℹ cancelled 0"\necho "ℹ todo 0"\n'
+        'if test -f skip.txt; then cat skip.txt; fi\ncat check.txt\n'
+        'echo "ℹ pass 1"\necho "Matched PNGs: 1"\n'
+        'if test -f error.txt; then echo "启动失败样例" >&2; exit 42; fi\n')
     Path('doc.md').write_text('base\n')
     Path('check.txt').write_text('ℹ skipped 0\n')
     git('add', 'doc.md', 'check.txt', 'tools')
@@ -84,7 +87,11 @@ def exercise():
     Path('doc.md').write_text('base\n' + '/Users' + '/example/private\n')
     Path('skip.txt').write_text('ℹ skipped 1\n')
     bad = command(*review, 'skip.txt', 'doc.md').split()[-1]
-    reject('finish', token, bad)
+    assert '零跳过' in str(reject('finish', token, bad))
+    Path('error.txt').write_text('force nonzero exit\n')
+    bad = command(*review, 'error.txt', 'doc.md').split()[-1]
+    assert '状态 42' in str(reject('finish', token, bad))
+    assert '启动失败样例' in state.with_name('verify.log').read_text()
     assert git('rev-parse', 'HEAD') == private and remote('rev-parse', 'HEAD') == base
     digest = command(*review, 'doc.md').split()[-1]
     hook = receiver / 'hooks/pre-receive'
@@ -112,7 +119,16 @@ def exercise():
     token = command('start')
     Path('new.txt').write_text('new\n')
     reject('review', token, title, 'new.txt')
-    print('交付隔离、失效核对、跳过项、隐私、推送拒绝、回执恢复和远端冲突检查通过。')
+    native = state.parent / 'native-checkout'
+    (native / 'tools').mkdir(parents=True)
+    for name in ('tools/verify-delivery.sh', 'check.txt'):
+        (native / name).write_bytes(Path(name).read_bytes())
+    log = state.with_name('native.log')
+    capture = io.StringIO()
+    with contextlib.redirect_stdout(capture):
+        delivery.verify_checkout(native, log, native_mlx=True)
+    assert 'native mode' in log.read_text() and 'native mode' in capture.getvalue()
+    print('交付隔离、失效核对、跳过项、启动诊断、发版模式、隐私、推送拒绝、回执恢复和远端冲突检查通过。')
 
 
 with tempfile.TemporaryDirectory(prefix='taichu-delivery-check-') as tmp:

@@ -246,12 +246,15 @@
   overflow: auto;
 }
 .inStudio .workarea {
-  position: relative;
-  container: studio-layout / inline-size;
   --rail: clamp(284px, var(--studio-chat-width, clamp(324px, 26vw, 418px)), 100% - 580px);
 }
 .inStudio .assistant {
   border-left: 1px solid var(--line);
+}
+.inStudio .studioChatOnly > .assistant {
+  flex: 1;
+  width: auto;
+  border-left: 0;
 }
 .inStudio .assistant::before {
   background: var(--bg);
@@ -282,17 +285,4 @@
   margin: 6px 0 0 24px;
   font-size: var(--caption);
   color: var(--tint);
-}
-
-@container studio-layout (width < 840px) {
-  .inStudio .workarea > .assistant {
-    position: absolute;
-    inset: 0 0 0 auto;
-    width: min(90%, 340px);
-    z-index: 8;
-    box-shadow: var(--floating);
-  }
-  .inStudio .workarea > .edgeDivider {
-    display: none;
-  }
 }

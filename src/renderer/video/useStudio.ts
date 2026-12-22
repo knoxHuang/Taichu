@@ -25,7 +25,7 @@ type Draft = {
   beforeAdjustment?: Project
   recent?: { target: string; property: 'duration' | 'gain' }
 }
-export function useStudio({ s, provider, online, dirty, visible, report }: StudioProps) {
+export function useStudio({ s, provider, online, dirty, visible, report, openVideoSettings }: StudioProps) {
   const approval = useApproval()
   const { workspaceId, epoch } = s
   const { generation, id } = provider
@@ -98,7 +98,7 @@ export function useStudio({ s, provider, online, dirty, visible, report }: Studi
   }, [dirty])
   useEffect(() => {
     if (online && provider.ready) void refresh()
-  }, [online, provider.ready, provider.sequence, refresh])
+  }, [online, provider.ready, provider.sequence, refresh, visible])
   useEffect(() => {
     if (!state?.jobs.some(activeJob) || !online) return
     const timer = setInterval(() => void refresh(), 2500)
@@ -329,6 +329,7 @@ export function useStudio({ s, provider, online, dirty, visible, report }: Studi
   return {
     approval,
     visible,
+    openVideoSettings,
     inspector,
     inspect,
     playhead,

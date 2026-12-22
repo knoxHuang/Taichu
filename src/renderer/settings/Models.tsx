@@ -1,4 +1,6 @@
 import { ModelIcon } from '../ui/Icons.tsx'
+import { VideoModels } from './VideoModels.tsx'
+import { wanModel } from '../../shared/videoModels.ts'
 import { useOverlay } from '../ui/motion.ts'
 import { useState, useLayoutEffect, useEffect, useRef } from 'react'
 import {
@@ -50,7 +52,37 @@ type Props = {
 }
 const blank: ModelDraft = { id: '', provider: 'OpenAI 兼容', name: '', baseUrl: '', modelId: '' }
 
-export function Models({ state, busy, lock, agents, workspace, locate }: Props) {
+export function Models(props: Props) {
+  const { busy, locate, lock, state } = props
+  const [video, showVideo] = useState(locate === wanModel.id)
+  useLayoutEffect(() => {
+    if (locate) showVideo(locate === wanModel.id)
+  }, [locate])
+  return (
+    <section className="settingsPage modelPage">
+      <h1>模型</h1>
+      <div className="line modelModes" role="group" aria-label="模型用途">
+        <button disabled={busy} aria-pressed={!video} onClick={() => showVideo(false)}>
+          语言模型
+        </button>
+        <button disabled={busy} aria-pressed={video} onClick={() => showVideo(true)}>
+          视频模型
+        </button>
+      </div>
+      {video ? (
+        <VideoModels
+          busy={busy}
+          lock={lock}
+          context={state.online ? state.snapshot?.epoch : undefined}
+        />
+      ) : (
+        <LanguageModels {...props} />
+      )}
+    </section>
+  )
+}
+
+function LanguageModels({ state, busy, lock, agents, workspace, locate }: Props) {
   const entries = state.models?.entries ?? []
   const active = state.models?.active
   const {
@@ -484,9 +516,9 @@ export function Models({ state, busy, lock, agents, workspace, locate }: Props) 
     )
   }
   return (
-    <section className="settingsPage modelPage">
-      <div className="line pageTitle">
-        <h1 className="grow">模型</h1>
+    <>
+      <div className="line languageModelTitle">
+        <p className="hint grow">连接服务，从返回的模型列表中选择一个或多个模型。</p>
         <button
           className="primary"
           disabled={busy}
@@ -499,7 +531,6 @@ export function Models({ state, busy, lock, agents, workspace, locate }: Props) 
           添加模型
         </button>
       </div>
-      <p className="hint">连接服务，从返回的模型列表中选择一个或多个模型。</p>
       {firstUse ? (
         <div className="line modelRoute">
           <MessageCircle />
@@ -883,6 +914,6 @@ export function Models({ state, busy, lock, agents, workspace, locate }: Props) 
           )}
         </div>
       </dialog>
-    </section>
+    </>
   )
 }

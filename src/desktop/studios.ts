@@ -6,7 +6,7 @@ import { join, extname } from 'node:path'
 import fs from 'node:fs'
 import { mediaReader } from './mediaStream.ts'
 import { request } from '../shared/client.ts'
-import { studioCall, studioRead } from '../shared/studioClient.ts'
+import { studioCall, studioRead, studioConflict } from '../shared/studioClient.ts'
 import type { StudioCall, StudioResponse, StudioScope } from '../shared/studio.ts'
 import type { approvalSession } from './approvalSession.ts'
 import { autoPreview, codeOf, errors, fail, type Snapshot } from '../shared/protocol.ts'
@@ -334,7 +334,8 @@ export function studioBridge(
             try {
               last = await studioCall(s, scope, part, file)
             } catch (error) {
-              last = { error: errors[codeOf(error)] }
+              const code = codeOf(error)
+              last = { error: code === 'CONFLICT' ? studioConflict : errors[code] }
             }
             if (!current()) fail('CHANGED')
             if (last.error || !last.job)
@@ -368,7 +369,8 @@ export function studioBridge(
           }
         return response
       } catch (error) {
-        return { error: errors[codeOf(error)] }
+        const code = codeOf(error)
+        return { error: code === 'CONFLICT' ? studioConflict : errors[code] }
       }
     },
   )

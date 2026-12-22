@@ -5,9 +5,10 @@ import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
+import { fileURLToPath } from 'node:url'
 import { _electron } from 'playwright-core'
 import { relay } from '../src/desktop/modelService.ts'
-import { fixture } from './support.ts'
+import { fixture, controlledModels, piTestConfigured } from './support.ts'
 import { workspace } from '../src/core/store.ts'
 import { compatible, inferenceLabel, runnersFor, serviceURL } from '../src/shared/models.ts'
 import { validEndpoint } from '../src/shared/protocol.ts'
@@ -60,19 +61,42 @@ test('Models: validate local ports, multilingual names and HTTPS service address
     assert.equal(validEndpoint({ ...e, modelId }), false)
 })
 test(
-  'Models: launch locally, verify Pi, preserve a working service on failure, switch and reopen',
+  controlledModels
+    ? 'Models: launch a controlled local process, verify real Pi, preserve service on failure, switch and reopen'
+    : 'Models: launch native MLX, verify Pi, preserve a working service on failure, switch and reopen',
   {
-    skip:
-      process.platform !== 'darwin' ||
-      ![small, large].every((m) => fs.existsSync(join(root, m, 'model.safetensors'))),
+    skip: controlledModels
+      ? !piTestConfigured()
+      : process.platform !== 'darwin' ||
+        ![small, large].every((m) => fs.existsSync(join(root, m, 'model.safetensors'))),
     timeout: 90000,
   },
   async (t) => {
     const f = fixture(t)
     for (const key of Object.keys(f.env))
-      if (key.startsWith('TAICHU_PI_')) delete (f.env as NodeJS.ProcessEnv)[key]
+      if (key.startsWith('TAICHU_PI_')) delete f.env[key]
+    const models = join(f.home, '.taichu/local-ai')
     fs.mkdirSync(join(f.home, '.taichu'), { mode: 0o700 })
-    fs.symlinkSync(root, join(f.home, '.taichu/local-ai'))
+    if (controlledModels) {
+      fs.mkdirSync(join(models, 'python/bin'), { recursive: true })
+      fs.symlinkSync(process.env.TAICHU_PI_DIR!, join(models, 'pi'))
+      const launcher = fileURLToPath(new URL('./fixtures/mlxProcess.ts', import.meta.url))
+      const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'"
+      fs.writeFileSync(
+        join(models, 'python/bin/python'),
+        '#!/bin/sh\nexec ' + quote(process.execPath) + ' ' + quote(launcher) + ' "$@"\n',
+        { mode: 0o700 },
+      )
+      for (const model of [small, large]) {
+        const folder = join(models, model)
+        fs.mkdirSync(folder)
+        fs.writeFileSync(join(folder, 'config.json'), '{"max_position_embeddings":16384}')
+        fs.writeFileSync(join(folder, 'tokenizer_config.json'), '{}')
+        fs.writeFileSync(join(folder, 'model.safetensors'), '')
+      }
+    } else fs.symlinkSync(root, models)
+    const processEvents = (model: string) =>
+      fs.readFileSync(join(models, model, 'fixture-requests'), 'utf8').trim().split('\n')
     fs.mkdirSync(f.dir)
     const store = workspace(f.dir, true)
     store.appendTurn({
@@ -154,7 +178,7 @@ test(
     const clean = join(f.home, 'clean')
     const local = join(clean, '.taichu/local-ai')
     fs.mkdirSync(local, { recursive: true, mode: 0o700 })
-    fs.symlinkSync(join(root, 'pi'), join(local, 'pi'))
+    fs.symlinkSync(join(models, 'pi'), join(local, 'pi'))
     const trial = await _electron.launch({
       args: ['dist/desktop/main.js', '--user-data-dir=' + join(clean, 'profile')],
       env: { ...f.env, HOME: clean } as Record<string, string>,
@@ -204,6 +228,8 @@ test(
         await page.locator('.engine').waitFor()
         const engine = await page.locator('.engine').innerText()
         assert.ok(engine.includes(reopen ? small : large), engine)
+        if (controlledModels && reopen)
+          assert.equal(processEvents(small).filter((event) => event === 'ready').length, 2)
         const shot = async (name: string) => {
           if (process.env.TAICHU_PI_SCREEN)
             await page.screenshot({
@@ -541,6 +567,11 @@ test(
         await hit('管理模型')
         await hit('检查连接')
         await page.getByText(/连接正常/).waitFor()
+        if (controlledModels) {
+          const events = processEvents(large)
+          assert.equal(events[0], 'ready')
+          assert.ok(events.includes('completion'))
+        }
         await hit('添加模型')
         await app.evaluate(({ dialog }) => {
           dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
@@ -585,7 +616,7 @@ test(
         const imported = join(f.home, '本地示例')
         fs.mkdirSync(imported)
         for (const name of ['config.json', 'tokenizer_config.json', 'model.safetensors'])
-          fs.symlinkSync(join(root, small, name), join(imported, name))
+          fs.symlinkSync(join(models, small, name), join(imported, name))
         await app.evaluate(({ dialog }, path) => {
           dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
         }, imported)
@@ -601,6 +632,12 @@ test(
         assert.ok(seen.includes('/v1/chat/completions'))
         await hit('切换到 ' + small)
         await page.getByText(/已切换到 Qwen3-0.6B/).waitFor()
+        if (controlledModels) {
+          assert.deepEqual(processEvents(small), ['ready'])
+          await hit('检查连接')
+          await page.getByText(/连接正常/).waitFor()
+          assert.deepEqual(processEvents(small), ['ready', 'completion'])
+        }
         await app.evaluate(({ BrowserWindow }) =>
           BrowserWindow.getAllWindows()[0].setSize(775, 540),
         )

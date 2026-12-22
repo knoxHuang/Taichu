@@ -26,7 +26,7 @@ import {
   type Project,
 } from '../../../shared/video.ts'
 import { imported, speak } from './media.ts'
-import { generation, services, continuation } from './generation.ts'
+import { generation, services, checkServices, continuation } from './generation.ts'
 import { director, savedReply } from './director.ts'
 import { writing } from './writing.ts'
 import { compose, renderTask } from './render.ts'
@@ -441,6 +441,7 @@ export default {
   plan,
   tools,
   services,
+  checkServices,
   validResult(job) {
     switch (job.method) {
       case 'reviewFrame':

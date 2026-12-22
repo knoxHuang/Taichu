@@ -102,9 +102,6 @@ function workflow(id: string, p: Params) {
   }
 }
 
-const info = z.object({
-  system: z.object({ comfyui_version: z.string().max(40), argv: z.array(z.string()) }),
-})
 const entry = z.object({
   prompt: z.array(z.unknown()),
   status: z.object({ status_str: z.string(), completed: z.boolean() }),
@@ -207,9 +204,8 @@ export async function runWan(io: StudioIO, port: number, p: Params, recover?: st
   let stop: (() => void) | undefined
   try {
     io.progress(2, '检查本机离线生成环境。', recover)
-    const { system } = info.parse(await json('/system_stats'))
-    if (!system.argv.includes('--offline') || !system.argv.includes('--disable-all-custom-nodes'))
-      fault('请使用离线模式并禁用自定义节点，未提交。')
+    if (!io.checkLocalVideo) fault('当前宿主不支持本机视频连接检查。')
+    const version = await io.checkLocalVideo(port)
     if (!recover) {
       if (p.image) {
         io.progress(6, '核对首帧并移除图片附带信息。')
@@ -298,7 +294,7 @@ export async function runWan(io: StudioIO, port: number, p: Params, recover?: st
         detail: change.peak >= 25 ? '画面变化较大，请在候选中逐帧核对。' : result.detail,
         output: {
           change,
-          version: system.comfyui_version,
+          version,
           graph,
           requestDigest: hash(graph),
           seconds,

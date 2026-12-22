@@ -6,8 +6,7 @@ import fs from 'node:fs'
 import { _electron } from 'playwright-core'
 import { nativeResponse } from '../src/core/agent/pi/tools.ts'
 import { request } from '../src/shared/client.ts'
-import { configured } from '../src/shared/piRuntime.ts'
-import { actionHost, controlHost } from './support.ts'
+import { actionHost, controlHost, piTestConfigured as configured } from './support.ts'
 
 test('Pi native: bind each dispatch and readback to the announced name, arguments and call ID', async () => {
   let resolve!: (text: string) => void

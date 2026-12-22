@@ -4,10 +4,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { join } from 'node:path'
 import { _electron } from 'playwright-core'
-import { fixture, controlSpec, controlHost } from './support.ts'
+import { fixture, controlSpec, controlHost, controlledModels, piTestConfigured as configured } from './support.ts'
 import { registry } from '../src/core/registry.ts'
 import { parseTool } from '../src/core/canvasProposal.ts'
-import { configured } from '../src/shared/piRuntime.ts'
+import { canvasModel } from './fixtures/textModel.ts'
 import { workspace } from '../src/core/store.ts'
 
 const declared = registry([{ id: 'control', manifest: JSON.stringify(controlSpec()) }]).entries.get(
@@ -70,6 +70,7 @@ test(
   { skip: !configured() },
   async (t) => {
     const f = fixture(t)
+    const requests = controlledModels ? await canvasModel(t, f) : undefined
     const { entry } = controlHost(f)
     for (const mode of ['live', 'offline']) {
       if (mode === 'offline') {
@@ -166,6 +167,10 @@ test(
       }
     }
     await f.core().ready
+    if (requests) {
+      assert.equal(requests.length, 5)
+      assert.equal(requests.at(-1)?.prompt, 'Verified control value: 3. Acknowledge the reading in JSON.')
+    }
     const cold = await f.cli('open', f.dir)
     assert.equal(cold.tool, undefined)
     assert.equal(cold.pi, false)
@@ -221,7 +226,8 @@ test(
     const host = await testHost(f, store)
     t.after(() => {
       host.stop()
-      process.env.TAICHU_PI_PORT = port
+      if (port === undefined) delete process.env.TAICHU_PI_PORT
+      else process.env.TAICHU_PI_PORT = port
       server.closeAllConnections()
       server.close()
     })

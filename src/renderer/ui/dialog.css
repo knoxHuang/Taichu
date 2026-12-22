@@ -30,6 +30,22 @@ dialog::backdrop {
   padding-top: 6px;
 }
 
+.mediaProfileForm fieldset,
+.mediaProfileForm label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.mediaProfileForm fieldset {
+  border: 0;
+  padding: 0;
+  gap: 10px;
+}
+.mediaProfileForm label {
+  color: var(--sub);
+  font-size: var(--caption);
+}
+
 .workspaceRecoveryPath {
   color: var(--sub);
   overflow-wrap: anywhere;

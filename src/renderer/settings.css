@@ -257,6 +257,38 @@ dialog pre {
   }
 }
 
+.modelModes {
+  gap: 5px;
+  border-bottom: 1px solid var(--line);
+  margin: 8px 0 12px;
+  padding-bottom: 6px;
+}
+.modelModes button[aria-pressed='true'] {
+  background: var(--raised);
+  box-shadow: var(--edge);
+  color: var(--text);
+}
+.languageModelTitle,
+.videoModelControls {
+  flex-wrap: wrap;
+}
+.videoModelGroup .videoModelControls {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.videoModelControls .grow {
+  min-width: 210px;
+}
+.videoModelPort {
+  flex: none;
+}
+.videoModelPort input {
+  width: 75px;
+}
+.videoModelGroup > .hint {
+  margin-top: 8px;
+}
 .modelPage .modelHeading {
   margin: 21px 2px 9px;
   color: var(--text);

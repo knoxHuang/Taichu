@@ -395,7 +395,8 @@ export function useChat(
     !textOnly &&
     s?.nativeTools
   const selected = attach ? studio.binding : undefined
-  const directing = director?.attached && !selected && !studio.detached && !textOnly &&
+  const directing = director?.attached && (director.ready || s?.nativeTools) &&
+    !selected && !studio.detached && !textOnly &&
     !input.plan && !input.picks.length && !input.files.length ? director : undefined
   const directorPending = directorRequests.current.has(inputKey)
   function send(retryOf?: string, wait = false) {

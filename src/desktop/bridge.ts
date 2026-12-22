@@ -1,5 +1,11 @@
 import type { ThreadSummary } from '../shared/threads.ts'
 import type {
+  MediaProfileDraft,
+  MediaProfileResult,
+  VideoModelAction,
+  VideoModelResult,
+} from '../shared/videoModels.ts'
+import type {
   AgentInstall,
   Runner,
   ModelEntry,
@@ -143,6 +149,8 @@ export interface Desktop {
     useInChat?: boolean,
   ): Promise<{ revision?: number; error?: string }>
   model(action: ModelAction): Promise<ModelResult>
+  videoModel(action: VideoModelAction): Promise<VideoModelResult>
+  configureMedia(draft: MediaProfileDraft): Promise<MediaProfileResult>
   changeThread(target: Workspace, change: ThreadChange): Promise<{ error?: string }>
   chat(
     target: Workspace,

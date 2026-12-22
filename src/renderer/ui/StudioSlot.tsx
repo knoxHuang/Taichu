@@ -32,6 +32,7 @@ export type StudioConversation = {
 }
 export type StudioConversationPort = {
   register: (item: StudioConversation) => () => void
+  open: () => void
   prefill: (text: string, onlyIfEmpty?: boolean) => boolean
 }
 
@@ -44,6 +45,7 @@ export type StudioProps = {
   report: (state?: StudioState) => void
   registerSelection?: (item: StudioSelection) => () => void
   conversation?: StudioConversationPort
+  openVideoSettings?: () => void
 }
 export type StudioView = {
   label: string
@@ -74,16 +76,21 @@ export const StudioSlot = memo(function StudioSlot({
   s,
   provider,
   view,
+  active,
   visible,
   online,
   register,
   registerConversation,
+  openConversation,
+  openVideoSettings,
   prefill,
   opened,
   update,
 }: Omit<StudioProps, 'dirty' | 'report' | 'registerSelection' | 'conversation'> & {
+  active: boolean
   register?: (generation: string, item: StudioSelection) => () => void
   registerConversation: (generation: string, item: StudioConversation) => () => void
+  openConversation: StudioConversationPort['open']
   prefill: StudioConversationPort['prefill']
   view: StudioView
   opened: boolean
@@ -150,11 +157,12 @@ export const StudioSlot = memo(function StudioSlot({
     [register, generation, workspaceId, epoch],
   )
   const conversation = useMemo(
-    () => visible && readable ? {
+    () => active && readable ? {
       register: (item: StudioConversation) => registerConversation(generation, item),
+      open: openConversation,
       prefill,
     } : undefined,
-    [visible, readable, registerConversation, generation, prefill],
+    [active, readable, registerConversation, generation, openConversation, prefill],
   )
   if (!opened) return null
   const { Editor } = view
@@ -168,8 +176,9 @@ export const StudioSlot = memo(function StudioSlot({
         dirty={dirty}
         report={report}
         conversation={conversation}
+        openVideoSettings={visible ? openVideoSettings : undefined}
         registerSelection={
-          visible && readable && provider.enabled && Array.isArray(provider.draft)
+          active && readable && provider.enabled && Array.isArray(provider.draft)
             ? registerSelection
             : undefined
         }

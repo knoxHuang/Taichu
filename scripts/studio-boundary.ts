@@ -15,6 +15,7 @@ const layers: Record<string, string[]> = {
 }
 const browserShared = new Set([
   'models.ts',
+  'videoModels.ts',
   'threads.ts',
   'controls.ts',
   'composition.ts',

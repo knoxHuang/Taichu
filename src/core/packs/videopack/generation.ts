@@ -35,8 +35,12 @@ export function services() {
   const model = localVision()
   return {
     review: model ? model.replace('-Instruct-4bit', '') + ' + Qwen3-ASR' : '',
-    generation: service() ? '本机 Wan 2.2 · 5B' : '',
+    generation: service() ? 'Wan 2.2 TI2V · 5B' : '',
   }
+}
+export const checkServices: NonNullable<import('../../pack.ts').StudioPack['checkServices']> = async (checkLocalVideo) => {
+  const generationStatus = await checkLocalVideo()
+  return { generationStatus, generation: generationStatus === 'ready' ? services().generation : '' }
 }
 
 // An independent continuation must start at the actual end of the current silent source.

@@ -13,6 +13,7 @@ import type { StudioProvider, StudioState } from '../../shared/studio.ts'
 import { fail } from '../../shared/protocol.ts'
 import { plainMessage } from '../../shared/chatContext.ts'
 import { askPi } from '../agent/pi/rpc.ts'
+import { askModel } from '../agent/text.ts'
 import { operation } from '../defineOperation.ts'
 import { operationTrace, scopedTools } from '../toolCatalog.ts'
 import type { StudioCreation } from '../pack.ts'
@@ -41,6 +42,11 @@ const policy = [
   '操作类型明确时调用该动作，由它检查和追问缺项。类型不明时只澄清目标。',
   '讨论、否定或没有合适操作时用文字回答。收到回执后停止调用。不能把创意或等待确认说成已保存。',
 ].join('\n')
+
+// Only an affirmative creation request or its clarification enters the text-only route.
+// Selecting an audited action never supplies its arguments or grants execution.
+const creationRequest = /^(?:(?:请|能否|可以|能不能|我想请你|我想|我要|我们来|那就|先|帮我|给我|帮忙|实际|直接)\s*)*(?:新建|创建|起一个|起草|做(?:一?[个部集版])|生成(?:一?[个部集版]))|^(?:(?:please|can you|could you)\s+)?(?:create|make|start)\b/iu
+const selection = z.strictObject({ action: z.string().max(100) })
 
 type Question = { parent: string; scope: string; text: string; owner?: string; expires: number }
 type Decision = {
@@ -84,7 +90,6 @@ export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () =>
       !host ||
       !x.discover ||
       !x.approvalVersion ||
-      !s.nativeTools ||
       x.approval === 'chat' ||
       !plainMessage(x) ||
       x.editor ||
@@ -99,6 +104,7 @@ export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () =>
         ? pending
         : undefined
     const text = x.text.trim()
+    if (!s.nativeTools && !prior && !creationRequest.test(text)) return
     if (prior && /^(取消|算了|不用了|停止)[。！!]*$/u.test(text))
       return { reply: '已取消新建请求。' }
     const all = host.catalog(s)
@@ -217,6 +223,40 @@ export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () =>
     const prompt = prior
       ? '上次未完成的用户要求：' + prior.text + '\n用户最新回答（新的要求优先）：' + text
       : message
+    if (!s.nativeTools) {
+      const raw = await askModel(prior ? prompt : text, signal, {
+        kind: 'chat',
+        system: [
+          '只从下列已审核入口中为用户本轮明确的新建请求选一个。不得执行、填写参数、创建文件或承诺完成。',
+          '只输出 JSON 对象 {"action":"入口名"}。仅咨询、否定或其他任务用 none。',
+          ...actions.map(({ spec }) => spec.name + '：' + spec.description),
+          'none：继续普通对话。',
+        ].join('\n'),
+        onText() {},
+        onUsage,
+      })
+      check()
+      let action: string
+      try {
+        const json = raw.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/iu, '$1')
+        action = selection.parse(JSON.parse(json)).action
+      } catch {
+        return { reply: '未能核对新建提案。本轮未保存工程。可从左侧打开对应能力手工创建。' }
+      }
+      if (action === 'none') return
+      if (!actions.some(({ spec }) => spec.name === action))
+        return { reply: '当前没有匹配的新建入口。可从左侧打开对应能力手工创建。' }
+      callId = randomUUID()
+      try {
+        await tools.invoke(callId, action, {})
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : ''
+        if (detail.startsWith('STUDIO:') && !result?.createdStudio)
+          return { reply: detail.slice(7, 380) + ' 本轮未保存工程。' }
+        throw error
+      }
+      return result
+    }
     let answer: string
     try {
       answer = await askPi(prompt, signal, {

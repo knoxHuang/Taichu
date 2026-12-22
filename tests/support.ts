@@ -7,6 +7,14 @@ import { createInterface } from 'node:readline'
 import type { TestContext } from 'node:test'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
+import { configured, runtime } from '../src/shared/piRuntime.ts'
+
+export const controlledModels = process.env.TAICHU_VERIFY_NATIVE_MLX === '0'
+export function piTestConfigured() {
+  if (!controlledModels) return configured()
+  // Check the real Pi installation before each test provides its own endpoint.
+  return !!runtime({ name: 'test', modelId: 'default_model', port: 1024 })
+}
 
 export const testWindow = process.env.TAICHU_TEST_WINDOW === 'visible' ? 'visible' : 'hidden'
 

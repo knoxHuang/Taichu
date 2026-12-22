@@ -134,8 +134,9 @@ async function main() {
     'renderer/ui/motion',
     'renderer/ui/useInputHistory',
     'renderer/ui/ApprovalMenu',
+    'renderer/ui/MediaProfiles',
     'renderer/ui/PaneDivider',
-    ...['studio', 'protocol', 'models', 'controls', 'capabilities', 'composition'].map(
+    ...['studio', 'protocol', 'models', 'controls', 'capabilities', 'composition', 'videoModels'].map(
       (p) => 'shared/' + p,
     ),
   ]) {

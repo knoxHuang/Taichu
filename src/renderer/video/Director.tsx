@@ -15,7 +15,7 @@ import type { Studio } from './useStudio.ts'
 import { Field, Frames } from './Fields.tsx'
 import { Thumb } from './Monitor.tsx'
 
-export function useDirectorAssistant(studio: Studio, visible: boolean) {
+export function useDirectorAssistant(studio: Studio, visible: boolean, active: boolean) {
   const { selected: s, busy, perform } = studio
   const p = studio.p!, e = studio.e!, state = studio.state!
   const [scope, choose] = useState<keyof typeof scopes>('shot')
@@ -37,7 +37,7 @@ export function useDirectorAssistant(studio: Studio, visible: boolean) {
     scope,
     field,
     visible,
-    studio.visible,
+    active,
   ])
   const [pending, setPending] = useState<{ binding: string; job: string }>()
   const live = useRef(binding)
@@ -53,7 +53,7 @@ export function useDirectorAssistant(studio: Studio, visible: boolean) {
     if (
       !automatic ||
       pending.binding !== binding ||
-      !studio.visible ||
+      !active ||
       studio.draft ||
       studio.conflict ||
       (job && job.base !== state?.revision)

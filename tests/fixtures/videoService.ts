@@ -8,25 +8,27 @@ import { execFileSync } from 'node:child_process'
 export async function videoService(t: TestContext) {
   const posts: string[] = []
   const cancelled: string[] = []
-  const pending = new Map<string, { prompt: unknown; seed: number }>()
+  const pending = new Map<string, { prompt: unknown; seed: number; width: number; height: number; length: number }>()
   const complete = new Set<string>()
-  const file = execFileSync('ffmpeg', [
-    '-v',
-    'error',
-    '-f',
-    'lavfi',
-    '-i',
-    'testsrc2=size=288x512:rate=24',
-    '-frames:v',
-    '17',
-    '-c:v',
-    'libx264',
-    '-movflags',
-    'empty_moov+frag_keyframe',
-    '-f',
-    'mp4',
-    '-',
-  ])
+  const clips = new Map<string, Buffer>()
+  const behavior = { completeNext: false, loseNext: false }
+  function clip(width: number, height: number, length: number) {
+    const key = width + 'x' + height + ':' + length
+    let file = clips.get(key)
+    if (!file) {
+      file = execFileSync('ffmpeg', [
+        '-v', 'error',
+        '-f', 'lavfi',
+        '-i', `testsrc2=size=${width}x${height}:rate=24`,
+        '-frames:v', String(length),
+        '-c:v', 'libx264',
+        '-movflags', 'empty_moov+frag_keyframe',
+        '-f', 'mp4', '-',
+      ])
+      clips.set(key, file)
+    }
+    return file
+  }
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
     const path = url.pathname
@@ -40,9 +42,14 @@ export async function videoService(t: TestContext) {
       for await (const chunk of req) parts.push(chunk)
       const { prompt_id: id, prompt } = JSON.parse(Buffer.concat(parts).toString())
       const seed = prompt['8'].inputs.seed
+      const { width, height, length } = prompt['7'].inputs
       posts.push(id)
-      pending.set(id, { prompt, seed })
-      if (seed === 1) return res.destroy()
+      pending.set(id, { prompt, seed, width, height, length })
+      if (behavior.completeNext) complete.add(id)
+      if (seed === 1 || behavior.loseNext) {
+        behavior.loseNext = false
+        return res.destroy()
+      }
       return answer({ prompt_id: id })
     }
     if (path.startsWith('/history/')) {
@@ -61,7 +68,11 @@ export async function videoService(t: TestContext) {
         },
       })
     }
-    if (path === '/view') return res.end(file)
+    if (path === '/view') {
+      const id = url.searchParams.get('filename')?.match(/^taichu-([\da-f-]+)_\d+_\.mp4$/)?.[1]
+      const row = id && pending.get(id)
+      if (row && complete.has(id)) return res.end(clip(row.width, row.height, row.length))
+    }
     if (path.endsWith('/cancel')) {
       cancelled.push(path.split('/')[3])
       return answer({ cancelled: true })
@@ -76,5 +87,5 @@ export async function videoService(t: TestContext) {
     server.closeAllConnections()
     server.close()
   })
-  return { port: String(address.port), posts, cancelled, complete }
+  return { port: String(address.port), posts, cancelled, complete, behavior }
 }

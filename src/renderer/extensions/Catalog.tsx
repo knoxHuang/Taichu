@@ -31,7 +31,7 @@ export function display(p: Capability) {
   if (p.unavailable === 'load') return '加载失败'
   if (p.unavailable === 'dependency') return '等待依赖'
   if (!p.enabled) return '已停用'
-  return p.ready ? '已就绪' : '等待视图'
+  return p.ready ? (p.kind === 'studio' ? '编辑器可打开' : '已就绪') : '等待视图'
 }
 
 export function Toggle({

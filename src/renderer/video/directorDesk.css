@@ -397,37 +397,6 @@
   }
 }
 
-.dd-profiles {
-  width: min(460px, 94vw);
-  max-height: 88vh;
-  overflow: auto;
-  border: 1px solid var(--rim);
-  border-radius: 15px;
-  background: var(--side);
-  color: var(--ink);
-  padding: 18px 22px;
-  box-shadow: var(--floating);
-}
-.dd-profiles::backdrop {
-  background: #090f12bb;
-}
-.dd-profiles label {
-  display: flex;
-  gap: 6px;
-  flex-direction: column;
-  margin: 12px 0;
-}
-.dd-profiles p,
-.dd-profiles label {
-  color: var(--sub);
-  font-size: 13px;
-}
-.dd-profiles .dd-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 0;
-}
 .dd-options select {
   max-width: 200px;
 }
@@ -695,10 +664,6 @@
 .vp .dd-options label select {min-width:0;flex:1;width:0;max-width:none;padding:6px}
 .vp .dd-options small {display:block;line-height:1.6;white-space:normal;overflow-wrap:anywhere}
 .vp .dd-options button {justify-self:start}
-.vp .dd-profiles {max-height:90vh;padding:6px 19px 16px}
-.vp .dd-profiles .dd-bar {position:sticky;top:0;z-index:2;background:var(--side)}
-.vp .dd-profiles label {align-items:stretch;gap:5px}
-.vp .dd-profiles input,.vp .dd-profiles select {min-height:34px;min-width:0;width:100%}
 .dd .vf-order {position:sticky;top:-18px;z-index:2;box-shadow:0 6px 14px #0003}
 .dd .vf-item {scroll-margin-top:180px}
 .dd .vf-line label {min-height:30px}

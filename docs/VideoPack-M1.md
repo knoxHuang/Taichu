@@ -58,7 +58,7 @@ VideoPack 是太初 M1 首个正式专业包。它在持久工作区中保存一
 
 1. 将受信的 ComfyUI 源码放入上面的 ComfyUI 目录。在 venv 中安装该版本 requirements.txt。按[官方流程](https://docs.comfy.org/tutorials/video/wan/wan2_2)分别放置三个权重。这里使用 FP16 的 UMT5。权重来源和摘要见[下载对照](../experiments/videopack/wan-weights.py)。三份权重共约 22.78 GB。
 2. 如需语音，在 speech 中安装 `mlx-audio==0.6.11`。下载表中对应的完整模型目录，包括配置、分词器和语音编码器。语音目录可以通过 TAICHU_TTS_DIR 显式指定，值为 speech 与模型目录的父目录。
-3. 首先退出此前连接同一工程的旧版 Core。在项目根目录运行 `npm run video -- "/工作区绝对路径"`。启动器只绑定本机回环地址，关闭外部节点、第三方自定义节点和自动下载。该启动方式默认用 CPU 合成窗口以减轻 GPU 争用，视频生成仍使用 GPU。可用 TAICHU_CPU_COMPOSITING=0 保留默认合成方式。当前会话输入和输出留在 runs 下。项目内保存另一个已核验的副本。
+3. 在太初打开持久工作区，进入「设置 → 模型 → 视频模型」，点「启动本机 Wan」。已有离线 ComfyUI 时，可以输入本机端口并验证连接。太初只使用回环地址、离线模式和固定节点。命令行仍可用 `npm run video -- "/工作区绝对路径"` 启动。这个命令默认使用 CPU 合成窗口，可用 `TAICHU_CPU_COMPOSITING=0` 恢复默认合成方式。首帧和服务输出留在本机 runs 目录，工作区另保存核验后的副本。
 4. 若要独立运行服务，使用 `node scripts/video.ts --server`。用它打印的 TAICHU_COMFY_PORT 值启动桌面或编译版 CLI。任务尚未完成时保留服务进程。正常启动 `npm start` 不需要 ComfyUI。
 5. 文生和图生都是有等待成本的本机推理。模型端计费上限为 0。仅支持固定本机服务，不持有商业服务凭据。每批默认 3 镜，上限 8 镜。同一 Core 内的模型制作任务串行运行。电力、存储、时间与其他来源的素材成本不在服务费之内。
 

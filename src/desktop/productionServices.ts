@@ -34,7 +34,16 @@ function all(): Stored[] {
   return rows
 }
 export function profiles(): MediaProfile[] {
-  return all().map(({ secret, ...r }) => ({ ...r, hasKey: !!secret }))
+  return all().map(({ id, name, kind, base, model, reference, maxFrames, secret }) => ({
+    id,
+    name,
+    kind,
+    base,
+    model,
+    reference,
+    maxFrames,
+    hasKey: !!secret,
+  }))
 }
 function store(rows: Stored[]) {
   const tmp = path() + randomUUID()
@@ -71,6 +80,8 @@ async function readBytes(res: Response, max: number) {
 export async function configure(win: BrowserWindow, input: unknown, current: () => boolean) {
   const d = input as Partial<MediaProfile> & { key?: string; remove?: boolean }
   const prev = all().find((x) => x.id === d?.id)
+  if ((d?.id || d?.remove === true) && !prev)
+    return { error: '连接已被更新，请重新选择。' }
   if (d?.remove === true && prev) {
     if (
       (
@@ -85,7 +96,9 @@ export async function configure(win: BrowserWindow, input: unknown, current: () 
     )
       return { cancelled: true as const }
     if (!current()) return { error: '工作区或能力已更改。' }
-    store(all().filter((x) => x.id !== prev.id))
+    const rows = all()
+    if (!rows.some((x) => x.id === prev.id)) return { error: '连接已被更新，请重新选择。' }
+    store(rows.filter((x) => x.id !== prev.id))
     return {}
   }
   const url = typeof d?.base === 'string' ? serviceURL(d.base) : undefined

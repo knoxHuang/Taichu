@@ -5,7 +5,8 @@ import { createServer } from 'node:http'
 import { channel } from 'node:diagnostics_channel'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { askPi } from '../src/core/agent/pi/rpc.ts'
-import { configured, modelEndpoint } from '../src/shared/piRuntime.ts'
+import { modelEndpoint } from '../src/shared/piRuntime.ts'
+import { piTestConfigured as configured } from './support.ts'
 
 // Faults enter via the real child's pipes. No extra command path in the adapter.
 test(

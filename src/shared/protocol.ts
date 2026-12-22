@@ -50,6 +50,12 @@ export type ModelRequest = {
   apply: boolean
   rebind?: boolean
 }
+export type WanRequest = {
+  op: 'wan'
+  workspaceId: string
+  epoch: string
+  port: number | null
+}
 export function validEndpoint(x: ModelEndpoint) {
   return (
     !!x &&
@@ -160,6 +166,7 @@ export type ThreadChange = {
 }
 export type Request =
   | ModelRequest
+  | WanRequest
   | ThreadChange
   | ChatRequest
   | ToolRequest
