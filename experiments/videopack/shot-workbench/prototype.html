@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>潮汐邮局 · 逐镜工作台</title>
+<style>
+  :root { color-scheme: dark; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; background: #1b1e1b; color: #f2f2eb; --base: #202420; --panel: #292e29; --lift: #343b34; --line: #444b43; --muted: #b4beb2; --accent: #d6e7ae; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-width: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0,1fr) auto; }
+  header, footer { padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; background: var(--base); }
+  header { border-bottom: 1px solid var(--line); }
+  footer { border-top: 1px solid var(--line); }
+  h1, h2, h3, p, dl, dd { margin: 0; }
+  h1 { font-size: 1.08rem; }
+  h2, h3 { font-size: .98rem; }
+  small, dt, .muted { color: var(--muted); }
+  button, textarea, input { font: inherit; }
+  button { border: 1px solid var(--line); border-radius: 6px; background: var(--lift); color: inherit; padding: 6px 10px; cursor: pointer; }
+  button:disabled { opacity: .53; cursor: default; }
+  button[aria-current="true"], button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); color: #20281a; border-color: var(--accent); }
+  :focus-visible { outline: 2px solid #ffcb81; outline-offset: 2px; }
+  textarea { display: block; width: 100%; resize: vertical; min-height: 66px; border: 1px solid var(--line); border-radius: 6px; background: #1d221d; color: inherit; padding: 8px; }
+  [hidden] { display: none !important; }
+  .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  #shell { min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0,1fr) clamp(210px,22vw,285px); grid-template-rows: minmax(0, 1fr); }
+  #work { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0,1fr) auto; }
+  #stage { min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0,1fr); }
+  #shell[data-layout="a"] #stage:has(#detail:not([hidden])) { grid-template-columns: minmax(0,1fr) clamp(245px,28vw,330px); }
+  #preview { min-width: 0; min-height: 0; overflow: auto; display: grid; grid-template-rows: minmax(50px,1fr) auto; padding: clamp(8px,1.5vw,18px); gap: 8px; }
+  #frame-area { display: grid; place-items: center; container-type: size; }
+  #screen { width: min(100cqw,177.778cqh); aspect-ratio: 16/9; position: relative; overflow: hidden; container-type: inline-size; border-radius: 8px; background: var(--frame); isolation: isolate; box-shadow: inset 0 0 0 1px #ffffff1c; }
+  #screen::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, transparent 24%, #0009 100%), linear-gradient(14deg, #0009 25%, transparent 25%); }
+  #screen[data-footage="false"] { --frame: repeating-linear-gradient(-45deg,#28302b,#28302b 15px,#2b342f 15px,#2b342f 30px) !important; }
+  #screen > div { position: absolute; inset: auto 12px 10px; }
+  #screen strong { display: block; font-size: clamp(.95rem, 2vw, 1.4rem); }
+  #screen small { color: #f3f4e9; }
+  @container (max-width: 180px) {
+    #screen > div { inset: auto 7px 6px; }
+    #screen small, #screen strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    #screen strong { font-size: .84rem; }
+  }
+  #scrub { min-width: 68px; flex: 1; accent-color: var(--accent); }
+  #console { border-top: 1px solid var(--line); padding: 8px 10px; background: var(--base); min-width: 0; }
+  #strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(88px,1fr); gap: 6px; overflow-x: auto; padding: 4px; }
+  #strip button { min-width: 0; text-align: left; padding: 5px 7px; }
+  .swatch { display: block; height: 17px; margin-bottom: 4px; border-radius: 3px; background: var(--frame); }
+  .strip-name, .strip-status { display: block; white-space: nowrap; }
+  .strip-status { font-size: .76rem; color: var(--muted); }
+  #detail { overflow: auto; padding: 12px; background: var(--panel); display: grid; align-content: start; gap: 10px; }
+  #detail .heading { display: flex; justify-content: space-between; align-items: center; gap: 5px; }
+  #detail dl { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
+  #detail dl > div { padding: 8px; background: var(--base); border-radius: 5px; overflow-wrap: anywhere; }
+  #detail dt { font-size: .78rem; }
+  #detail label, #chat label { display: block; margin-bottom: 4px; }
+  #detail #return { display: none; }
+  #shell[data-layout="a"] #detail { border-left: 1px solid var(--line); }
+  #shell[data-layout="b"] #detail { margin: 0 4px 4px; max-height: 265px; max-height: min(265px,39dvh); border: 1px solid var(--line); border-radius: 6px; border-top: 2px solid var(--accent); }
+  #shell[data-layout="c"] #detail { padding: clamp(12px,3vw,28px); }
+  #shell[data-layout="c"] #detail #return { display: inline-block; }
+  .versions { padding: 8px; display: grid; gap: 6px; border-top: 1px solid var(--line); }
+  .versions [data-role] { font-size: .8rem; color: var(--muted); }
+  #brief { font-size: .87rem; color: var(--muted); }
+  #chat { border-left: 1px solid var(--line); min-width: 0; padding: 12px; background: var(--panel); display: grid; grid-template-rows: auto minmax(0,1fr) auto; overflow: auto; gap: 10px; }
+  #messages { overflow: auto; display: grid; align-content: end; gap: 6px; }
+  #messages p { overflow-wrap: anywhere; background: var(--base); padding: 8px; border-radius: 6px; }
+  #status { overflow-wrap: anywhere; font-size: .83rem; color: var(--accent); }
+  dialog { max-width: min(480px,calc(100vw - 24px)); color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; }
+  dialog form { margin-top: 12px; }
+  dialog::backdrop { background: #000a; }
+  @media (max-width: 660px) {
+    #shell { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto; }
+    #shell[data-layout="a"] #stage:has(#detail:not([hidden])) { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(132px,1fr) minmax(108px,1fr); overflow: auto; }
+    #shell[data-layout="a"] #detail { border-left: 0; border-top: 1px solid var(--line); }
+    #chat { border-left: 0; border-top: 1px solid var(--line); grid-template-columns: auto minmax(0,1fr); grid-template-rows: auto; padding: 8px 10px; }
+    #messages, #chat form label { display: none; }
+    #chat form { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 5px; }
+    #chat textarea { min-height: 32px; padding: 4px 6px; }
+  }
+</style>
+<header>
+  <div><h1>潮汐邮局</h1><small>第 1 集 · 潮水来信 · 8 镜 / 30 秒</small></div>
+  <p role="status" id="status">选一个镜头查看详情</p>
+</header>
+<main id="shell" data-layout="a">
+  <section id="work" aria-label="短剧逐镜工作区">
+    <div id="stage">
+      <section id="preview" aria-label="统一预览">
+        <div id="frame-area"><div id="screen"><div><small id="preview-version"></small><strong id="preview-caption"></strong></div></div></div>
+        <div class="actions"><button id="play">播放</button><input id="scrub" type="range" min="0" step="0.1" aria-label="播放进度（秒）"><output for="scrub" id="time"></output></div>
+      </section>
+      <section id="detail" hidden aria-labelledby="detail-title">
+        <div class="heading"><h2 id="detail-title" tabindex="-1"></h2><div class="actions"><button id="return">返回预览</button><button id="close" aria-label="收起逐镜详情">收起</button></div></div>
+        <p id="brief"></p>
+        <dl><div><dt>计划分镜</dt><dd id="plan"></dd></div><div><dt>当前采用版本的提交</dt><dd id="submitted"></dd></div></dl>
+        <div><label for="draft">逐镜补充</label><textarea id="draft" rows="2" aria-describedby="draft-state"></textarea><small id="draft-state"></small></div>
+        <div id="generation" class="actions"></div>
+        <section class="versions" aria-labelledby="versions-title"><h3 id="versions-title">生成版本</h3><div id="versions" class="actions"></div></section>
+      </section>
+    </div>
+    <div id="console"><div id="strip" role="group" aria-label="镜头条"></div></div>
+  </section>
+  <aside id="chat" aria-label="AI 对话">
+    <h2>AI 对话</h2><div id="messages" aria-live="polite"><p>可以从镜头详情补充某一镜。生成候选前会请你确认。</p></div>
+    <form id="chat-form"><label for="chat-input">给 AI 的消息</label><textarea aria-label="给 AI 的消息" id="chat-input" rows="1" placeholder="说说你想改什么"></textarea><button type="submit">发送</button></form>
+  </aside>
+</main>
+<footer aria-label="原型控制"><div class="actions"><button id="prev" aria-label="上一个布局">←</button><span id="layout-name" aria-live="polite"></span><button id="next" aria-label="下一个布局">→</button></div><small>离线原型 · 合成分镜和计时占位</small><button id="reset">重置样本</button></footer>
+<dialog id="approval" aria-labelledby="approval-title"><h2 id="approval-title">确认生成这一镜候选</h2><p id="approval-target"></p><p>候选完成前后，已采用版本保持原样。</p><form method="dialog" class="actions"><button value="cancel" autofocus>取消</button><button value="approve" class="primary">批准生成候选</button></form></dialog>
+<script>
+  const samples = [
+    ['雾里来信', 4, '近景，窗上潮气，邮差推开蓝窗。', '推开蓝窗，手持镜头向前半步。', 'linear-gradient(165deg,#466875,#182c38 72%)'],
+    ['铃声催门', 3, '门口铜铃晃一下，女孩跑入画。', '铃声先响，再切女孩推门。', 'linear-gradient(160deg,#897049,#3d4534 75%)'],
+    ['信封落桌', 4, '俯拍潮湿信封，桌沿留一掌距离。', '俯拍信封落桌，镜头保持不动。', 'linear-gradient(158deg,#987655,#463830 73%)'],
+    ['辨认邮戳', 4, '特写，女孩翻开信封看见邮戳。', '先看手指，再缓慢对焦邮戳。', 'linear-gradient(172deg,#726257,#3a3d45 70%)'],
+    ['旧灯闪烁', 3, '邮局的旧灯闪烁，窗框映上水纹。', '', 'linear-gradient(164deg,#6c753d,#343b36 80%)'],
+    ['走向渡口', 4, '背拍女孩朝渡口走，鞋跟踩过浅水。', '', 'linear-gradient(154deg,#536663,#273533 80%)'],
+    ['潮水退回', 4, '低机位拍潮水退开，露出石阶。', '', 'linear-gradient(151deg,#46636e,#293049 78%)'],
+    ['回信未寄', 4, '停在未封口的回信上，窗外渡船鸣笛。', '', 'linear-gradient(151deg,#806354,#443643 81%)'],
+  ];
+  const layouts = { a: '常驻侧边检查器', b: '分镜行内详情', c: '可切换完整工作区' };
+  const $ = (id) => document.getElementById(id);
+  const layoutKeys = Object.keys(layouts);
+  const requestedLayout = new URLSearchParams(location.search).get('variant');
+  let layout = layoutKeys.includes(requestedLayout) ? requestedLayout : 'a';
+  let state = initialState();
+  let pendingApproval;
+  let clock;
+
+  function initialState() {
+    return {
+      selected: 0, detail: false,
+      shots: samples.map(([name, duration, plan, submitted, frame], index) => ({
+        name, duration, plan, frame, index, draft: '', job: null,
+        adopted: submitted ? 1 : 0, view: submitted ? 1 : 0, positions: {},
+        versions: submitted ? [{ id: 1, submitted }] : [],
+      })),
+    };
+  }
+  const current = () => state.shots[state.selected];
+  const selectedButton = () => $('strip').children[state.selected];
+  const announce = (message) => { $('status').textContent = message; };
+  const number = (shot) => String(shot.index + 1).padStart(2, '0');
+  const jobLabels = { running: '正在生成', paused: '已暂停' };
+  function summary(shot) {
+    if (shot.job) return jobLabels[shot.job.phase];
+    if (shot.versions.some(({ id }) => id > shot.adopted)) return '候选待采用';
+    return shot.adopted ? '已生成' : '待生成';
+  }
+
+  // Layout changes move the same nodes and leave shot state, cursor and chat intact.
+  function arrange() {
+    $('shell').dataset.layout = layout;
+    $('layout-name').textContent = layouts[layout];
+    const container = layout === 'b' ? $('console') : $('stage');
+    if ($('detail').parentElement !== container) {
+      if (layout === 'b') container.prepend($('detail'));
+      else container.append($('detail'));
+    }
+    $('detail').hidden = !state.detail;
+    $('preview').hidden = layout === 'c' && state.detail;
+  }
+
+  function drawStrip() {
+    for (const shot of state.shots) {
+      const button = $('strip').children[shot.index];
+      button.setAttribute('aria-current', String(shot.index === state.selected));
+      button.setAttribute('aria-expanded', String(shot.index === state.selected && state.detail));
+      button.lastElementChild.textContent = summary(shot);
+    }
+  }
+  function makeStrip() {
+    for (const shot of state.shots) {
+      const button = document.createElement('button');
+      button.setAttribute('aria-controls', 'detail');
+      const swatch = document.createElement('span');
+      swatch.className = 'swatch';
+      swatch.style.setProperty('--frame', shot.frame);
+      const name = document.createElement('span');
+      name.className = 'strip-name';
+      name.textContent = `${number(shot)} ${shot.name}`;
+      const status = document.createElement('small');
+      status.className = 'strip-status';
+      button.append(swatch, name, status);
+      button.onclick = () => {
+        stopPlayback();
+        state.selected = shot.index;
+        state.detail = true;
+        draw();
+        // Tab progresses from a shot into the open detail, even for inline details.
+        $('detail-title').focus({ preventScroll: true });
+        $('detail').scrollTop = 0;
+        announce(`正在查看第 ${shot.index + 1} 镜`);
+      };
+      $('strip').append(button);
+    }
+  }
+  function drawPreview() {
+    const shot = current();
+    const version = shot.versions.find(({ id }) => id === shot.view);
+    const screen = $('screen');
+    screen.dataset.footage = String(Boolean(version));
+    screen.style.setProperty('--frame', version && version.id > 1 ? `linear-gradient(45deg,#12271966,#caa04d55),${shot.frame}` : shot.frame);
+    $('preview-version').textContent = version
+      ? `第 ${number(shot)} 镜 · V${version.id} · ${version.id === shot.adopted ? '当前采用' : version.id > shot.adopted ? '候选' : '旧版'} · 预览占位`
+      : `第 ${number(shot)} 镜 · 分镜占位 · ${summary(shot)}`;
+    $('preview-caption').textContent = version?.submitted ?? shot.plan;
+    $('play').disabled = !version;
+    $('scrub').disabled = !version;
+    $('scrub').max = shot.duration;
+    drawTime();
+  }
+  function drawTime() {
+    const shot = current();
+    const position = shot.positions[shot.view] ?? 0;
+    $('scrub').value = position;
+    $('time').textContent = `${position.toFixed(1)} / ${shot.duration} 秒`;
+  }
+  function stopPlayback() {
+    clearInterval(clock);
+    clock = undefined;
+    $('play').textContent = '播放';
+  }
+  $('play').onclick = () => {
+    if (clock) return stopPlayback();
+    const shot = current();
+    if ((shot.positions[shot.view] ?? 0) >= shot.duration) shot.positions[shot.view] = 0;
+    $('play').textContent = '暂停播放';
+    clock = setInterval(() => {
+      shot.positions[shot.view] = Math.min(shot.duration, Math.round(((shot.positions[shot.view] ?? 0) + .1) * 10) / 10);
+      drawTime();
+      if (shot.positions[shot.view] >= shot.duration) stopPlayback();
+    }, 100);
+  };
+  $('scrub').oninput = (event) => {
+    current().positions[current().view] = Number(event.currentTarget.value);
+    drawTime();
+  };
+
+  function action(name, onClick, options = {}) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = name;
+    button.onclick = onClick;
+    if (options.primary) button.className = 'primary';
+    if (options.id) button.id = options.id;
+    return button;
+  }
+  function drawDraftState() {
+    const shot = current();
+    $('draft-state').textContent = shot.draft ? '补充已保留，批准后才会进入生成任务。' : '可以补充这次生成想改变的内容。';
+  }
+  function drawDetail() {
+    const shot = current();
+    const adopted = shot.versions.find(({ id }) => id === shot.adopted);
+    $('detail-title').textContent = `${number(shot)} ${shot.name}`;
+    $('brief').textContent = `${shot.duration} 秒 · ${summary(shot)}${shot.job ? ` · 本次批准内容「${shot.job.submitted}」` : ''}`;
+    $('plan').textContent = shot.plan;
+    $('submitted').textContent = adopted?.submitted ?? '尚无已采用的生成提交。';
+    if ($('draft').value !== shot.draft) $('draft').value = shot.draft;
+    drawDraftState();
+    const generation = $('generation');
+    generation.replaceChildren();
+    if (!shot.job) {
+      generation.append(action(shot.versions.length ? '重新生成候选…' : '生成候选…', requestApproval, { primary: true, id: 'request' }));
+    } else if (shot.job.phase === 'paused') {
+      generation.append(action('恢复生成', () => moveJob(shot, 'running', '#pause', '已恢复原任务，沿用批准内容。'), { id: 'resume' }));
+    } else {
+      generation.append(action('暂停生成', () => moveJob(shot, 'paused', '#resume', '生成已暂停，保留批准内容与采用版本。'), { id: 'pause' }));
+      generation.append(action('模拟完成', () => finishJob(shot), { id: 'finish' }));
+    }
+    const versions = $('versions');
+    versions.replaceChildren();
+    if (!shot.versions.length) versions.textContent = '暂无生成版本';
+    for (const version of shot.versions) {
+      const role = version.id === shot.adopted ? '采用中' : version.id > shot.adopted ? '候选' : '旧版';
+      const versionButton = action(`V${version.id} · ${role}`, () => {
+        stopPlayback();
+        shot.view = version.id;
+        if (layout === 'c') return closeDetail(`正在预览第 ${shot.index + 1} 镜 V${version.id}。`);
+        draw();
+        $(`version-${version.id}`).focus({ preventScroll: true });
+        announce(`正在预览第 ${shot.index + 1} 镜 V${version.id}。`);
+      }, { id: `version-${version.id}` });
+      versionButton.setAttribute('aria-pressed', String(version.id === shot.view));
+      versionButton.title = version.submitted;
+      versions.append(versionButton);
+      if (role === '候选') versions.append(action(`采用 V${version.id}`, () => {
+        shot.adopted = version.id;
+        draw();
+        $(`version-${version.id}`).focus({ preventScroll: true });
+        announce(`已采用 V${version.id}，仍可预览历史版本。`);
+      }));
+    }
+    const viewed = shot.versions.find(({ id }) => id === shot.view);
+    if (viewed && viewed.id !== shot.adopted) {
+      const submitted = document.createElement('p');
+      submitted.dataset.role = 'submission';
+      submitted.textContent = `V${viewed.id} 的提交：${viewed.submitted}`;
+      versions.append(submitted);
+    }
+  }
+  function draw() {
+    arrange();
+    drawStrip();
+    drawPreview();
+    drawDetail();
+  }
+  $('draft').oninput = (event) => {
+    current().draft = event.currentTarget.value;
+    drawDraftState();
+  };
+  function requestApproval() {
+    const shot = current();
+    if (shot.job) return;
+    pendingApproval = { shot, submitted: shot.draft.trim() || shot.plan };
+    $('approval-target').textContent = `第 ${number(shot)} 镜 · ${pendingApproval.submitted}`;
+    $('approval').returnValue = '';
+    $('approval').showModal();
+  }
+  $('approval').addEventListener('close', () => {
+    const request = pendingApproval;
+    pendingApproval = undefined;
+    if ($('approval').returnValue !== 'approve' || !request || request.shot.job) {
+      announce('已取消，未创建生成任务。');
+      return;
+    }
+    request.shot.job = { submitted: request.submitted, phase: 'running' };
+    draw();
+    $('pause').focus({ preventScroll: true });
+    announce('已批准本镜候选，生成进行中。');
+  });
+  function moveJob(shot, phase, next, message) {
+    shot.job.phase = phase;
+    draw();
+    document.querySelector(next).focus({ preventScroll: true });
+    announce(message);
+  }
+  function finishJob(shot) {
+    if (shot.job?.phase !== 'running') return;
+    const id = shot.versions.length + 1;
+    shot.versions.push({ id, submitted: shot.job.submitted });
+    shot.job = null;
+    draw();
+    $('request').focus({ preventScroll: true });
+    announce(`V${id} 候选已完成，当前采用版本未变。`);
+  }
+  function closeDetail(message = '已返回统一预览。') {
+    state.detail = false;
+    draw();
+    selectedButton().focus({ preventScroll: true });
+    announce(message);
+  }
+  $('return').onclick = () => closeDetail();
+  $('close').onclick = () => closeDetail();
+  $('chat-form').onsubmit = (event) => {
+    event.preventDefault();
+    const input = $('chat-input');
+    if (!input.value.trim()) return;
+    const message = document.createElement('p');
+    message.textContent = input.value.trim();
+    $('messages').append(message);
+    input.value = '';
+    message.scrollIntoView({ block: 'nearest' });
+  };
+  function switchLayout(delta) {
+    const focus = document.activeElement;
+    const oldIndex = layoutKeys.indexOf(layout);
+    layout = layoutKeys[(oldIndex + delta + layoutKeys.length) % layoutKeys.length];
+    const url = new URL(location.href);
+    url.searchParams.set('variant', layout);
+    history.replaceState(null, '', url);
+    // Only layout changes. Editing caret and live controls can retain focus.
+    arrange();
+    if (focus === $('return') && layout !== 'c') $('close').focus({ preventScroll: true });
+    else if (focus.closest('#preview')?.hidden) $('detail-title').focus({ preventScroll: true });
+    else focus.focus({ preventScroll: true });
+    if (!state.detail) $('preview').scrollTop = 0;
+  }
+  $('prev').onclick = () => switchLayout(-1);
+  $('next').onclick = () => switchLayout(1);
+  document.addEventListener('keydown', (event) => {
+    if ($('approval').open) return;
+    if (event.key === 'Escape' && state.detail && !event.defaultPrevented) {
+      closeDetail();
+      return;
+    }
+    if (event.target.matches('input,textarea,select,[contenteditable]') || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    switchLayout(event.key === 'ArrowLeft' ? -1 : 1);
+  });
+  $('reset').onclick = () => {
+    stopPlayback();
+    state = initialState();
+    $('chat-input').value = '';
+    while ($('messages').children.length > 1) $('messages').lastElementChild.remove();
+    draw();
+    announce('已重置八镜合成样本。');
+  };
+  makeStrip();
+  draw();
+</script>
+</html>

@@ -1,7 +1,8 @@
 import { Ballot, votes } from './Preparation.tsx'
 import { useState } from 'react'
 import { Film, Shuffle, Check } from 'lucide-react'
-import { activeJob } from '../../shared/studio.ts'
+import { activeJob, type StudioAsset, type StudioJob } from '../../shared/studio.ts'
+import { ShotInputs } from './ShotInputs.tsx'
 import {
   direction,
   sourceChanged,
@@ -23,10 +24,12 @@ export function Generate({
   studio,
   compare,
   show,
+  workspace,
 }: {
   studio: Studio
   compare?: string
-  show: (source?: string) => void
+  show: (source?: string, receipt?: StudioJob) => void
+  workspace?: { receipt?: StudioJob; baseline?: StudioAsset; blocked: boolean }
 }) {
   const { p, e, state, selected: s, perform, shotEdit, edit, busy, conflict } = studio
   const [reference, choose] = useState<Reference>(s?.reference ? 'shot' : 'none')
@@ -42,7 +45,7 @@ export function Generate({
   const available = tasks.filter((j) => j.media && j.phase === 'ready')
   const pending = state.jobs.filter((j) => activeJob(j) && j.method === 'generate')
   const ratings = votes(studio)
-  const group = e.shots.filter((x) => x.id === s.id || others.includes(x.id))
+  const group = workspace ? [s] : e.shots.filter((x) => x.id === s.id || others.includes(x.id))
   const image = referenceImage(p, s, reference)
   const fail = group.find(
     (x) =>
@@ -57,13 +60,16 @@ export function Generate({
     : state.services?.generationStatus === 'incompatible'
       ? '服务模式不兼容'
       : '未配置')
-  const current = state.assets.find((a) => a.id === s.media)
+  const current = state.assets.find((a) => a.id === s.media) ?? workspace?.baseline
+  const blocked = !!workspace?.blocked
+  const saveNeeded = !!(workspace && studio.draft)
+  const unavailable = !service || over || !!fail || busy || conflict || blocked || saveNeeded
   const busyPreview = all.find((j) => j.method === 'context' && activeJob(j))
   const previews = all.filter(
     (j) => j.method === 'context' && j.media && j.base === state.revision && !studio.draft,
   )
   function enqueue() {
-    if (!e || fail || over) return
+    if (!e || unavailable) return
     const requests = group.map((x, i) => ({
       episode: e.id,
       shot: x.id,
@@ -104,17 +110,11 @@ export function Generate({
       </button>
     )
   }
-  return (
+  const inputs = (
     <>
-      <div className="vp-toolbar">
-        <h4>
-          <Film />
-          镜头候选
-        </h4>
-        <div className="grow" />
-        <small>{serviceLabel}</small>
-      </div>
-      <small>仅使用本机，单镜和整集服务费均为 ¥0。候选不会自动替换当前版。</small>
+      {workspace && (
+        <Text title="画面与动作" value={s.action} rows={3} onChange={(action) => shotEdit({ action })} />
+      )}
       <FileChoice
         title="镜头首帧"
         files={state.assets}
@@ -126,7 +126,7 @@ export function Generate({
         }}
       />
       <Field title="生成方式">
-        <select value={reference} onChange={(ev) => choose(ev.target.value as Reference)}>
+        <select aria-label="生成方式" value={reference} onChange={(ev) => choose(ev.target.value as Reference)}>
           <option value="none">文生视频</option>
           <option value="shot">首帧 · 镜头参考图</option>
           <option value="cast">首帧 · 首位有参考图的出镜人</option>
@@ -152,13 +152,16 @@ export function Generate({
         rows={2}
         onChange={(prompt) => shotEdit({ prompt })}
       />
-      <details>
-        <summary>将发送的画面描述</summary>
-        <p>{direction(p, s)}</p>
-      </details>
+      {workspace && s.prompt && (
+        <button type="button" onClick={() => shotEdit({ prompt: '' })}>清空本镜补充提示词</button>
+      )}
+    </>
+  )
+  const sampling = (
+    <>
       <div className="vp-pair">
         <Field title="生成尺寸">
-          <select value={size} onChange={(ev) => resize(+ev.target.value)}>
+          <select aria-label="生成尺寸" value={size} onChange={(ev) => resize(+ev.target.value)}>
             {wanSizes.map((w) => (
               <option key={w} value={w}>
                 {dimensions(p.aspect, w, 32).width} × {dimensions(p.aspect, w, 32).height}
@@ -167,7 +170,7 @@ export function Generate({
           </select>
         </Field>
         <Field title="帧数 · 24 fps">
-          <select value={count} onChange={(ev) => frames(+ev.target.value)}>
+          <select aria-label="帧数 · 24 fps" value={count} onChange={(ev) => frames(+ev.target.value)}>
             <option value={0}>跟随 · {wanFrames(s)}</option>
             {[25, 49, 73, 97, 121].map((n) => (
               <option key={n} value={n}>
@@ -187,12 +190,13 @@ export function Generate({
           : '采用后按目标时长裁切。'}
       </small>
       <details>
-        <summary>采样参数和批量范围</summary>
+        <summary>{workspace ? '采样参数' : '采样参数和批量范围'}</summary>
         <div className="vp-stack">
           <Dial title="步数" value={steps} set={step} min={8} max={50} unit="" />
           <div className="vp-toolbar">
             <Field title="随机种子">
               <input
+                aria-label="随机种子"
                 type="number"
                 min="0"
                 max="4294967295"
@@ -206,6 +210,7 @@ export function Generate({
               <Shuffle />
             </button>
           </div>
+          {!workspace && <>
           <Dial
             title="批次上限"
             value={p.budget.batch}
@@ -236,8 +241,40 @@ export function Generate({
                 {x.title}
               </label>
             ))}
+          </>}
         </div>
       </details>
+    </>
+  )
+  return (
+    <>
+      {workspace ? (
+        <>
+          <ShotInputs studio={studio} shot={s} receipt={workspace.receipt} reference={reference} />
+          <details className="dd-shot-adjust">
+            <summary>调整生成输入</summary>
+            <fieldset className="vp-stack" disabled={blocked || s.locked || busy || conflict}>
+              {inputs}
+              {sampling}
+            </fieldset>
+          </details>
+        </>
+      ) : (
+        <>
+          <div className="vp-toolbar">
+            <h4><Film /> 镜头候选</h4>
+            <div className="grow" />
+            <small>{serviceLabel}</small>
+          </div>
+          <small>仅使用本机，单镜和整集服务费均为 ¥0。候选不会自动替换当前版。</small>
+          {inputs}
+          <details>
+            <summary>将发送的画面描述</summary>
+            <p>{direction(p, s)}</p>
+          </details>
+          {sampling}
+        </>
+      )}
       {fail && (
         <small className="vp-review-note">{fail.title} · 请检查锁定状态、画面描述和首帧。</small>
       )}
@@ -252,14 +289,14 @@ export function Generate({
           <button type="button" onClick={() => void studio.refresh()}>重新检测</button>
         </div>
       )}
-      <button
-        className="primary"
-        disabled={!service || over || !!fail || busy || conflict}
-        onClick={enqueue}
-      >
-        生成 {group.length} 镜 · ¥0
-      </button>
-      {tasks.filter(activeJob).map((j) => (
+      {saveNeeded ? (
+        <button className="primary" disabled={busy || conflict || blocked} onClick={() => void perform()}>保存修改</button>
+      ) : (
+        <button className="primary" disabled={unavailable} onClick={enqueue}>
+          {workspace ? '生成本镜候选' : `生成 ${group.length} 镜 · ¥0`}
+        </button>
+      )}
+      {tasks.filter((job) => activeJob(job) && (!workspace || !job.parent)).map((j) => (
         <div className="vp-take" key={j.id}>
           <progress max={100} value={j.progress} />
           {j.detail || '排队中'}
@@ -267,18 +304,26 @@ export function Generate({
         </div>
       ))}
       {tasks[0]?.phase === 'failed' && <p className="vp-error">{tasks[0].detail}</p>}
-      <Field title="连看质量">
+      {workspace && tasks.filter((job) => job.method === 'generate' && job.phase === 'unknown' &&
+        !state.jobs.some((next) => next.retryOf === job.id && (next.phase === 'ready' || activeJob(next))),
+      ).map((job) => (
+        <div className="vp-take" key={job.id}>
+          <small>结果待核对 · 原任务号 {job.external ?? job.id}</small>
+          <button disabled={busy || blocked || !service} onClick={() => void perform('recover', { job: job.id })}>核对原任务</button>
+        </div>
+      ))}
+      {!workspace && <Field title="连看质量">
         <select value={quality} onChange={(ev) => setQuality(ev.target.value)}>
           <option value="draft">草片尺寸</option>
           <option value="final">成片尺寸 · 短边 {p.resolution ?? 1080} px</option>
         </select>
-      </Field>
-      {busyPreview && <small>正在合成相邻镜头…</small>}
+      </Field>}
+      {!workspace && busyPreview && <small>正在合成相邻镜头…</small>}
       {current && (
         <div className="vp-take">
-          <b>当前版 · {s.title}</b>
+          <b>{s.media ? '当前版' : '草片中的画面'} · {s.title}</b>
           <button onClick={() => show()}>查看当前版</button>
-          {context()}
+          {!workspace && context()}
         </div>
       )}
       {available.map((j, i) => {
@@ -309,11 +354,11 @@ export function Generate({
             <div className="vp-wrap">
               <button
                 aria-pressed={compare === a.id}
-                onClick={() => show(compare === a.id ? undefined : a.id)}
+                onClick={() => compare === a.id ? show() : show(a.id, j)}
               >
                 {compare === a.id ? '返回当前' : '对比'}
               </button>
-              {j.method !== 'joinTake' &&
+              {!workspace && j.method !== 'joinTake' &&
                 current?.kind === 'video' &&
                 current.id !== a.id &&
                 s.reference &&
@@ -333,7 +378,7 @@ export function Generate({
               <button
                 className="outline"
                 disabled={
-                  stale || s.take === j.id || conflict || ratings.get(j.id)?.choice === '退回'
+                  blocked || saveNeeded || busy || s.locked || stale || s.take === j.id || conflict || ratings.get(j.id)?.choice === '退回'
                 }
                 onClick={() => {
                   shotEdit({
@@ -348,8 +393,9 @@ export function Generate({
                 {s.take === j.id ? '已采用' : '采用'}
               </button>
             </div>
-            <Ballot st={studio} job={j} />
-            {context(j.id)}
+            {workspace ? (
+              <details><summary>候选评审</summary><Ballot st={studio} job={j} /></details>
+            ) : <><Ballot st={studio} job={j} />{context(j.id)}</>}
           </div>
         )
       })}

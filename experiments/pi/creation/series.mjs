@@ -180,7 +180,8 @@ if (!live && !desktop) {
         await app.evaluate(({ dialog }) => {
           const previous = dialog.showMessageBox
           dialog.showMessageBox = (window, options) => {
-            if (!options.buttons?.includes('制作草片')) return previous(window, options)
+            if (!options.buttons?.some((button) => ['制作草片', '提交到本机'].includes(button)))
+              return previous(window, options)
             globalThis.roughPrompt = options
             return new Promise((resolve) => { globalThis.roughAnswer = resolve })
           }
@@ -232,6 +233,11 @@ if (!live && !desktop) {
         assert.equal(await meter.getAttribute('value'), '0')
         assert.equal(await meter.getAttribute('max'), '8')
         const shots = page.getByRole('group', { name: '分镜卡片', exact: true })
+        const shotDetails = page.getByRole('complementary', { name: '镜头详情', exact: true })
+        const closeDetails = shotDetails.getByRole('button', { name: '关闭镜头详情', exact: true })
+        const generateShot = shotDetails.getByRole('button', { name: '生成本镜候选', exact: true })
+        const adjustShot = shotDetails.getByText('调整生成输入', { exact: true })
+        const shotAction = shotDetails.getByLabel('画面与动作', { exact: true })
         const firstRunning = shots.getByRole('button', { name: /^第 1 镜 制作中/ })
         await firstRunning.locator('progress').waitFor()
         assert.equal(await firstRunning.locator('progress').getAttribute('value'), '20')
@@ -295,6 +301,28 @@ if (!live && !desktop) {
         assert(first?.media)
         assert.equal(new URL(await video.getAttribute('src')).pathname.split('/').at(-1), first.media)
         assert.deepEqual(partial.project, saved.project)
+        await shotDetails.waitFor()
+        await shotDetails.getByText(/^本版生成输入 · /).click()
+        await shotDetails.getByText('已按原任务号核验生成请求', { exact: true }).waitFor()
+        await shotDetails.getByText('任务记录', { exact: true }).click()
+        await shotDetails.getByText(`任务号 · ${first.id}`, { exact: true }).waitFor()
+        await adjustShot.click()
+        assert.equal(await shotAction.isDisabled(), true)
+        assert.equal(await generateShot.isDisabled(), true)
+        if (!live) {
+          const turnCount = f.manifest().turns.length
+          await shotDetails.getByRole('button', { name: '与 AI 讨论本镜', exact: true }).click()
+          await composer.waitFor()
+          assert.equal(await composer.inputValue(),
+            `我在检查第 1 镜「${saved.project.episodes[0].shots[0].title}」。画面动作是：${saved.project.episodes[0].shots[0].action}\n请建议怎样改写这一镜的画面描述。`)
+          assert.equal(f.manifest().turns.length, turnCount)
+          assert.equal(requests.length, 2)
+          assert.equal(peer.posts.length, 2)
+          assert.deepEqual((await state()).project, partial.project)
+          await composer.fill('')
+        }
+        await closeDetails.click()
+        await shotDetails.waitFor({ state: 'hidden' })
         await task.getByRole('button', { name: '关闭镜头预览', exact: true }).click()
         assert.equal(await video.count(), 0)
         peer.behavior.completeNext = true
@@ -353,10 +381,115 @@ if (!live && !desktop) {
         assert.equal(revised.assets.find((entry) => entry.id === after.media)?.frames, 750)
         assert(revised.project.episodes[0].shots.every((shot) => !shot.media))
         assert.deepEqual(revised.project.episodes[0].shots.slice(1), saved.project.episodes[0].shots.slice(1))
+
+        const selected = revised.project.episodes[0].shots[0]
+        const currentCard = shots.getByRole('button', { name: '选中第 1 镜', exact: true })
+        await currentCard.click()
+        await shotDetails.waitFor()
+        await adjustShot.click()
+        const newAction = '灰鸽抬起右翅，在窗边木桌上展开一封湿信。'
+        await shotAction.fill(newAction)
+        const supplement = shotDetails.getByLabel('补充提示词', { exact: true })
+        assert.equal(await supplement.inputValue(), selected.prompt)
+        assert(selected.prompt)
+        await shotDetails.getByRole('button', { name: '清空本镜补充提示词', exact: true }).click()
+        assert.equal(await supplement.inputValue(), '')
+        await shotDetails.getByLabel('生成尺寸', { exact: true }).selectOption('384')
+        await shotDetails.getByText('采样参数', { exact: true }).click()
+        await shotDetails.getByLabel('随机种子', { exact: true }).fill('123')
+        assert.equal((await state()).revision, revised.revision)
+        assert.equal(await generateShot.count(), 0)
+        await shotDetails.getByRole('button', { name: '保存修改', exact: true }).click()
+        await generateShot.waitFor()
+        const edited = await state()
+        const expectedEdit = structuredClone(revised.project)
+        Object.assign(expectedEdit.episodes[0].shots[0], { action: newAction, prompt: '' })
+        assert.equal(edited.revision, revised.revision + 1)
+        assert.deepEqual(edited.project, expectedEdit)
+        assert.equal(peer.posts.length, 9)
+        peer.behavior.completeNext = false
+        await generateShot.click()
+        const singlePrompt = await confirmation()
+        assert.match(singlePrompt.message, /提交 1 镜/)
+        assert.match(singlePrompt.detail, /第 1 镜/)
+        assert.doesNotMatch(singlePrompt.detail, /第 2 镜/)
+        assert.equal(peer.posts.length, 9)
+        assert.equal((await state()).revision, edited.revision)
+        await choice(1)
+        await shotDetails.getByRole('button', { name: '取消任务', exact: true }).waitFor()
+        let posted
+        for (let attempt = 0; attempt < 200 && !posted; attempt++) {
+          posted = peer.posts[9]
+          if (!posted) await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+        assert(posted)
+        assert.equal(peer.posts.length, 10)
+        const generating = await state()
+        assert.equal(generating.revision, edited.revision)
+        assert.deepEqual(generating.project, edited.project)
+        peer.complete.add(posted)
+        const size = '384 × 672'
+        const candidateCard = shotDetails.locator('.vp-take').filter({ has: page.getByText(size, { exact: true }) })
+        const adoptShot = candidateCard.getByRole('button', { name: '采用', exact: true })
+        await adoptShot.waitFor()
+        const ready = await state()
+        const generated = ready.jobs.find((job) => job.method === 'generate' && !job.parent && job.target === selected.id && job.phase === 'ready')
+        assert(generated?.media)
+        assert.equal(generated.external, posted)
+        assert.equal(generated.recipe.request.seed, 123)
+        assert(generated.recipe.request.prompt.includes(newAction))
+        assert(!generated.recipe.request.prompt.includes(selected.prompt))
+        assert.equal(ready.revision, edited.revision)
+        assert.deepEqual(ready.project, edited.project)
+        assert.notEqual(generated.media, first.media)
+        await candidateCard.getByRole('button', { name: '对比', exact: true }).click()
+        const comparison = page.getByLabel('第 1 镜画面', { exact: true })
+        await comparison.waitFor()
+        assert.equal(new URL(await comparison.getAttribute('src')).pathname.split('/').at(-1), generated.media)
+        const inputs = shotDetails.locator('details.vp-take').filter({ hasText: '本版生成输入' })
+        await inputs.locator('summary').first().click()
+        await inputs.getByText('已按原任务号核验生成请求', { exact: true }).waitFor()
+        assert((await inputs.innerText()).includes(newAction))
+        assert.equal((await state()).revision, edited.revision)
+        await page.screenshot({ path: join(evidence, 'shot-comparison.png') })
+        await candidateCard.getByRole('button', { name: '返回当前', exact: true }).click()
+        await comparison.waitFor({ state: 'hidden' })
+        await adoptShot.click()
+        await candidateCard.getByRole('button', { name: '已采用', exact: true }).waitFor()
+        const adopted = await state()
+        const expectedAdoption = structuredClone(edited.project)
+        const generatedAsset = adopted.assets.find((entry) => entry.id === generated.media)
+        assert(generatedAsset)
+        Object.assign(expectedAdoption.episodes[0].shots[0], {
+          media: generated.media,
+          take: generated.id,
+          fit: generatedAsset.frames < selected.frames ? 'hold' : 'cut',
+          trim: 0,
+        })
+        assert.equal(adopted.revision, edited.revision + 1)
+        assert.deepEqual(adopted.project, expectedAdoption)
+        await closeDetails.click()
+        await page.getByRole('button', { name: '任务记录', exact: true }).click()
+        await history.selectOption(before.id)
+        await rough.click()
+        await player.waitFor()
+        assert.equal(new URL(await player.getAttribute('src')).pathname.split('/').at(-1), before.media)
+        await page.reload()
+        await page.locator('.online').waitFor()
+        const expand = page.getByRole('button', { name: '展开侧栏', exact: true })
+        if (await expand.isVisible()) await expand.click()
+        await page.locator('aside').getByText(plan.title, { exact: true }).click()
+        await shots.getByRole('button', { name: '选中第 1 镜', exact: true }).click()
+        await shotDetails.waitFor()
+        await shotDetails.getByText(/本版生成输入 · 已完成/).click()
+        await shotDetails.getByText('已按原任务号核验生成请求', { exact: true }).waitFor()
+        assert.deepEqual((await state()).project, expectedAdoption)
+        assert.equal(peer.posts.length, 10)
         assert.equal(requests.length, 2)
         writeFileSync(join(evidence, 'flow-result.json'), JSON.stringify({
           first: { job: before.id, frameCount: asset.frames, media: before.media, prompts: 8 },
-          changed: { job: after.id, media: after.media, prompts: peer.posts.length - 8 },
+          changed: { job: after.id, media: after.media, prompts: 1 },
+          shot: { job: generated.id, media: generated.media, prompts: 1, revision: adopted.revision },
         }, null, 2))
       }
     } catch (error) {

@@ -55,6 +55,10 @@ const videoPolicy: StudioPolicy = {
         }
       }
       const work = Array.isArray(scopeArgs.work) ? scopeArgs.work : []
+      const episode = project?.episodes.find((e) => e.id === scopeArgs.episode)
+      const focusIndex = typeof scopeArgs.focus === 'string'
+        ? (episode?.shots.findIndex((shot) => shot.id === scopeArgs.focus) ?? -1)
+        : -1
       const rebind = typeof args.repropose === 'string'
       const planOnly = rebind || args.mode === 'plan'
       const ids = [
@@ -94,6 +98,7 @@ const videoPolicy: StudioPolicy = {
             : '批准本次本机制作？',
         detail:
           (project?.name ? project.name + ' · ' : '') +
+          (focusIndex >= 0 ? `${episode?.name} · 第 ${focusIndex + 1} 镜\n` : '') +
           String(scopeArgs.text ?? '').slice(0, 350) +
           (scopeArgs.titleOnly ? '\n仅允许修改镜名。' : '') +
           (scopeArgs.referenceEpisode

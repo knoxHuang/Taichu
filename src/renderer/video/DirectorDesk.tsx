@@ -53,6 +53,7 @@ import {
   type ProductionRecord,
 } from '../../shared/video.ts'
 import { Thumb } from './Monitor.tsx'
+import { ShotWorkbench } from './ShotWorkbench.tsx'
 import { Library } from './Library.tsx'
 import type { Studio } from './useStudio.ts'
 import './directorDesk.css'
@@ -531,9 +532,9 @@ function ShotStrip({ shots, st, active, onSelect, strip, production }: {
           <button
             key={shot.id}
             aria-label={label}
+            title={task?.video ? '预览并查看镜头详情' : '查看镜头详情'}
             aria-pressed={active === shot.id}
             type="button"
-            disabled={!!task && !task.video}
             data-production={task ? true : undefined}
             data-running={task?.status === '制作中' ? true : undefined}
             onClick={(event) => onSelect(i, event.currentTarget)}
@@ -555,12 +556,13 @@ function ShotStrip({ shots, st, active, onSelect, strip, production }: {
   )
 }
 
-function RoughShotPreview({ shot, video, index, st, close }: {
-  shot: RoughShot
-  video: StudioAsset
+function RoughShotPreview({ shot, file, index, st, close, version }: {
+  shot: Shot
+  file: StudioAsset
   index: number
   st: Studio
   close: () => void
+  version?: string
 }) {
   const player = useRef<HTMLVideoElement>(null)
   useEffect(() => {
@@ -569,23 +571,29 @@ function RoughShotPreview({ shot, video, index, st, close }: {
   return (
     <section className="dd-shot-preview" aria-label={`第 ${index + 1} 镜预览`}>
       <div className="vp-toolbar">
-        <strong>{shot.shot.title}</strong>
-        <small>单镜画面</small>
+        <strong>{shot.title}</strong>
+        <small>{version ?? (file.kind === 'image' ? '参考首帧' : '单镜画面')}</small>
         <div className="grow" />
         <button type="button" aria-label="关闭镜头预览" title="关闭镜头预览" onClick={close}><X /></button>
       </div>
-      <video
-        key={shot.shot.id}
-        ref={player}
-        src={st.url(video.id)}
-        aria-label={`第 ${index + 1} 镜画面`}
-        controls
-        autoPlay
-        playsInline
-        preload="metadata"
-        onError={() => st.warn('无法播放这一镜，请核对生成文件。')}
-      />
-      <small>配音和字幕以整集草片为准。</small>
+      {file.kind === 'image' ? (
+        <img src={st.url(file.id)} alt={`第 ${index + 1} 镜参考首帧`} />
+      ) : (
+        <>
+          <video
+            key={file.id}
+            ref={player}
+            src={st.url(file.id)}
+            aria-label={`第 ${index + 1} 镜画面`}
+            controls
+            autoPlay
+            playsInline
+            preload="metadata"
+            onError={() => st.warn('无法播放这一镜，请核对生成文件。')}
+          />
+          <small>配音和字幕以整集草片为准。</small>
+        </>
+      )}
     </section>
   )
 }
@@ -1007,6 +1015,9 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
   const [roughRequest, setRoughRequest] = useState<StudioConversationRef>()
   const [taskId, setTaskId] = useState<string>()
   const [shotPreview, setShotPreview] = useState<{ job: string; shot: string }>()
+  const [inspection, inspectShot] = useState<string>()
+  const [comparison, compareShot] = useState<{ asset: string; receipt?: StudioJob }>()
+  const [handoff, handoffShot] = useState<string>()
   const shotButton = useRef<HTMLButtonElement>(null)
   const taskStage = useRef<HTMLDivElement>(null)
   const previousView = useRef(view)
@@ -1130,7 +1141,18 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
   async function send(text: string, ref: StudioConversationRef) {
     if (locked || !attached || textOnly || !state.services?.model) return false
     if (assistantView) return assistant.submit(text, ref)
-    const request = {
+    if (handoff && handoff !== focus) {
+      st.warn('委托的镜头已变化。请重新从镜头详情交给 AI。')
+      return false
+    }
+    const scoped = !!handoff
+    const request = scoped ? {
+      episode: e.id,
+      focus,
+      page: '导演台',
+      mode: 'plan',
+      text: text.trim(),
+    } : {
       ...compose.args,
       text: text.trim(),
       note,
@@ -1140,7 +1162,8 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
     }
     const reply = await st.perform('produce', request, ref)
     if (!reply?.job) return false
-    compose.clear()
+    if (scoped) handoffShot(undefined)
+    else compose.clear()
     linkNote(undefined)
     setSettings(false)
     setPanel('预览')
@@ -1159,18 +1182,35 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
   }
   const pick = (w: ReviewChoice) => {
     setTaskId(undefined)
+    compareShot(undefined)
     setWatch(w)
     page('预览')
     conversation?.revealWorkspace?.()
   }
-  const select = (i: number) => {
+  const select = (i: number, button: HTMLButtonElement) => {
     const row = rows[i]
+    openShotDetails(row.shot.id, button)
     setFrame(row.start)
     if (!historical && e.shots.some((s) => s.id === row.shot.id)) {
       if (note && focus !== row.shot.id) linkNote(undefined)
       setFocus(row.shot.id)
       st.shotSelect(row.shot.id, 0)
     } else setFocus('')
+  }
+  function openShotDetails(id: string, button: HTMLButtonElement) {
+    shotButton.current = button
+    inspectShot(id)
+    compareShot(undefined)
+    if (e.shots.some((s) => s.id === id)) {
+      st.shotSelect(id)
+      setFocus(id)
+      if (id !== focus) linkNote(undefined)
+    }
+  }
+  function closeShotDetails() {
+    inspectShot(undefined)
+    compareShot(undefined)
+    shotButton.current?.focus()
   }
   const locked = st.busy || !!live || st.conflict || jobs.some(activeJob)
   function openTasks() {
@@ -1192,6 +1232,33 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
   const inlineTask = !media && pendingProduction && isRoughTask(pendingProduction) ? pendingProduction : undefined
   const previewTask = selectedTask ?? inlineTask
   const showingTask = panel === '预览' && !!previewTask
+  const inspectedRun = showingTask && previewTask ? productionRecord(previewTask) : undefined
+  const inspectedEpisode = inspectedRun?.candidate?.episodes.find((entry) => entry.id === e.id) ?? episode
+  const inspectedCurrent = e.shots.find((s) => s.id === inspection)
+  const inspectedSnapshot = inspectedEpisode.shots.find((s) => s.id === inspection)
+  const inspected = panel === '预览' ? inspectedCurrent ?? inspectedSnapshot : undefined
+  const inspectedIndex = inspectedEpisode.shots.findIndex((s) => s.id === inspection)
+  const comparisonAsset = comparison && state.assets.find((asset) => asset.id === comparison.asset)
+  const pictureReceipt = inspectedRun?.steps?.['video-' + inspection] ?? inspectedSnapshot?.take
+  const inspectedReceipt = inspected && (
+    state.jobs.find((job) => job.id === (comparison?.receipt?.id ?? pictureReceipt) && job.target === inspected.id) ??
+    (showingTask ? state.jobs.find((job) => job.parent === previewTask?.id && job.method === 'generate' && job.target === inspected.id) : undefined) ??
+    state.jobs.find((job) => job.id === inspectedCurrent?.take && job.target === inspected.id)
+  )
+  const baseline = state.assets.find((asset) => asset.id === inspectedSnapshot?.media)
+  function delegateShot(s: Shot) {
+    if (!conversation || !inspectedCurrent) return
+    const native = !!state.services?.model && !textOnly
+    const label = `第 ${e.shots.indexOf(s) + 1} 镜「${s.title}」`
+    const text = native
+      ? `为${label}拟一版修改方案。先核对当前镜头，保留现有画面与其他镜头。`
+      : `我在检查${label}。画面动作是：${s.action.slice(0, 500)}\n请建议怎样改写这一镜的画面描述。`
+    if (!conversation.prefill(text)) return
+    setFocus(s.id)
+    linkNote(undefined)
+    attach(true)
+    handoffShot(native ? s.id : undefined)
+  }
   const recentRough = live?.target === e.id && isRoughTask(live) ? live : roughJobs[0]
   const roughBlocked = !canMakeRough || locked || !!st.draft || textOnly || !!pendingProduction
   async function makeRough(picture: 'wan' | 'assets', ref = conversation?.reference?.()) {
@@ -1204,7 +1271,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
   }
   function start(text: string, ref: StudioConversationRef) {
     const command = text.trim().replace(/[。！!]+$/u, '')
-    if (assistantView || compose.draft.source || !(
+    if (handoff || assistantView || compose.draft.source || !(
       command === '制作本集草片' || (!focus && (command === '开始' || command === '开始制作'))
     )) return
     return (async () => {
@@ -1247,20 +1314,23 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
       </>
     )
   }
+  const taskShots = showingTask && previewTask ? roughShots(
+    previewTask, inspectedRun, state, previewTask.base === state.revision ? savedEpisode : undefined,
+  ) : []
   function taskPanel(job: StudioJob) {
-    const saved = job.base === state.revision && savedEpisode?.id === job.target ? savedEpisode : undefined
-    const shots = roughShots(job, productionRecord(job), state, saved)
-    const index = shotPreview?.job === job.id ? shots.findIndex((entry) => entry.shot.id === shotPreview.shot) : -1
-    const shot = shots[index]
+    const index = shotPreview?.job === job.id ? taskShots.findIndex((entry) => entry.shot.id === shotPreview.shot) : -1
+    const shot = taskShots[index]
     const canReturn = !!selectedTask && selectedTask.id !== inlineTask?.id
     return (
-      <>
         <section className="dd-task-stage" aria-label="本集草片任务">
           <div className="dd-task-panel" ref={taskStage}>
             {(roughJobs.length > 1 || canReturn) && (
               <div className="vp-toolbar dd-task-navigation">
                 {roughJobs.length > 1 && (
-                  <select aria-label="选择草片任务" value={job.id} onChange={(event) => setTaskId(event.target.value)}>
+                  <select aria-label="选择草片任务" value={job.id} onChange={(event) => {
+                    setTaskId(event.target.value)
+                    compareShot(undefined)
+                  }}>
                     {roughJobs.map((entry) => (
                       <option key={entry.id} value={entry.id}>
                         R{entry.base} · {new Date(entry.created).toLocaleTimeString()} · {roughTaskState(entry)}
@@ -1274,10 +1344,13 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
               </div>
             )}
             <Request
-              workspace key={job.id} job={job} st={st} shots={shots}
+              workspace key={job.id} job={job} st={st} shots={taskShots}
               onWatch={pick} onContinue={showRoughTask} locked={locked || textOnly}
-              preview={shot?.video && (
-                <RoughShotPreview shot={shot} video={shot.video} index={index} st={st} close={() => {
+              preview={comparisonAsset && inspected && inspectedIndex >= 0 ? (
+                <RoughShotPreview shot={inspected} file={comparisonAsset} index={inspectedIndex} st={st}
+                  version={comparison?.receipt && '候选画面'} close={() => compareShot(undefined)} />
+              ) : shot?.video && (
+                <RoughShotPreview shot={shot.shot} file={shot.video} index={index} st={st} close={() => {
                   setShotPreview(undefined)
                   shotButton.current?.focus()
                 }} />
@@ -1285,19 +1358,52 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
             />
           </div>
         </section>
-        {!!shots.length && (
-          <div className="dd-strip">
-            <ShotStrip
-              shots={shots.map((entry) => entry.shot)} production={shots} active={shot?.shot.id} st={st}
-              onSelect={(i, button) => {
-                shotButton.current = button
-                setTaskId(job.id)
-                setShotPreview({ job: job.id, shot: shots[i].shot.id })
-              }}
-            />
-          </div>
+    )
+  }
+  function filmstrip() {
+    if (showingTask && previewTask && taskShots.length) {
+      return (
+        <div className="dd-strip">
+          <ShotStrip
+            shots={taskShots.map((entry) => entry.shot)} production={taskShots} active={inspection} st={st} strip={strip}
+            onSelect={(i, button) => {
+              const entry = taskShots[i]
+              openShotDetails(entry.shot.id, button)
+              setTaskId(previewTask.id)
+              setShotPreview(entry.video ? { job: previewTask.id, shot: entry.shot.id } : undefined)
+            }}
+          />
+        </div>
+      )
+    }
+    if (!rows.length) return null
+    return (
+      <div className="dd-strip">
+        {!canEdit && (
+          <small className="dd-context-note">
+            回放与当前剪辑不同。切回当前工程，或采用候选后再精调。
+          </small>
         )}
-      </>
+        <div className="vp-toolbar">
+          <strong>分镜</strong>
+          <small>{rows.length} 镜 · {duration(episode) / fps} 秒</small>
+          <div className="grow" />
+          <small>
+            {st.draft ? '回放未含修改' : versionLabel + ' · R' + (choice === 'original' ? state.revision : chosen?.base)}
+          </small>
+          <button
+            title={canEdit ? '精调本镜对白' : '请先采用此版或切回当前工程'}
+            disabled={!canEdit}
+            onClick={() => refine('对白')}
+          >精调对白</button>
+          <button
+            disabled={!canEdit}
+            title={canEdit ? '编辑当前工程中的对应镜头' : '请先采用此版或切回当前工程'}
+            onClick={() => refine()}
+          ><SlidersHorizontal /> 精调</button>
+        </div>
+        <ShotStrip shots={episode.shots} st={st} active={inspection ?? current?.shot.id} onSelect={select} strip={strip} />
+      </div>
     )
   }
   const canAdopt = chosen && result?.phase === 'review' && chosen.phase === 'ready' &&
@@ -1350,6 +1456,12 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
               <div className="vp-wrap">{compose.controls}</div>
               {compose.options}
             </div>
+          )}
+          {handoff && (
+            <small>
+              {handoff === focus ? '本次只为所选镜头拟方案，等待审核。' : '所选镜头与当前委托不同。'}
+              {' '}<button type="button" onClick={() => handoffShot(undefined)}>退出镜头委托</button>
+            </small>
           )}
           {note && <small>已关联逐帧意见 · <button type="button" onClick={() => linkNote(undefined)}>取消关联</button></small>}
           {compose.draft.source && <small>已附原文 · {compose.draft.filename}</small>}
@@ -1492,6 +1604,8 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
               </button>
             </div>
           </div>
+          <div className="dd-view-layout" data-inspecting={!!inspected}>
+            <div className="dd-view-main">
           {!showingTask && choice === 'original' &&
             actual &&
             frameThreads(state, e, actual).some((x) => !x.closed) && (
@@ -1541,7 +1655,10 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
                   {!isRoughTask(live) && <button className="outline" onClick={openTasks}>查看制作任务</button>}
                 </div>
               )}
-              {media && visible ? (
+              {comparisonAsset && inspected && inspectedIndex >= 0 ? (
+                <RoughShotPreview shot={inspected} file={comparisonAsset} index={inspectedIndex} st={st}
+                  version={comparison?.receipt && '候选画面'} close={() => compareShot(undefined)} />
+              ) : media && visible ? (
                 <Movie
                   st={st}
                   src={st.url(media)}
@@ -1612,45 +1729,6 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
                     </button>
                     <button onClick={() => open('分镜')}>手工编辑</button>
                   </div>
-                </div>
-              )}
-              {!!rows.length && (
-                <div className="dd-strip">
-                  {!canEdit && (
-                    <small className="dd-context-note">
-                      回放与当前剪辑不同。切回当前工程，或采用候选后再精调。
-                    </small>
-                  )}
-                  <div className="vp-toolbar">
-                    <strong>分镜</strong>
-                    <small>
-                      {rows.length} 镜 · {duration(episode) / fps} 秒
-                    </small>
-                    <div className="grow" />
-                    <small>
-                      {st.draft
-                        ? '回放未含修改'
-                        : versionLabel +
-                          ' · R' +
-                          (choice === 'original' ? state.revision : chosen?.base)}
-                    </small>
-                    <button
-                      title={canEdit ? '精调本镜对白' : '请先采用此版或切回当前工程'}
-                      disabled={!canEdit}
-                      onClick={() => refine('对白')}
-                    >
-                      精调对白
-                    </button>
-                    <button
-                      disabled={!canEdit}
-                      title={canEdit ? '编辑当前工程中的对应镜头' : '请先采用此版或切回当前工程'}
-                      onClick={() => refine()}
-                    >
-                      <SlidersHorizontal />
-                      精调
-                    </button>
-                  </div>
-                  <ShotStrip shots={episode.shots} st={st} active={current?.shot.id} onSelect={select} strip={strip} />
                 </div>
               )}
             </>
@@ -1967,6 +2045,20 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
                 )}
             </div>
           )}
+            </div>
+            {inspected && (
+              <ShotWorkbench
+                studio={st} shot={inspected} index={Math.max(0, inspectedIndex)}
+                current={!!inspectedCurrent && st.selected?.id === inspected.id}
+                receipt={inspectedReceipt} baseline={baseline} compare={comparison?.asset}
+                show={(asset, receipt) => compareShot(asset ? { asset, receipt } : undefined)}
+                blocked={!!live}
+                handoff={conversation && inspectedCurrent ? () => delegateShot(inspectedCurrent) : undefined}
+                close={closeShotDetails}
+              />
+            )}
+          </div>
+          {panel === '预览' && filmstrip()}
         </section>
       )}
     </div>
