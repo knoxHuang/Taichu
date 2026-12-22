@@ -21,6 +21,7 @@ import type { StudioCreation } from '../pack.ts'
 
 type Candidate = {
   provider: StudioProvider
+  projectId?: string
   name: string
   description: string
   reason?: string
@@ -32,7 +33,7 @@ type Candidate = {
 }
 export type DiscoveryHost = {
   catalog(snapshot: Snapshot): Candidate[]
-  save(intent: RecordIntent, check: () => void): Promise<StudioState | undefined>
+  save(intent: RecordIntent, check: () => void, projectId?: string): Promise<StudioState | undefined>
 }
 
 // Selection never supplies the brief. Some models copy the user's text into source.
@@ -70,7 +71,7 @@ function proposalStream(append: (text: string) => void) {
 type Question = { parent: string; scope: string; text: string; owner?: string; expires: number }
 type Decision = {
   reply: string
-  createdStudio?: Pick<StudioProvider, 'id' | 'generation'>
+  createdStudio?: Pick<StudioProvider, 'id' | 'generation'> & { projectId?: string }
   studioNext?: StudioCreationNext
   question?: Question
 }
@@ -92,7 +93,7 @@ export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () =>
       s.library?.version,
       x.approvalVersion,
       x.approval,
-      s.studios?.map((p) => [p.id, p.generation, p.sequence, p.saved]),
+      s.studios?.map((p) => [p.id, p.generation, p.ready, p.saved, p.projects]),
     ])
   }
   async function run(
@@ -147,7 +148,7 @@ export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () =>
     let result: Decision | undefined
     let callId: string | undefined
     let actionError: unknown
-    const actions = available.map(({ provider, name, description, prepare }) =>
+    const actions = available.map(({ provider, projectId, name, description, prepare }) =>
       operation(name, description, 'external', source, async () => {
         const prepared = await prepare(
           text,
@@ -173,6 +174,7 @@ export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () =>
             command,
             method: 'save',
             base: 0,
+            projectId,
             epoch: s.epoch,
             args: prepared.project,
           }),
@@ -195,13 +197,13 @@ export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () =>
         }
         check()
         trace('confirmed')
-        const saved = await host.save(intent, check)
+        const saved = await host.save(intent, check, projectId)
         if (saved?.revision !== 1 || !isDeepStrictEqual(saved.project, prepared.project))
           fail('BAD_OUTPUT')
         trace('saved')
         result = {
           reply: '已创建并保存' + provider.title + '工程。\n\n' + prepared.summary,
-          createdStudio: { id: provider.id, generation: provider.generation },
+          createdStudio: { id: provider.id, generation: provider.generation, projectId },
           studioNext: prepared.next && { ...prepared.next, base: saved.revision },
         }
         return { status: 'saved', revision: saved.revision, summary: prepared.summary }
@@ -259,7 +261,7 @@ export function studioDiscovery(host: DiscoveryHost | undefined, snapshot: () =>
         system: [
           chatSystem(s.agent!),
           '下列是当前工作区已审核的创作入口。根据用户最新要求判断是否需要提案，入口由内容和目的决定，任何语言、引号或句式都可以。',
-          '只在用户明确要求实际创建工程、制作作品或回答待处理的创建追问时选择入口。咨询、评估或转述一个例句时，直接按平常方式回答。',
+          '当用户明确要求产出符合入口说明的内容，或回答待处理的创建追问时，可选择入口提出待确认的方案。只聊天、咨询、评价例句或明确不建工程时，直接按平常方式回答。',
           '选择入口时只输出 ' + proposalPrefix + '{"action":"入口名"}，JSON 对象内可以有空白。不得补参数或宣称已执行。其余情况直接回复正文。',
           ...actions.map(({ spec }) => spec.name + '：' + spec.description),
         ].join('\n'),

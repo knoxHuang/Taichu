@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { createHash } from 'node:crypto'
 import { fail } from '../../shared/protocol.ts'
 import type { StudioAsset, StudioJob, StudioState, StudioResponse } from '../../shared/studio.ts'
-import { activeJob, jsonAssetLimit, type DataAccess } from '../../shared/studio.ts'
+import { activeJob, jsonAssetLimit, validStudioProjectId, type DataAccess } from '../../shared/studio.ts'
 import type { StudioPack } from '../pack.ts'
 
 export function sha(data: string | Buffer) {
@@ -25,30 +25,61 @@ export function fileInfo(file: string) {
   return info
 }
 
-export function exists(directory: string, id: string) {
+function projectRoot(directory: string, id: string, projectId?: string, create = false) {
+  const root = safeFolder(safeFolder(directory, '.taichu-studios', create), id, create)
+  if (projectId === undefined) return root
+  if (!validStudioProjectId(projectId)) fail('DENIED')
+  return safeFolder(safeFolder(root, 'projects', create), projectId, create)
+}
+
+const projectOwner = (workspaceId: string, projectId?: string) =>
+  projectId ? workspaceId + '/' + projectId : workspaceId
+
+export function exists(directory: string, id: string, projectId?: string) {
   try {
-    const root = safeFolder(safeFolder(directory, '.taichu-studios'), id)
-    return !!fs.lstatSync(join(root, 'project.sqlite'), { throwIfNoEntry: false })
+    return !!fs.lstatSync(join(projectRoot(directory, id, projectId), 'project.sqlite'), { throwIfNoEntry: false })
   } catch {
     return false
   }
 }
 
-// A workbench save can precede the first studio read after restart.
-// Check the receipt without loading a pack or opening a writable project.
-export function storedCommand(directory: string, workspaceId: string, id: string, command: string) {
-  if (!exists(directory, id)) return false
-  const file = join(safeFolder(safeFolder(directory, '.taichu-studios'), id), 'project.sqlite')
+function readDatabase<T>(directory: string, id: string, projectId: string | undefined, read: (db: DatabaseSync) => T) {
+  const file = join(projectRoot(directory, id, projectId), 'project.sqlite')
   fileInfo(file)
   const db = new DatabaseSync(file, { readOnly: true, allowExtension: false })
   try {
     db.exec('PRAGMA trusted_schema=OFF')
-    return !!db
-      .prepare('SELECT 1 FROM commands WHERE id=? AND (SELECT owner FROM project WHERE id=1)=?')
-      .get(command, workspaceId)
+    return read(db)
   } finally {
     db.close()
   }
+}
+
+export function storedProjects(directory: string, workspaceId: string, id: string) {
+  try {
+    const root = safeFolder(projectRoot(directory, id), 'projects')
+    return fs.readdirSync(root).filter((projectId) => {
+      if (!validStudioProjectId(projectId)) return false
+      try {
+        return readDatabase(directory, id, projectId, (db) => !!db
+          .prepare('SELECT 1 FROM project WHERE id=1 AND owner=? AND current>0')
+          .get(projectOwner(workspaceId, projectId)))
+      } catch {
+        return false
+      }
+    })
+  } catch {
+    return []
+  }
+}
+
+// A workbench save can precede the first studio read after restart.
+// Check the receipt without loading a pack or opening a writable project.
+export function storedCommand(directory: string, workspaceId: string, id: string, command: string, projectId?: string) {
+  if (!exists(directory, id, projectId)) return false
+  return readDatabase(directory, id, projectId, (db) => !!db
+    .prepare('SELECT 1 FROM commands WHERE id=? AND (SELECT owner FROM project WHERE id=1)=?')
+    .get(command, projectOwner(workspaceId, projectId)))
 }
 
 function parse<T>(v: unknown): T {
@@ -100,12 +131,13 @@ export function database(
   id: string,
   pack: StudioPack,
   access?: DataAccess,
+  projectId?: string,
 ) {
   const data = !!access
   const readOnly = access === 'read'
   const format = data ? 2 : 1
-  const folder = safeFolder(directory, '.taichu-studios', !readOnly)
-  const root = safeFolder(folder, id, !readOnly)
+  const owner = projectOwner(workspaceId, projectId)
+  const root = projectRoot(directory, id, projectId, !readOnly)
   const media = safeFolder(root, 'media', !readOnly)
   const file = join(root, 'project.sqlite')
   const prior = fs.lstatSync(file, { throwIfNoEntry: false })
@@ -119,8 +151,7 @@ export function database(
   })
   const identity = fileInfo(file)
   function check() {
-    safeFolder(directory, '.taichu-studios')
-    safeFolder(folder, id)
+    projectRoot(directory, id, projectId)
     const info = fileInfo(file)
     if (info.dev !== identity.dev || info.ino !== identity.ino) fail('CHANGED')
   }
@@ -141,7 +172,7 @@ export function database(
     const row = db.prepare('SELECT revision,current,sequence,owner FROM project WHERE id=1').get()
     if (
       !row ||
-      row.owner !== workspaceId ||
+      row.owner !== owner ||
       typeof row.current !== 'number' ||
       typeof row.revision !== 'number' ||
       typeof row.sequence !== 'number'
@@ -176,7 +207,7 @@ export function database(
             'CREATE TABLE jobs(id TEXT PRIMARY KEY, body TEXT NOT NULL);PRAGMA user_version=' +
             format,
         )
-        db.prepare('INSERT INTO project VALUES (1,?,0,0,0)').run(workspaceId)
+        db.prepare('INSERT INTO project VALUES (1,?,0,0,0)').run(owner)
       })
     if (db.prepare('PRAGMA user_version').get()?.user_version !== format) fail('VERSION')
     head()

@@ -13,7 +13,13 @@ import {
 } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { Snapshot } from '../../shared/protocol.ts'
-import type { StudioConversationRef, StudioSelection, StudioProvider, StudioState } from '../../shared/studio.ts'
+import {
+  studioProjectKey,
+  type StudioConversationRef,
+  type StudioProvider,
+  type StudioSelection,
+  type StudioState,
+} from '../../shared/studio.ts'
 
 export type StudioConversationItem = {
   id: string
@@ -41,6 +47,7 @@ export type StudioConversationPort = {
 export type StudioProps = {
   s: Pick<Snapshot, 'workspaceId' | 'epoch'>
   provider: StudioProvider
+  projectId?: string
   visible: boolean
   online: boolean
   dirty: (changed: boolean) => void
@@ -61,12 +68,13 @@ export type Entries = Map<string, Entry>
 
 export function studioEntry(
   provider: StudioProvider,
+  saved: boolean,
   view: StudioView,
   entry: Entry | undefined,
   online: boolean,
 ) {
   const project = view.label + '工程'
-  if (!provider.saved) return {}
+  if (!saved) return {}
   if (!provider.enabled) return { status: provider.title + '已停用' }
   if (!online || !provider.ready) return { status: project + '暂不可用' }
   if (entry?.generation !== provider.generation) return { status: '正在读取' + project + '…' }
@@ -77,6 +85,7 @@ export function studioEntry(
 export const StudioSlot = memo(function StudioSlot({
   s,
   provider,
+  projectId,
   view,
   active,
   visible,
@@ -90,8 +99,13 @@ export const StudioSlot = memo(function StudioSlot({
   update,
 }: Omit<StudioProps, 'dirty' | 'report' | 'registerSelection' | 'conversation'> & {
   active: boolean
-  register?: (generation: string, item: StudioSelection) => () => void
-  registerConversation: (generation: string, item: StudioConversation) => () => void
+  register?: (
+    key: string,
+    generation: string,
+    projectId: string | undefined,
+    item: StudioSelection,
+  ) => () => void
+  registerConversation: (key: string, generation: string, item: StudioConversation) => () => void
   openConversation: StudioConversationPort['open']
   prefill: StudioConversationPort['prefill']
   view: StudioView
@@ -100,9 +114,10 @@ export const StudioSlot = memo(function StudioSlot({
 }) {
   const { id, generation, sequence } = provider
   const { workspaceId, epoch } = s
+  const key = studioProjectKey(id, projectId)
   const target = useMemo(
-    () => ({ id, generation, workspaceId, epoch, base: 0 }),
-    [id, generation, workspaceId, epoch],
+    () => ({ id, generation, workspaceId, epoch, projectId, base: 0 }),
+    [id, generation, workspaceId, epoch, projectId],
   )
   const live = useRef<typeof target | undefined>(undefined)
   useLayoutEffect(() => {
@@ -115,18 +130,18 @@ export const StudioSlot = memo(function StudioSlot({
     () => () => {
       update((old) => {
         const next = new Map(old)
-        next.delete(id)
+        next.delete(key)
         return next
       })
     },
-    [id, update],
+    [key, update],
   )
   const patch = useCallback(
     (fields: Entry) => {
       if (live.current !== target) return
-      update((old) => new Map(old).set(id, { ...old.get(id), ...fields }))
+      update((old) => new Map(old).set(key, { ...old.get(key), ...fields }))
     },
-    [target, update, id],
+    [target, update, key],
   )
   const dirty = useCallback((dirty: boolean) => patch({ dirty }), [patch])
   const report = useCallback(
@@ -136,7 +151,8 @@ export const StudioSlot = memo(function StudioSlot({
     },
     [patch, view, generation],
   )
-  const readable = online && provider.ready && provider.saved
+  const readable = online && provider.ready &&
+    (projectId ? provider.projects?.includes(projectId) : provider.saved)
   useEffect(() => {
     if (opened || !readable) return
     let active = true
@@ -155,16 +171,26 @@ export const StudioSlot = memo(function StudioSlot({
     }
   }, [target, report, opened, readable, sequence, generation, patch])
   const registerSelection = useMemo(
-    () => register && ((item: StudioSelection) => register(generation, item)),
-    [register, generation, workspaceId, epoch],
+    () => register && ((item: StudioSelection) => register(key, generation, projectId, item)),
+    [register, target, key, generation, projectId],
   )
-  const conversation = useMemo(
+  const conversationTarget = useRef<typeof target | undefined>(undefined)
+  useLayoutEffect(() => {
+    conversationTarget.current = active && readable ? target : undefined
+    return () => {
+      conversationTarget.current = undefined
+    }
+  }, [active, readable, target])
+  const conversation = useMemo<StudioConversationPort | undefined>(
     () => active && readable ? {
-      register: (item: StudioConversation) => registerConversation(generation, item),
-      open: openConversation,
-      prefill,
+      register: (item) => registerConversation(key, generation, item),
+      open: () => {
+        if (conversationTarget.current === target) openConversation()
+      },
+      prefill: (text, onlyIfEmpty) =>
+        conversationTarget.current === target && prefill(text, onlyIfEmpty),
     } : undefined,
-    [active, readable, registerConversation, generation, openConversation, prefill],
+    [active, readable, registerConversation, key, generation, openConversation, prefill, target],
   )
   if (!opened) return null
   const { Editor } = view
@@ -173,6 +199,7 @@ export const StudioSlot = memo(function StudioSlot({
       <Editor
         s={{ workspaceId, epoch }}
         provider={provider}
+        projectId={projectId}
         visible={visible}
         online={online}
         dirty={dirty}

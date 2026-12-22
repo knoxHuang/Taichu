@@ -1,5 +1,5 @@
 import type { Library, LibraryRequest, LibraryResult } from './composition.ts'
-import type { StudioRead, StudioResponse, StudioProvider, StudioAsset, StudioCall } from './studio.ts'
+import type { StudioRead, StudioResponse, StudioProvider, StudioAsset, StudioCall, StudioConversationRef } from './studio.ts'
 import { validModelId, validName } from './models.ts'
 import type { Tool } from './controls.ts'
 import type { Provider } from './capabilities.ts'
@@ -122,6 +122,7 @@ export type EditorState =
       label: string
       target: string
       generation: string
+      projectId?: string
       base: number
       values: Record<string, number>
       recent?: string
@@ -134,6 +135,7 @@ export type ChatRequest = {
   discover?: true
   approval?: ApprovalMode
   editor?: EditorState
+  studioTarget?: { generation: string; projectId?: string }
   steer?: true
   picks?: ChatPick[]
   canvases?: CanvasState[]
@@ -268,6 +270,8 @@ export type Result = {
   operations?: OperationSpec[]
   modelResponded?: true
   createdStudio?: string
+  studioProjectId?: string
+  studioConversation?: StudioConversationRef
   studioNext?: StudioCreationNext
   toolResult?: string
   snapshot: Snapshot

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import { resolve } from 'node:path'
 import { selection, studioRead, studioCall, studioConflict } from './shared/studioClient.ts'
+import { validStudioProjectId } from './shared/studio.ts'
 import { authorized } from './shared/actions.ts'
 import { parseArgs } from 'node:util'
 import { randomUUID } from 'node:crypto'
@@ -20,7 +21,12 @@ async function main() {
   try {
     args = parseArgs({
       allowPositionals: true,
-      options: { file: { type: 'string' }, id: { type: 'string' }, revision: { type: 'string' } },
+      options: {
+        file: { type: 'string' },
+        id: { type: 'string' },
+        project: { type: 'string' },
+        revision: { type: 'string' },
+      },
     })
   } catch {
     fail('INVALID_INPUT')
@@ -31,7 +37,7 @@ async function main() {
   } = args
   if (!op || op === 'help') {
     console.log(
-      'taichu init|open|watch|capture <目录>\ntaichu studio <目录> <包名> <操作 JSON 或 -> [--file 文件] [--revision 版本] [--id 命令编号]\ntaichu tools <目录>\ntaichu call <目录> <工具> <JSON>\ntaichu run <目录> <动作> <JSON> [--revision 版本] [--id 命令编号]\ntaichu result <目录> <产物编号>\ntaichu save <目录> <项目偏好> [--revision 版本] [--id 命令编号]',
+      'taichu init|open|watch|capture <目录>\ntaichu studio <目录> <包名> <操作 JSON 或 -> [--project UUID] [--file 文件] [--revision 版本] [--id 命令编号]\ntaichu tools <目录>\ntaichu call <目录> <工具> <JSON>\ntaichu run <目录> <动作> <JSON> [--revision 版本] [--id 命令编号]\ntaichu result <目录> <产物编号>\ntaichu save <目录> <项目偏好> [--revision 版本] [--id 命令编号]',
     )
     return
   }
@@ -53,13 +59,14 @@ async function main() {
     args.positionals.length !== arity[op] ||
     (!['save', 'run', 'studio'].includes(op) && Object.keys(values).length) ||
     (values.file !== undefined && op !== 'studio') ||
+    (values.project !== undefined && (op !== 'studio' || !validStudioProjectId(values.project))) ||
     (values.id !== undefined && values.revision === undefined) ||
     (values.revision !== undefined && !/^\d+$/.test(values.revision))
   )
     fail('INVALID_INPUT')
   const s = await open(path, op === 'init', { summary: !['init', 'open'].includes(op) })
   if (op === 'studio') {
-    const scope = selection(s, text)
+    const scope = selection(s, text, 0, values.project)
     let call
     try {
       call = JSON.parse(input === '-' ? fs.readFileSync(0, 'utf8') : input)

@@ -27,7 +27,7 @@ export function editorOperations(
   const target = editor.target
   let expected: Adjustment
   const checkDraft = () => {
-    if (editor.kind === 'studio') host.checkDraft(editor.generation, editor.base)
+    if (editor.kind === 'studio') host.checkDraft(editor.generation, editor.base, editor.projectId)
   }
   async function read(change?: Adjustment, summary?: string): Promise<Adjustment> {
     if (change && summary) {

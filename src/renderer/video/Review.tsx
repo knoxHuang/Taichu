@@ -108,7 +108,7 @@ function Playback({
         }}
         playsInline
         ref={ref}
-        src={src + '?review=' + review}
+        src={src + (src.includes('?') ? '&' : '?') + 'review=' + review}
         onLoadedData={() => ready(true)}
         onError={() => {
           failed(true)

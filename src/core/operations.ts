@@ -15,8 +15,8 @@ export type ToolGroup = {
 }
 export type OperationHost = {
   snapshot: () => Snapshot
-  studioTools?: () => Promise<ToolGroup[]>
-  checkDraft: (generation: string, base: number) => void
+  studioTools?: (target?: import('../shared/protocol.ts').ChatRequest['studioTarget']) => Promise<ToolGroup[]>
+  checkDraft: (generation: string, base: number, projectId?: string) => void
   diagnose?: (owner: string, reason: string) => void
   compute: ReturnType<typeof execution>['compute']
   check: ReturnType<typeof commands>['check']

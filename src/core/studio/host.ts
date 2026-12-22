@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import {
   activeJob,
+  studioProjectKey,
+  validStudioProjectId,
   type StudioInput,
   type StudioJob,
   type StudioProvider,
@@ -19,6 +21,7 @@ import {
   codeOf,
   errors,
   validId,
+  type ChatRequest,
   type Snapshot,
   type RecordIntent,
   type Result,
@@ -30,7 +33,7 @@ import { runtime } from '../../shared/piRuntime.ts'
 import { checkWan, probeWan, wanPort } from '../../shared/wanService.ts'
 import { askPi } from '../agent/pi/rpc.ts'
 import { askModel } from '../agent/text.ts'
-import { database, exists, sha, storedCommand, type StudioDB } from './database.ts'
+import { database, exists, sha, storedCommand, storedProjects, type StudioDB } from './database.ts'
 import { checkedSources, staging, sourcePath, deliver, confirmDelivery } from './files.ts'
 
 // Only input validation at the planning boundary is an argument failure.
@@ -74,8 +77,9 @@ function unpack(i: RecordIntent, epoch: string): StudioInput {
     !c ||
     typeof c !== 'object' ||
     Object.keys(c).some(
-      (k) => !['method', 'base', 'args', 'file', 'epoch', 'command', 'link', 'conversation'].includes(k),
+      (k) => !['method', 'base', 'args', 'file', 'epoch', 'command', 'link', 'conversation', 'projectId'].includes(k),
     ) ||
+    (c.projectId !== undefined && !validStudioProjectId(c.projectId)) ||
     (c.conversation !== undefined &&
       (!c.conversation ||
         !validId(c.conversation.thread) ||
@@ -141,6 +145,8 @@ export function studios(
   const { directory, workspaceId, epoch } = initial
   const packs = new Map<string, Promise<StudioPack>>()
   const dbs = new Map<string, StudioDB>()
+  const projectIds = new Map(host.studios.filter((p) => host.review(p.id)?.create?.multiple)
+    .map((p) => [p.id, storedProjects(directory, workspaceId, p.id)]))
   const queue = new Map<string, Queued>()
   let closed = false
   let timer: NodeJS.Timeout | undefined
@@ -160,30 +166,38 @@ export function studios(
     if (!packs.has(p.id)) packs.set(p.id, host.loadStudio(p.id))
     return packs.get(p.id)!
   }
-  function open(p: StudioProvider, pack: StudioPack, create = false) {
-    if (!dbs.has(p.id) && (create || exists(directory, p.id)))
-      dbs.set(p.id, database(directory, workspaceId, p.id, pack, p.data))
-    return dbs.get(p.id)
+  function open(p: StudioProvider, pack: StudioPack, projectId?: string, create = false) {
+    const key = studioProjectKey(p.id, projectId)
+    if (!dbs.has(key) && (create || exists(directory, p.id, projectId)))
+      dbs.set(key, database(directory, workspaceId, p.id, pack, p.data, projectId))
+    return dbs.get(key)
   }
   function claimed(command: string, except?: string) {
-    return host.studios.some((p) => {
-      if (p.id === except) return false
+    return host.studios.some((p) => [undefined, ...(projectIds.get(p.id) ?? [])].some((projectId) => {
+      const key = studioProjectKey(p.id, projectId)
+      if (key === except) return false
       try {
-        return (
-          dbs.get(p.id)?.claimed(command) ?? storedCommand(directory, workspaceId, p.id, command)
-        )
+        return dbs.get(key)?.claimed(command) ?? storedCommand(directory, workspaceId, p.id, command, projectId)
       } catch {
         // Damage in a separate studio cannot disable the main workspace.
         return false
       }
-    })
+    }))
   }
   function list() {
     if (!host.studios.length) return
     return host.studios.map((p) => {
       const db = dbs.get(p.id)
-      return { ...p, sequence: p.sequence ?? 0, saved: !!db || exists(directory, p.id) }
+      const ids = projectIds.get(p.id)
+      return { ...p, sequence: p.sequence ?? 0, saved: !!db || exists(directory, p.id),
+        ...(ids?.length ? { projects: [...ids] } : {}) }
     })
+  }
+  function checkProject(p: StudioProvider, projectId: string | undefined, create = false) {
+    if (projectId === undefined) return
+    const ids = projectIds.get(p.id)
+    if (!validStudioProjectId(projectId) || !ids || !host.review(p.id)?.create?.multiple) fail('DENIED')
+    if (create ? ids.includes(projectId) : !ids.includes(projectId)) fail(create ? 'CHANGED' : 'MISSING')
   }
   function publish(p: StudioProvider) {
     if (closed) return
@@ -434,9 +448,10 @@ export function studios(
   }
   async function dispatch(i: RecordIntent, p: StudioProvider, beforeWrite?: () => void): Promise<StudioResponse> {
     try {
-      const call = unpack(i, epoch)
+      const { projectId, ...call } = unpack(i, epoch)
       const pack = await load(p)
       assertLive(p, i.generation)
+      checkProject(p, projectId, !!beforeWrite)
       if (p.data === 'read' && call.method !== 'version') fail('DENIED')
       if (p.data && (call.link || call.method === 'import' || call.method === 'deliveryPlan'))
         fail('DENIED')
@@ -445,7 +460,7 @@ export function studios(
       if (
         snapshot.history.some((r) => r.id === i.command) ||
         snapshot.artifacts?.some((a) => a.command === i.command) ||
-        claimed(i.command, p.id)
+        claimed(i.command, studioProjectKey(p.id, projectId))
       )
         fail('ID_MISMATCH')
       const signature = sha(
@@ -458,13 +473,14 @@ export function studios(
           call.args,
           call.file,
           ...(call.conversation ? [call.conversation] : []),
+          ...(projectId ? [projectId] : []),
         ]),
       )
       if (p.data && (call.method === 'deliver' || call.method === 'checkDelivery')) {
         if (p.data !== 'export' || (call.args as { group?: unknown })?.group !== undefined)
           fail('DENIED')
       }
-      const earlier = open(p, pack)
+      const earlier = open(p, pack, projectId)
       const prior = earlier?.replay(i.command, signature)
       if (prior) {
         if (call.method === 'deliver' || call.method === 'checkDelivery') {
@@ -543,7 +559,7 @@ export function studios(
       }
       if (call.method === 'cancel' || call.method === 'pause') {
         const q = typeof args?.id === 'string' ? queue.get(args.id) : undefined
-        if (!earlier || !q || q.p !== p || q.generation !== i.generation) fail('CHANGED')
+        if (!earlier || !q || q.db !== earlier || q.p !== p || q.generation !== i.generation) fail('CHANGED')
         q.job.stop = call.method
         cancel(q, call.method === 'pause' ? '已暂停，可从最近完成的步骤恢复。' : '任务已取消。')
         earlier.transaction(() => earlier.remember(i.command, signature, result))
@@ -575,7 +591,7 @@ export function studios(
         if (!isDeepStrictEqual(confirmedProject, call.args)) fail('BAD_OUTPUT')
         beforeWrite()
       }
-      const db = open(p, pack, true)!
+      const db = open(p, pack, projectId, true)!
       if (plan && 'append' in plan) {
         const controller = tasks.reserve(i, true)
         try {
@@ -661,7 +677,7 @@ export function studios(
             Array.from(queue.values()).some(
               (q) =>
                 q.job.command === i.command ||
-                (q.p === p && q.job.method === call.method && q.job.signature === task.signature),
+                (q.db === db && q.job.method === call.method && q.job.signature === task.signature),
             )
           )
             fail('BUSY')
@@ -699,6 +715,7 @@ export function studios(
         } else fail('INVALID_INPUT')
         db.remember(i.command, signature, result)
       })
+      if (projectId && beforeWrite) projectIds.get(p.id)!.push(projectId)
       if (queued) {
         queue.set(queued.job.id, queued)
         pump()
@@ -717,7 +734,8 @@ export function studios(
     if (p.kind !== 'studio') fail('DENIED')
     const pack = await load(p)
     assertLive(p, x.generation)
-    const db = open(p, pack)
+    checkProject(p, x.projectId)
+    const db = open(p, pack, x.projectId)
     if (x.media !== undefined) {
       if (p.data || !db || typeof x.media !== 'string' || !/^[a-f0-9]{64}$/.test(x.media))
         fail('DENIED')
@@ -731,9 +749,9 @@ export function studios(
     assertLive(p, x.generation)
     return { studio: { state: { ...(db?.state() ?? empty()), services } } }
   }
-  function readable(p: StudioProvider, pack: StudioPack) {
+  function readable(p: StudioProvider, pack: StudioPack, projectId?: string) {
     try {
-      const db = open(p, pack)
+      const db = open(p, pack, projectId)
       if (!db) return
       const state = db.state()
       if (state.project) return { db, base: state.revision }
@@ -746,13 +764,15 @@ export function studios(
     const message = owner + ': ' + reason
     if (!host.diagnostics.includes(message)) host.diagnostics.push(message)
   }
-  async function tools() {
+  async function tools(target?: ChatRequest['studioTarget']) {
     const all = []
     for (const p of host.studios) {
-      if (!p.ready || !p.enabled) continue
+      if (!p.ready || !p.enabled || (target && p.generation !== target.generation)) continue
       const gen = p.generation
+      const projectId = target?.projectId
       try {
-        if (!exists(directory, p.id)) continue
+        checkProject(p, projectId)
+        if (!exists(directory, p.id, projectId)) continue
         const review = host.review(p.id)
         if (!review) {
           diagnose(p.id, 'unreviewed tools')
@@ -760,7 +780,7 @@ export function studios(
         }
         const pack = await load(p)
         assertLive(p, gen)
-        const project = readable(p, pack)
+        const project = readable(p, pack, projectId)
         if (!project) continue
         const { db, base } = project
         const read = () => {
@@ -789,9 +809,10 @@ export function studios(
       const review = host.review(p.id)?.create
       if (!review) return []
       const reason = !p.enabled ? '已停用' : !p.ready ? '未就绪' :
-        p.data === 'read' ? '只读' : p.saved ? '已有工程' : undefined
+        p.data === 'read' ? '只读' : p.saved && !review.multiple ? '已有工程' : undefined
       return [{
         provider: p,
+        projectId: p.saved && review.multiple && !reason ? randomUUID() : undefined,
         name: p.action + '_create',
         description: review.description,
         reason,
@@ -824,11 +845,13 @@ export function studios(
       notify()
     },
     diagnose,
-    checkDraft(generation: string, base: number) {
+    checkDraft(generation: string, base: number, projectId?: string) {
       const p = host.lookup(generation)
       if (p.kind !== 'studio' || !p.draft || p.data === 'read') fail('DENIED')
       assertLive(p, generation)
-      if (!Number.isSafeInteger(base) || base < 1 || dbs.get(p.id)?.head().revision !== base)
+      checkProject(p, projectId)
+      const db = dbs.get(studioProjectKey(p.id, projectId))
+      if (!Number.isSafeInteger(base) || base < 1 || db?.head().revision !== base)
         fail('CHANGED')
     },
     list,

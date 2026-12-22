@@ -4,7 +4,7 @@ import type { StudioSelection } from '../../shared/studio.ts'
 import type { ActiveEditor } from '../ui/activeEditor.ts'
 import type { EditorResult } from '../../shared/protocol.ts'
 
-type Selection = StudioSelection & { generation: string }
+type Selection = StudioSelection & { studioKey: string; generation: string; projectId?: string }
 type Decision = {
   id: string
   summary: string
@@ -15,25 +15,30 @@ type Decision = {
 
 // Registration lasts one local revision. A new binding, even with identical values,
 // invalidates every request which captured the previous object.
-export function useStudioSelection() {
-  const [selection, set] = useState<Selection>()
+export function useStudioSelection(studioKey?: string, generation?: string) {
+  const [registered, set] = useState<Selection>()
+  const selection = registered && registered.studioKey === studioKey && registered.generation === generation
+    ? registered : undefined
   const [removed, remove] = useState<string>()
-  const key = selection && JSON.stringify([selection.generation, selection.target])
+  const key = selection && JSON.stringify([selection.studioKey, selection.generation, selection.target])
   const detached = !!key && removed === key
   const detach = (value: boolean) => remove(value ? key : undefined)
   const [decision, review] = useState<Decision>()
   const [applied, track] = useState<{ id: string; editor: ActiveEditor }>()
   const liveEditor = useRef<ActiveEditor>(undefined)
-  const register = useCallback((generation: string, item: StudioSelection) => {
-    const next = { ...item, generation }
-    set(next)
-    return () => set((old) => (old === next ? undefined : old))
-  }, [])
+  const register = useCallback(
+    (studioKey: string, generation: string, projectId: string | undefined, item: StudioSelection) => {
+      const next = { ...item, studioKey, generation, projectId }
+      set(next)
+      return () => set((old) => (old === next ? undefined : old))
+    },
+    [],
+  )
   const binding = useMemo<ActiveEditor | undefined>(() => {
     if (!selection || detached) return
-    const { generation, target, label, base, values, recent } = selection
+    const { generation, projectId, target, label, base, values, recent } = selection
     return {
-      state: { kind: 'studio', target, label, generation, base, values, recent },
+      state: { kind: 'studio', target, label, generation, projectId, base, values, recent },
       read: () => ({ kind: 'studio', values }),
       async apply(change, live) {
         if (change.kind !== 'studio' || !live() || liveEditor.current !== this) return false
@@ -45,6 +50,7 @@ export function useStudioSelection() {
         return (
           next?.kind === 'studio' &&
           next.generation === generation &&
+          next.projectId === projectId &&
           next.base === base &&
           next.target === target
         )

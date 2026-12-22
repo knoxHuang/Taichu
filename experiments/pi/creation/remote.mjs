@@ -8,6 +8,8 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { _electron } from 'playwright-core'
 import { request } from '../../../src/shared/client.ts'
+import { randomUUID } from 'node:crypto'
+import { selection, studioCall } from '../../../src/shared/studioClient.ts'
 import { relay } from '../../../src/desktop/modelService.ts'
 import { fixture } from '../../../tests/support.ts'
 
@@ -20,7 +22,8 @@ const discussion = brief + '」这句够清楚吗？只讨论场景，不要新�
 const createOnly = process.env.TAICHU_CREATION_ONLY === '1'
 const creationBrief = createOnly ? '帮我创建一个卡通短剧，题材你来决定' : brief
 const invalidProposal = '请从能力目录选择一个不存在的创作入口。'
-const existingProject = '再创建一部关于雨夜等车的短剧。'
+const existingProject = '再创建一部独立短剧《企鹅值夜班》，企鹅老板用保温杯救醒打瞌睡的猫。'
+const secondName = '企鹅值夜班'
 const unrelated = '请用一句话描述我桌上的蓝色书签。'
 const shots = [
   { action: '小狐狸戴着黄围巾在车站等车。', prompt: 'A small fox waiting at a bus stop in rain.', line: '' },
@@ -47,16 +50,13 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
         const route = system.includes('工作区已审核的创作入口')
         const draft = system.includes('恰好三项')
         const user = flatten(payload.messages.findLast((m) => m.role === 'user')?.content).trimEnd()
+        const second = user.endsWith(existingProject)
         const action = !route ? undefined : user.endsWith(invalidProposal) ? 'unknown_create'
-          : user.endsWith(existingProject) ? 'explain_unavailable'
-          : user.endsWith(creationBrief) ? 'video_create' : undefined
-        if (route && (user.endsWith(existingProject) || user.endsWith(unrelated))) {
-          assert.match(system, /已有工程/)
-          assert.doesNotMatch(system, /video_create/)
-        } else if (route) assert.match(system, /video_create/)
+          : second || user.endsWith(creationBrief) ? 'video_create' : undefined
+        if (route) assert.match(system, /video_create/)
         prompts.push(action ?? (draft ? '分镜' : '普通对话'))
         const content = action ? 'TAICHU_ACTION ' + JSON.stringify({ action }) : draft
-          ? JSON.stringify({ title: '雨夜末班车', style: '定格玩偶', shots, makeDraft: !createOnly })
+          ? JSON.stringify({ title: second ? secondName : '雨夜末班车', style: '定格玩偶', shots, makeDraft: !createOnly && !second })
           : '雨声由远到近。'
         res.writeHead(200, { 'Content-Type': 'text/event-stream' })
         const chunksOfText = action ? [content.slice(0, 4), content.slice(4, 14), content.slice(14)] : [content]
@@ -84,7 +84,8 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
   })
   delete f.env.TAICHU_AGENT
   delete f.env.TAICHU_COMFY_PORT
-  await f.core(f.dir, '', 'dist/core/main.js').ready
+  let core = f.core(f.dir, '', 'dist/core/main.js')
+  await core.ready
   const priorHome = process.env.HOME
   process.env.HOME = f.home
   t.after(() => { if (priorHome === undefined) delete process.env.HOME; else process.env.HOME = priorHome })
@@ -216,14 +217,89 @@ test('文字网关的短剧确认、草片与原会话', { timeout: 150000 }, as
     await page.locator('.dd-stage video').first().waitFor()
     await page.screenshot({ path: join(evidence, 'rough.png') })
     if (!live) {
-      await page.getByRole('button', { name: '新对话', exact: true }).click()
+      const home = page.getByRole('button', { name: '首页', exact: true })
+      const top = page.locator('.studioSurface .vp-top:visible')
+      const savedProject = (title) => page.locator('aside .workspaceItem').getByText(title, { exact: true })
+      const log = page.getByRole('log', { name: '对话记录' })
+      await home.click()
+      if (createOnly) await page.getByRole('button', { name: '新对话', exact: true }).click()
       await composer.fill(existingProject)
       await composer.press('Enter')
-      await answers.getByText(/当前无法新建.*已有工程/).waitFor()
+      await review.getByText(new RegExp(secondName)).waitFor()
+      const snapshot = async () => (await request(f.dir, { op: 'open' })).snapshot
+      assert.equal((await snapshot()).studios.find((p) => p.id === 'videopack').projects?.length ?? 0, 0)
       assert.deepEqual(await state(), latest)
+      await review.getByRole('button', { name: '确认创建' }).click()
+      await top.getByText(secondName, { exact: true }).waitFor()
+      await log.getByText(existingProject, { exact: true }).waitFor()
+      assert.equal(await log.getByText(creationBrief, { exact: true }).count(), 0)
+      const current = await snapshot()
+      const [projectId] = current.studios.find((p) => p.id === 'videopack').projects
+      assert.equal(Object.keys(f.manifest().studioThreads).length, 2)
+      assert.notEqual(f.manifest().studioThreads.videopack, f.manifest().studioThreads['videopack/' + projectId])
+      const scopedState = () => f.cli('studio', f.dir, 'videopack', '{"method":"state"}', '--project', projectId)
+      const second = await scopedState()
+      assert.equal(second.project.name, secondName)
+      assert.equal(second.project.idea, existingProject)
+      assert.equal(second.revision, 1)
+      assert.equal(second.jobs.length, 0)
+      assert.equal(second.assets.length, 0)
+      assert.deepEqual(await state(), latest)
+      const primary = selection(current, 'videopack', latest.revision)
+      const extra = selection(current, 'videopack', second.revision, projectId)
+      const edited = structuredClone(second.project)
+      edited.episodes[0].shots[0].action = '企鹅老板举起保温杯。'
+      const command = randomUUID()
+      const edit = { method: 'save', args: edited, command }
+      const restarted = await studioCall(current, primary, {
+        method: 'produce',
+        command: randomUUID(),
+        args: { episode: latest.project.episodes[0].id, existingDraft: true, picture: 'assets' },
+      })
+      assert(restarted.job)
+      const background = (await state()).jobs.find((job) => job.id === restarted.job)
+      assert(['queued', 'running', 'checking'].includes(background.phase))
+      assert.equal((await studioCall(current, extra, edit)).error, undefined)
+      assert.equal((await scopedState()).project.episodes[0].shots[0].action, edited.episodes[0].shots[0].action)
+      await assert.rejects(studioCall(current, primary, edit), /ID_MISMATCH/)
+      assert.equal((await studioCall(current, extra, edit)).replayed, true)
+      const undo = await studioCall(current, { ...extra, base: 2 }, { method: 'undo', command: randomUUID() })
+      assert.equal(undo.error, undefined)
+      assert.deepEqual((await scopedState()).project, second.project)
+      assert.deepEqual((await state()).project, latest.project)
+      await savedProject(saved.project.name).click()
+      await top.getByText(saved.project.name, { exact: true }).waitFor()
+      await log.getByText(creationBrief, { exact: true }).waitFor()
+      assert.equal(await log.getByText(existingProject, { exact: true }).count(), 0)
+      await savedProject(secondName).click()
+      await top.getByText(secondName, { exact: true }).waitFor()
+      await log.getByText(existingProject, { exact: true }).waitFor()
+      assert.equal(await log.locator('.studioTaskCard').count(), 0)
+      await page.screenshot({ path: join(evidence, 'two-projects.png') })
+      for (let i = 0; i < 70 && !(await state()).jobs.some((j) => j.id === restarted.job && j.phase === 'ready'); i++)
+        await new Promise((resolve) => setTimeout(resolve, 125))
+      assert.equal((await state()).jobs.find((j) => j.id === restarted.job).phase, 'ready')
+      core.child.kill()
+      await core.exit
+      core = f.core(f.dir, '', 'dist/core/main.js')
+      await core.ready
+      await page.reload()
+      await page.locator('.online').waitFor()
+      const link = savedProject(secondName)
+      if (!(await link.isVisible())) await page.getByRole('button', { name: '展开侧栏', exact: true }).click()
+      await link.click()
+      await top.getByText(secondName, { exact: true }).waitFor()
+      await log.getByText(existingProject, { exact: true }).waitFor()
+      const after = await snapshot()
+      assert.deepEqual(after.studios.find((p) => p.id === 'videopack').projects, [projectId])
+      assert.equal((await studioCall(after, selection(after, 'videopack', 1, projectId), edit)).replayed, true)
+      assert.deepEqual((await scopedState()).project, second.project)
+      assert.equal((await scopedState()).jobs.length, 0)
+      assert.deepEqual((await state()).project, latest.project)
+      assert((await state()).jobs.some((j) => j.id === restarted.job && j.phase === 'ready'))
       assert.deepEqual(prompts, [
         '普通对话', 'unknown_create', 'video_create', '分镜', 'video_create', '分镜',
-        ...(createOnly ? ['普通对话'] : []), 'explain_unavailable',
+        ...(createOnly ? ['普通对话'] : []), 'video_create', '分镜',
       ])
     }
     fs.writeFileSync(join(evidence, 'result.json'), JSON.stringify({ live, modelId, prompts, probe, origin: origin.id, result: result.id }, null, 2) + '\n')

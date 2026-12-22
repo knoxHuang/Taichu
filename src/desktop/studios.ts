@@ -7,7 +7,13 @@ import fs from 'node:fs'
 import { mediaReader } from './mediaStream.ts'
 import { request } from '../shared/client.ts'
 import { studioCall, studioRead, studioConflict } from '../shared/studioClient.ts'
-import type { StudioCall, StudioResponse, StudioScope } from '../shared/studio.ts'
+import {
+  validStudioProjectId,
+  type StudioCall,
+  type StudioProvider,
+  type StudioResponse,
+  type StudioScope,
+} from '../shared/studio.ts'
 import type { approvalSession } from './approvalSession.ts'
 import { autoPreview, codeOf, errors, fail, type Snapshot } from '../shared/protocol.ts'
 import type { workspaceConnection } from './workspaceConnection.ts'
@@ -36,7 +42,14 @@ const mime: Record<string, string> = {
   aac: 'audio/aac',
 }
 
-// A URL is a workspace epoch, provider generation and opaque asset digest, never a path.
+function hasProject(p: StudioProvider, projectId: unknown) {
+  return projectId === undefined || (validStudioProjectId(projectId) && p.projects?.includes(projectId))
+}
+
+const mediaScope = (generation: string, projectId?: string) =>
+  projectId === undefined ? generation : generation + ':' + projectId
+
+// A URL identifies a workspace epoch, provider generation, optional project and opaque asset digest.
 export function studioBridge(
   win: BrowserWindow,
   link: ReturnType<typeof workspaceConnection>,
@@ -44,19 +57,28 @@ export function studioBridge(
   approvals: ReturnType<typeof approvalSession>,
 ) {
   // A later increase in permissions must not adopt an earlier suggestion.
-  let candidate: { job: string; version: string; base: number; generation: string } | undefined
+  let candidate:
+    | { job: string; version: string; base: number; generation: string; projectId?: string }
+    | undefined
   const reader = mediaReader()
   win.on('blur', reader.invalidate)
   win.webContents.on('did-start-loading', reader.invalidate)
   win.on('closed', () => reader.revoke(() => false))
-  const revoke = (snapshot?: Snapshot) =>
-    reader.revoke(
-      (generation) => !!snapshot?.studios?.some((p) => p.generation === generation && p.ready),
-    )
+  const revoke = (snapshot?: Snapshot) => {
+    const live = new Set<string>()
+    for (const p of snapshot?.studios ?? []) {
+      if (!p.ready) continue
+      live.add(mediaScope(p.generation))
+      for (const projectId of p.projects ?? []) live.add(mediaScope(p.generation, projectId))
+    }
+    reader.revoke((scope) => live.has(scope))
+  }
   protocol.handle(scheme, async (req) => {
     try {
       const url = new URL(req.url)
       const [empty, generation, id, ...extra] = url.pathname.split('/')
+      const projectId = url.searchParams.get('project') ?? undefined
+      const review = url.searchParams.get('review')
       const s = link.snapshot
       const p = s?.studios?.find((p) => p.generation === generation && p.ready)
       if (
@@ -66,11 +88,13 @@ export function studioBridge(
         !p ||
         p.data ||
         !studioPolicies.get(p.id)?.media ||
+        !hasProject(p, projectId) ||
         !id ||
         !generation ||
         empty ||
         extra.length ||
-        (url.search && !/^\?review=[a-f0-9-]{36}$/.test(url.search)) ||
+        url.searchParams.size !== Number(projectId !== undefined) + Number(review !== null) ||
+        (review !== null && !/^[a-f0-9-]{36}$/.test(review)) ||
         url.username ||
         url.password ||
         url.port ||
@@ -79,23 +103,33 @@ export function studioBridge(
       )
         return new Response(null, { status: 403 })
       const connection = link.generation
+      const current = () =>
+        link.online &&
+        connection === link.generation &&
+        link.snapshot?.epoch === s.epoch &&
+        !!link.snapshot.studios?.some(
+          (q) =>
+            q.id === p.id && q.generation === generation && q.ready && hasProject(q, projectId),
+        )
       const { media } = await request(
         s.directory,
-        { op: 'studioRead', workspaceId: s.workspaceId, epoch: s.epoch, generation, media: id },
+        {
+          op: 'studioRead',
+          workspaceId: s.workspaceId,
+          epoch: s.epoch,
+          generation,
+          media: id,
+          projectId,
+        },
         { summary: true },
       )
-      if (
-        !media ||
-        media.sha !== id ||
-        !Object.hasOwn(mime, media.ext) ||
-        !link.online ||
-        connection !== link.generation ||
-        !link.snapshot?.studios?.some((q) => q.generation === generation && q.ready)
-      )
+      if (!media || media.sha !== id || !Object.hasOwn(mime, media.ext) || !current())
         return new Response(null, { status: 403 })
       if (!/^[a-z][a-z0-9-]*$/.test(p.id)) return new Response(null, { status: 403 })
       let dir = s.directory
-      for (const part of ['.taichu-studios', p.id, 'media']) {
+      const parts = ['.taichu-studios', p.id]
+      if (projectId !== undefined) parts.push('projects', projectId)
+      for (const part of [...parts, 'media']) {
         dir = join(dir, part)
         if (!fs.lstatSync(dir).isDirectory()) return new Response(null, { status: 403 })
       }
@@ -129,16 +163,12 @@ export function studioBridge(
       if (req.method === 'HEAD') return new Response(null, init)
       const stream = await reader.open(
         file,
-        generation,
+        mediaScope(generation, projectId),
         id,
         total,
         start,
         end,
-        () =>
-          link.online &&
-          connection === link.generation &&
-          link.snapshot?.epoch === s.epoch &&
-          !!link.snapshot.studios?.some((q) => q.generation === generation && q.ready),
+        current,
         req.signal,
       )
       return new Response(stream, init)
@@ -164,8 +194,15 @@ export function studioBridge(
         link.generation === connection &&
         (!bindsApproval || approvals.current(link.snapshot) === approval) &&
         (!scope?.forceConfirm || link.snapshot?.modelGeneration === s?.modelGeneration) &&
+        link.snapshot?.workspaceId === scope?.workspaceId &&
+        link.snapshot?.epoch === scope?.epoch &&
         link.snapshot?.studios?.some(
-          (p) => p.id === scope?.id && p.generation === scope.generation && p.ready,
+          (p) =>
+            p.id === scope?.id &&
+            p.generation === scope.generation &&
+            p.ready &&
+            p.enabled &&
+            hasProject(p, scope.projectId),
         )
       if (
         !s ||
@@ -181,10 +218,10 @@ export function studioBridge(
       const mediaAllowed = !provider.data && policy.media
       try {
         if (!call && read === 'overview') {
-          const { epoch, workspaceId, generation } = scope
+          const { epoch, workspaceId, generation, projectId } = scope
           const reply = await request(
             s.directory,
-            { op: 'studioRead', epoch, workspaceId, generation, overview: true },
+            { op: 'studioRead', epoch, workspaceId, generation, overview: true, projectId },
             { summary: true },
           )
           if (!current() || reply.snapshot.epoch !== epoch || !reply.studio) fail('CHANGED')
@@ -218,6 +255,7 @@ export function studioBridge(
               !candidate ||
               candidate.version !== approval.version ||
               candidate.generation !== scope.generation ||
+              candidate.projectId !== scope.projectId ||
               candidate.base !== scope.base ||
               candidate.job !== (call.args as { job?: unknown })?.job
             )
@@ -366,6 +404,7 @@ export function studioBridge(
             version: approval.version,
             base: scope.base,
             generation: scope.generation,
+            projectId: scope.projectId,
           }
         return response
       } catch (error) {

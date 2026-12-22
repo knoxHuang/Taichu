@@ -79,7 +79,8 @@ export async function toolCatalog(
     const [workspace, ...records] = headless(host, s)
     admit(workspace.owner, [workspace.op])
     if (focus) admit('editor', focus.ops)
-    for (const { owner, review, ops: group, check } of (await host.studioTools?.()) ?? []) {
+    for (const { owner, review, ops: group, check } of
+      (await host.studioTools?.(editor?.request.studioTarget)) ?? []) {
       try {
         if (
           review.id !== owner ||

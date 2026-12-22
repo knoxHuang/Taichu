@@ -23,6 +23,7 @@ export function draftQuestions() {
       x.approvalVersion,
       x.approval,
       e.generation,
+      e.projectId,
       e.target,
       e.base,
       e.bindingId,

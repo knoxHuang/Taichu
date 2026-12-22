@@ -144,7 +144,7 @@ export function workspaceHost(
   }
   const chat = conversations(store, publishSnapshot, agent, snapshot, skills, operations, temporary ? undefined : {
     catalog: projects.creation,
-    async save(intent, check) {
+    async save(intent, check, projectId) {
       check()
       const { ticket } = await auth.handle({ op: 'authorize', intent }, agent)
       if (!ticket) fail('DENIED')
@@ -152,7 +152,7 @@ export function workspaceHost(
       if (result.studio?.error) fail('ACTION_INPUT')
       if (!result.studio) fail('PROTOCOL')
       const { studio } = await projects.read({
-        op: 'studioRead', workspaceId: intent.workspaceId, epoch: initial.epoch, generation: intent.generation,
+        op: 'studioRead', workspaceId: intent.workspaceId, epoch: initial.epoch, generation: intent.generation, projectId,
       })
       return studio?.state
     },

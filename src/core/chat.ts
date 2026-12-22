@@ -1,6 +1,8 @@
 import { studioDiscovery, type DiscoveryHost } from './studio/discovery.ts'
 import { plainMessage as plain, echoedQuestion, questionKey } from '../shared/chatContext.ts'
 import { isDeepStrictEqual } from 'node:util'
+import { randomUUID } from 'node:crypto'
+import { studioProjectKey, type StudioConversationRef } from '../shared/studio.ts'
 import { draftQuestions } from './studio/draftIntent.ts'
 import { agentTurn } from './agent/turn.ts'
 import type { OperationHost } from './operations.ts'
@@ -67,7 +69,7 @@ export function conversations(
         checking = false
         stream(text)
       },
-      save(result: string | typeof manualStop, tags: string[] = [], createdStudio?: string) {
+      save(result: string | typeof manualStop, tags: string[] = [], studio?: Parameters<typeof store.appendTurn>[1]) {
         const stopped = result === manualStop
         const reply = stopped ? text : result
         if (stopped) {
@@ -92,7 +94,7 @@ export function conversations(
           files: x.files.map((f) => f.name),
           ...(x.plan ? { plan: true as const } : {}),
           ...(tags.length ? { tags } : {}),
-        }, createdStudio)
+        }, studio)
         if (reading) usage.set(x.thread, { ...reading, turn: x.id })
         else usage.delete(x.thread)
         published()
@@ -256,16 +258,25 @@ export function conversations(
         const reply = found === manualStop || (attempt.aborted && !created?.createdStudio)
           ? manualStop
           : found.reply
+        const studio = created?.createdStudio
+        const copy = studio ? { thread: randomUUID(), id: randomUUID() } : undefined
+        const studioConversation: StudioConversationRef | undefined = studio && {
+          thread: copy?.thread ?? x.thread,
+          after: copy?.id ?? x.id,
+          attached: true,
+        }
         if (run.saved && run.next) {
           run.next.output.save(reply)
           run.next.resolve()
         } else {
-          run.first.save(reply, context.tags, created?.createdStudio?.id)
+          run.first.save(reply, context.tags, studio && { key: studioProjectKey(studio.id, studio.projectId), copy })
         }
         if (created?.question && reply !== manualStop) discovery.remember(x.thread, created.question)
         return {
           modelResponded: true as const,
-          createdStudio: created?.createdStudio?.generation,
+          createdStudio: studio?.generation,
+          studioProjectId: studio?.projectId,
+          studioConversation,
           studioNext: attempt.aborted ? undefined : created?.studioNext,
         }
       }

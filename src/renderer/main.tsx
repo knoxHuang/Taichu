@@ -73,6 +73,7 @@ import { ArtifactTile } from './extensions/Artifacts.tsx'
 import { usePublications } from './extensions/usePublications.ts'
 import { Extensions } from './extensions/Extensions.tsx'
 import type { ApprovalMode, CanvasState, Offer } from '../shared/protocol.ts'
+import { studioProjectKey } from '../shared/studio.ts'
 import type { Destination, Desktop, DesktopState } from '../desktop/bridge.ts'
 import { ThreadList, ThreadPicker } from './chat/ThreadList.tsx'
 import { useThreadActions, type ThreadModal } from './chat/useThreadActions.tsx'
@@ -158,6 +159,7 @@ function App() {
     recent: [],
     archives: [],
   })
+  const latest = useRef<DesktopState | undefined>(undefined)
   const [instruction, setInstruction] = useState<{
     provider: string
     text: string
@@ -231,6 +233,7 @@ function App() {
   const [closedTabs, setClosedTabs] = useState<string[]>([])
   const [target, select] = useState('')
   const [focus, setFocus] = useState('')
+  const [studioId, chooseStudio] = useState('')
   const s = state.snapshot
   const activePage = (id: Entrance) => !s?.library?.hidden.includes(id)
   const chatEntry = activePage('home')
@@ -241,11 +244,13 @@ function App() {
     if (tab === 'models' && state.temporary && !lastModel.current && s?.agent) setTab('home')
     lastModel.current = !!s?.agent
   }, [s?.agent, state.temporary, tab])
-  const screen = JSON.stringify([scope(s), s?.epoch, tab, target, focus, activeModal])
+  const screen = JSON.stringify([scope(s), s?.epoch, tab, target, focus, studioId, activeModal])
   const currentScreen = useRef(screen)
+  const currentStudio = useRef('')
   useLayoutEffect(() => {
     currentScreen.current = screen
-  }, [screen])
+    currentStudio.current = tab === 'studio' ? studioId : ''
+  }, [screen, tab, studioId])
   function review(offer: Offer, text: string) {
     setFocused(false)
     setWaitingOffer(undefined)
@@ -268,19 +273,34 @@ function App() {
     return () => clearTimeout(timer)
   }, [waitingOffer])
   const activeEditor = useRef<ActiveEditor | undefined>(undefined)
-  const [studioId, chooseStudio] = useState('')
+  const [entries, updateEntries] = useState<Entries>(() => new Map())
+  const [opened, setOpened] = useState<string[]>([])
+  const studioCapabilities = (s?.studios ?? []).flatMap((provider) => {
+    const view = studioViews.get(provider.id)
+    return view ? [{ provider, view }] : []
+  })
+  const studios = studioCapabilities.flatMap(({ provider, view }) =>
+    [undefined, ...(provider.projects ?? [])].map((projectId) => {
+      const id = studioProjectKey(provider.id, projectId)
+      const saved = !!(projectId || provider.saved)
+      return { id, projectId, provider, view, ...studioEntry(provider, saved, view, entries.get(id), state.online) }
+    }),
+  )
+  const activeStudio = studios.find(({ id }) => id === studioId)
+  const activeStudioGeneration = activeStudio && canOpen(activeStudio.provider)
+    ? activeStudio.provider.generation : undefined
   const [studioConversation, setStudioConversation] = useState<{
+    id: string
     generation: string
     value: StudioConversation
   }>()
-  const registerConversation = useCallback((generation: string, value: StudioConversation) => {
-    const entry = { generation, value }
+  const registerConversation = useCallback((id: string, generation: string, value: StudioConversation) => {
+    const entry = { id, generation, value }
     setStudioConversation(entry)
     return () => setStudioConversation((previous) => previous === entry ? undefined : previous)
   }, [])
-  const director = tab === 'studio' && studioConversation && s?.studios?.some((p) =>
-    p.id === studioId && p.generation === studioConversation.generation && p.ready,
-  ) ? studioConversation.value : undefined
+  const director = tab === 'studio' && studioConversation?.id === studioId &&
+    studioConversation.generation === activeStudioGeneration ? studioConversation.value : undefined
   const chat = useChat(
     s,
     state.approval,
@@ -297,19 +317,33 @@ function App() {
     tab === 'home' && !state.temporary && !activeModal
       ? {
           live: () => currentScreen.current === screen,
-          open: (generation, next, current, conversation) => {
-            const provider = s?.studios?.find((p) => p.generation === generation)
-            if (!s || !provider || !canOpen(provider)) return
-            openCapability(provider)
+          open: (
+            { createdStudio, studioProjectId: projectId, studioNext, studioConversation },
+            fallback,
+            current,
+          ) => {
+            const received = latest.current
+            const snapshot = received?.snapshot
+            if (
+              !received?.online || !s || !snapshot || scope(snapshot) !== scope(s) || snapshot.epoch !== s.epoch
+            ) return
+            const provider = snapshot.studios?.find((p) => p.generation === createdStudio)
+            if (!provider || !canOpen(provider)) return
+            const id = studioProjectKey(provider.id, projectId)
+            const conversation = studioConversation ?? fallback
+            if (studioConversation) chat.selectStudioThread(id, conversation.thread)
+            openCapability(provider, projectId)
             closePanel(false)
-            if (!next || !state.approval) return
-            const { base, ...call } = next
+            if (!studioNext || !state.approval) return
+            const { base, ...call } = studioNext
+            const visible = () => current(conversation.thread) && currentStudio.current === id
             void api.studio(
               {
                 id: provider.id,
-                generation,
-                workspaceId: s.workspaceId,
-                epoch: s.epoch,
+                generation: provider.generation,
+                projectId,
+                workspaceId: snapshot.workspaceId,
+                epoch: snapshot.epoch,
                 base,
                 approvalVersion: state.approval.version,
                 forceConfirm: true,
@@ -317,12 +351,12 @@ function App() {
               { ...call, command: crypto.randomUUID(), conversation },
             ).then(
               (result) => {
-                if (!current()) return
+                if (!visible()) return
                 if (result.error) warn(result.error)
                 if (result.cancelled) warn('已取消制作，短剧工程已保存。')
               },
               () => {
-                if (current()) warn('无法确认制作请求结果，请查看工程任务。')
+                if (visible()) warn('无法确认制作请求结果，请查看工程任务。')
               },
             )
           },
@@ -330,6 +364,8 @@ function App() {
       : undefined,
     director,
     tab === 'studio' ? studioId || undefined : undefined,
+    activeStudioGeneration,
+    tab === 'studio' ? activeStudio?.projectId : undefined,
   )
   const prefill = useRef<(text: string, onlyIfEmpty?: boolean) => boolean>(() => false)
   useLayoutEffect(() => {
@@ -373,16 +409,7 @@ function App() {
   }
   const instructions = useInstructions(s, state.personalization)
   const clearing = modal === '清空项目偏好' ? 'project' : modal === '清空个性化' ? 'personal' : null
-  const [entries, updateEntries] = useState<Entries>(() => new Map())
-  const [opened, setOpened] = useState<string[]>([])
-  const studios = (s?.studios ?? []).flatMap((provider) => {
-    const view = studioViews.get(provider.id)
-    if (!view) return []
-    const entry = entries.get(provider.id)
-    return [{ provider, view, ...studioEntry(provider, view, entry, state.online) }]
-  })
-  const activeStudio = studios.find(({ provider }) => provider.id === studioId)
-  const dirtyStudios = studios.filter(({ provider }) => entries.get(provider.id)?.dirty)
+  const dirtyStudios = studios.filter(({ id }) => entries.get(id)?.dirty)
   const studioDirty = dirtyStudios.length > 0
   const dirty = chat.dirty || instructions.dirty || studioDirty || packDirty
   useEffect(() => api.dirty(dirty), [dirty])
@@ -518,6 +545,7 @@ function App() {
         next = { ...next, snapshot: { ...snapshot, turns: previous.turns } }
       }
       previous = next.snapshot
+      latest.current = next
       set(next)
     })
     void api.refresh()
@@ -613,7 +641,7 @@ function App() {
     if (packDirty && !window.confirm('切换工作区将丢弃未保存的能力包内容，继续吗？')) return
     if (dest === 'temporary' && state.temporary) return home()
     if (studioDirty) {
-      const labels = dirtyStudios.map(({ view }) => view.label).join('、')
+      const labels = dirtyStudios.map(({ title, view }) => title ?? view.label).join('、')
       if (!window.confirm('切换工作区会放弃未保存的' + labels + '修改，继续吗？')) return
     }
     void run(async () => {
@@ -663,11 +691,12 @@ function App() {
     if (p.kind === 'canvas' && p.unavailable === 'view') return true
     return p.ready && (p.kind !== 'studio' || studioViews.has(p.id))
   }
-  function openCapability(p: Capability) {
+  function openCapability(p: Capability, projectId?: string) {
     if (!canOpen(p)) return
     if (p.kind !== 'studio') return chooseProvider(p.id)
-    setOpened((old) => (old.includes(p.id) ? old : [...old, p.id]))
-    chooseStudio(p.id)
+    const id = studioProjectKey(p.id, projectId)
+    setOpened((old) => (old.includes(id) ? old : [...old, id]))
+    chooseStudio(id)
     if (!inStudio) closePanel(undefined)
     show(null)
     go('studio')
@@ -903,14 +932,14 @@ function App() {
     <div id="workspaceContents" className="sessions" hidden={!expanded || !hasContent} key={key}>
       {chatEntry && !persistent && !!chat.threads.length && <small>临时对话</small>}
       {persistent &&
-        saved.map(({ provider, title, view }) => (
+        saved.map(({ id, projectId, provider, title, view }) => (
           <button
-            key={provider.id}
+            key={id}
             className="workspaceItem"
-            aria-pressed={inStudio && studioId === provider.id}
+            aria-pressed={inStudio && studioId === id}
             title={title}
             disabled={!canOpen(provider)}
-            onClick={() => openCapability(provider)}
+            onClick={() => openCapability(provider, projectId)}
           >
             <FileText />
             <span className="cut">{title}</span>
@@ -1131,14 +1160,14 @@ function App() {
                   s &&
                   navigation('素材', <Layers />, () => go('assets'), tab === 'assets')}
                 <div className="sideScroll">
-                  {(studios.some(({ provider }) => provider.enabled) ||
+                  {(studioCapabilities.some(({ provider }) => provider.enabled) ||
                     localEntries.length > 0) && (
                     <>
                       {!compact && (
                         <SectionTitle
                           label="能力"
                           count={
-                            studios.filter((p) => p.provider.enabled).length + localEntries.length
+                            studioCapabilities.filter(({ provider }) => provider.enabled).length + localEntries.length
                           }
                           section={capSection}
                           id="capLinks"
@@ -1150,16 +1179,16 @@ function App() {
                         aria-label="能力"
                         hidden={!compact && capSection.closed}
                       >
-                        {studios.map(
-                          ({ provider, view: { Icon }, title }) =>
+                        {studioCapabilities.map(
+                          ({ provider, view: { Icon } }) =>
                             provider.enabled &&
                             navigation(
                               provider.title,
                               <Icon />,
                               () => openCapability(provider),
                               inStudio &&
-                                provider.id === studioId &&
-                                (compact || !title || !expanded),
+                                provider.id === activeStudio?.provider.id &&
+                                (compact || !activeStudio.title || !expanded),
                               capabilityTitle(provider, capabilities),
                               !canOpen(provider),
                               provider.id,
@@ -1223,8 +1252,8 @@ function App() {
                               {summary}
                             </small>
                           )}
-                          {notices.map(({ provider, status }) => (
-                            <small key={provider.id} className="workspaceHint" role="status">
+                          {notices.map(({ id, status }) => (
+                            <small key={id} className="workspaceHint" role="status">
                               {status}
                             </small>
                           ))}
@@ -1448,7 +1477,7 @@ function App() {
                   open={openCapability}
                   canOpen={canOpen}
                   locked={switching}
-                  dirty={dirtyStudios.map((x) => x.provider.id)}
+                  dirty={[...new Set(dirtyStudios.map((x) => x.provider.id))]}
                   create={() => go('createPack')}
                   viewPage={openPage}
                   viewPack={viewPack}
@@ -1470,15 +1499,16 @@ function App() {
                     }}
                   >
                     {s &&
-                      studios.map(({ provider, view }) => (
+                      studios.map(({ id, projectId, provider, view }) => (
                         <StudioSlot
-                          key={key + provider.id}
+                          key={key + id}
                           s={s}
                           provider={provider}
+                          projectId={projectId}
                           view={view}
-                          active={inStudio && studioId === provider.id}
-                          visible={inStudio && studioId === provider.id && !studioChatOnly}
-                          opened={opened.includes(provider.id)}
+                          active={inStudio && studioId === id}
+                          visible={inStudio && studioId === id && !studioChatOnly}
+                          opened={opened.includes(id)}
                           register={
                             chatEntry && !busy && s.nativeTools && !chat.textOnly && state.approval
                               ? chat.studio.register
@@ -1550,7 +1580,7 @@ function App() {
                           </>
                         ) : (
                           <div className="line homePacks">
-                            {studios
+                            {studioCapabilities
                               .filter(({ provider }) => canOpen(provider))
                               .map(({ provider, view: { Icon } }) => (
                                 <button key={provider.id} onClick={() => openCapability(provider)}>

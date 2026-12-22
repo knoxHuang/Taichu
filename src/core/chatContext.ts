@@ -30,6 +30,15 @@ export function resolveContext(s: Snapshot, x: ChatRequest, library?: Library) {
   const picks = x.picks === undefined ? [] : x.picks
   if (!Array.isArray(picks) || picks.length > maxPicks) fail('CHAT_INVALID')
   const native = picks.includes('/tools')
+  if (x.studioTarget !== undefined) {
+    const target = x.studioTarget
+    if (!native || !target || !validId(target.generation)) fail('CHAT_INVALID')
+    const provider = s.studios?.find((p) => p.generation === target.generation && p.enabled && p.ready)
+    if (!provider || (target.projectId !== undefined && !provider.projects?.includes(target.projectId)))
+      fail('CHANGED')
+    if (x.editor?.kind === 'studio' &&
+      (x.editor.generation !== target.generation || x.editor.projectId !== target.projectId)) fail('CHANGED')
+  }
   if (x.editor?.kind === 'studio' && (!native || picks.length !== 1 || x.canvases?.length))
     fail('TOOL_MODE')
   if (native && (!s.nativeTools || x.retryOf || !supportsTools(picks, x.files.length, x.plan)))
@@ -47,10 +56,11 @@ export function resolveContext(s: Snapshot, x: ChatRequest, library?: Library) {
     seen.add(id)
     if (id === '/tools') {
       if (x.editor?.kind === 'studio') {
-        const { label, generation, bindingId } = x.editor
+        const { label, generation, bindingId, projectId } = x.editor
         if (bindingId !== undefined && !validId(bindingId)) fail('CHAT_INVALID')
         const provider = s.studios?.find((p) => p.generation === generation)
-        if (!provider || typeof label !== 'string' || !label.trim() || label.length > 80)
+        if (!provider || (projectId !== undefined && !provider.projects?.includes(projectId)) ||
+          typeof label !== 'string' || !label.trim() || label.length > 80)
           fail('CHAT_INVALID')
         tags.push('@' + provider.title + ' · ' + label)
       } else tags.push('@Agent 工具')

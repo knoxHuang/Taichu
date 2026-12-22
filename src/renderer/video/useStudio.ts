@@ -25,7 +25,7 @@ type Draft = {
   beforeAdjustment?: Project
   recent?: { target: string; property: 'duration' | 'gain' }
 }
-export function useStudio({ s, provider, online, dirty, visible, report, openVideoSettings }: StudioProps) {
+export function useStudio({ s, provider, projectId, online, dirty, visible, report, openVideoSettings }: StudioProps) {
   const approval = useApproval()
   const { workspaceId, epoch } = s
   const { generation, id } = provider
@@ -54,8 +54,8 @@ export function useStudio({ s, provider, online, dirty, visible, report, openVid
     writing = useRef(false),
     serial = useRef(0)
   const scope = useCallback(
-    (base: number): StudioScope => ({ workspaceId, epoch, generation, id, base }),
-    [workspaceId, epoch, generation, id],
+    (base: number): StudioScope => ({ workspaceId, epoch, generation, id, projectId, base }),
+    [workspaceId, epoch, generation, id, projectId],
   )
   // A reconnect changes the grant, not the identity of the user's unsaved work.
   const bound = useRef(scope)

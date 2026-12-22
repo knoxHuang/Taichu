@@ -55,10 +55,9 @@ type Pending = {
   creation?: {
     live: () => boolean
     open: (
-      generation: string,
-      next: ChatResult['studioNext'],
-      current: () => boolean,
-      conversation: StudioConversationRef,
+      result: ChatResult,
+      fallback: StudioConversationRef,
+      current: (thread: string) => boolean,
     ) => void
   }
   stopping?: boolean
@@ -95,8 +94,10 @@ export function useChat(
   creation?: Pending['creation'],
   director?: StudioConversation,
   project?: string,
+  studioGeneration?: string,
+  projectId?: string,
 ) {
-  const studio = useStudioSelection()
+  const studio = useStudioSelection(project, studioGeneration)
   const key = scope(s)
   const selectionKey = project ? JSON.stringify([key, project]) : key
   const [selection, setSelection] = useState<Record<string, string>>({})
@@ -122,7 +123,7 @@ export function useChat(
   const inputKey = JSON.stringify([key, thread])
   const bindingId = useMemo(
     () => crypto.randomUUID(),
-    [inputKey, studio.binding, approval?.version, s?.modelGeneration],
+    [inputKey, selectionKey, studio.binding, approval?.version, s?.modelGeneration],
   )
   const current = useRef(inputKey)
   const approvalVersion = useRef(approval?.version)
@@ -133,7 +134,7 @@ export function useChat(
   useLayoutEffect(() => {
     current.current = inputKey
     selectionVersion.current++
-  }, [inputKey])
+  }, [inputKey, selectionKey])
   // Carry all offline drafts into the first temporary session, never a project.
   useLayoutEffect(() => {
     if (!temporary || selection[key] || !selection.temporary) return
@@ -364,9 +365,11 @@ export function useChat(
         q.parent = first.id
         q.jobs.shift()
         if (!q.stopping && result.createdStudio && current.current === q.key && first.creation?.live())
-          first.creation.open(result.createdStudio, result.studioNext, () => current.current === q.key, {
-            thread: first.thread, after: first.id, attached: true,
-          })
+          first.creation.open(
+            result,
+            { thread: first.thread, after: first.id, attached: true },
+            (thread) => current.current === JSON.stringify([key, thread]),
+          )
         if (result.offer) {
           if (current.current === q.key) first.review(result.offer, first.text)
           else
@@ -482,6 +485,7 @@ export function useChat(
       creation,
       request: {
         discover: creation && !source ? true : undefined,
+        studioTarget: native && studioGeneration ? { generation: studioGeneration, projectId } : undefined,
         op: 'chat',
         approvalVersion: approval?.version,
         modelGeneration: s.modelGeneration,
@@ -607,6 +611,7 @@ export function useChat(
     held: held[inputKey] ?? [],
     restore,
     select,
+    selectStudioThread: (project: string, id: string) => select(id, JSON.stringify([key, project])),
     resetThread,
     edit,
     send,

@@ -57,7 +57,12 @@ export async function deliveryBatch(
   call: StudioCall,
   current: () => boolean,
 ): Promise<StudioResponse> {
-  const key = hash([s.directory, s.workspaceId, scope.id])
+  const key = hash([
+    s.directory,
+    s.workspaceId,
+    scope.id,
+    ...(scope.projectId === undefined ? [] : [scope.projectId]),
+  ])
   const path = join(app.getPath('userData'), 'delivery-' + key + '.json')
   if (running.has(key)) fail('TASK_BUSY')
   running.add(key)

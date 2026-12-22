@@ -40,6 +40,7 @@ export type StudioProvider = {
   unavailable?: 'disabled' | 'dependency' | 'load' | 'view'
   sequence?: number
   saved?: boolean
+  projects?: string[]
 }
 export type FileKind = 'image' | 'video' | 'audio' | 'subtitle' | 'data'
 export type StudioAsset = {
@@ -122,6 +123,7 @@ export type StudioScope = {
   generation: string
   base: number
   id: string
+  projectId?: string
 }
 export type StudioCall = {
   conversation?: StudioConversationRef
@@ -160,6 +162,7 @@ export type StudioInput = StudioCall & {
   epoch: string
   file?: string
   link?: StudioLink
+  projectId?: string
 }
 export type StudioRead = {
   op: 'studioRead'
@@ -168,10 +171,16 @@ export type StudioRead = {
   epoch: string
   generation: string
   media?: string
+  projectId?: string
 }
 
-export const assetUrl = (scope: Pick<StudioScope, 'epoch' | 'generation'>, id: string) =>
-  'taichu-media://' + scope.epoch + '/' + scope.generation + '/' + id
+export const validStudioProjectId = (value: unknown): value is string =>
+  typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
+export const studioProjectKey = (id: string, projectId?: string) =>
+  projectId ? id + '/' + projectId : id
+export const assetUrl = (scope: Pick<StudioScope, 'epoch' | 'generation' | 'projectId'>, id: string) =>
+  'taichu-media://' + scope.epoch + '/' + scope.generation + '/' + id +
+  (scope.projectId ? '?project=' + scope.projectId : '')
 export const activeJob = (j: StudioJob) => ['running', 'queued', 'checking'].includes(j.phase)
 
 export type MediaProfile = {

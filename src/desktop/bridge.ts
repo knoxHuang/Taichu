@@ -119,6 +119,8 @@ export type DesktopAction = { workspaceId: string } & (
 
 export type ChatResult = {
   createdStudio?: string
+  studioProjectId?: string
+  studioConversation?: import('../shared/studio.ts').StudioConversationRef
   studioNext?: import('../shared/protocol.ts').StudioCreationNext
   error?: string
   settings?: { page: 'models'; id?: string } | { page: 'agents' }

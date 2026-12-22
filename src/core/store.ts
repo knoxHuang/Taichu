@@ -118,9 +118,11 @@ export function workspace(directory: string, create: boolean) {
     const next = { ...data, tool }
     commit(next)
   }
-  function appendTurn(turn: ChatTurn, createdStudio?: string) {
-    const next = { ...data, turns: [...(data.turns ?? []), turn] }
-    if (createdStudio) next.studioThreads = { ...data.studioThreads, [createdStudio]: turn.thread }
+  function appendTurn(turn: ChatTurn, studio?: { key: string; copy?: { thread: string; id: string } }) {
+    const turns = [...(data.turns ?? []), turn]
+    if (studio?.copy) turns.push({ ...turn, ...studio.copy })
+    const next = { ...data, turns }
+    if (studio) next.studioThreads = { ...data.studioThreads, [studio.key]: studio.copy?.thread ?? turn.thread }
     commit(next)
   }
   function recordOutcome(id: string, line: string) {
