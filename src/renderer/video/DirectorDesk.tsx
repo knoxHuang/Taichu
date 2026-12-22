@@ -48,6 +48,7 @@ import {
   checkCut,
   type Project,
   type ProductionMode,
+  type ProductionRecord,
 } from '../../shared/video.ts'
 import { Thumb } from './Monitor.tsx'
 import { Library } from './Library.tsx'
@@ -427,18 +428,65 @@ function Movie({
     </>
   )
 }
+function ProductionActivity({ record, episode }: { record: ProductionRecord; episode: string }) {
+  const queue = record.queue ?? []
+  const recent = record.decisions.slice(-6).reverse()
+  const raw = record.trace.toReversed()
+  const prefix = episode + ' · '
+  if (!queue.length && !recent.length && !raw.length) return null
+  return (
+    <div className="dd-task-activity">
+      {!!queue.length && (
+        <section aria-label="制作计划">
+          <h3>制作计划</h3>
+          <ol>
+            {queue.map((row) => (
+              <li key={row.key} data-status={row.status}>
+                <span>{row.label.startsWith(prefix) ? row.label.slice(prefix.length) : row.label}</span>
+                <small>{row.status}</small>
+                {row.reason && <small className="dd-task-reason">{row.reason}</small>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      {(!!recent.length || !!raw.length) && (
+        <section aria-label="制作记录" className="dd-task-trace">
+          <h3>制作记录</h3>
+          <ol>{recent.map((line, index) => <li key={index}>{line}</li>)}</ol>
+          {!!raw.length && (
+            <details className="dd-task-receipts">
+              <summary>原始回执 · {raw.length} 条</summary>
+              <ol>
+                {raw.map((row, index) => (
+                  <li key={index}>
+                    <strong>{row.action}</strong>
+                    {row.facts && <small>{row.facts}</small>}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}
+
 function Request({
   job,
   st,
   onWatch,
   onContinue,
   locked,
+  workspace = false,
 }: {
   job: StudioJob
   st: Studio
   onWatch: (s: ReviewChoice) => void
   onContinue?: (id: string) => void
   locked: boolean
+  workspace?: boolean
 }) {
   const r = productionRecord(job),
     state = st.state!
@@ -455,6 +503,21 @@ function Request({
   }
   const live = activeJob(job)
   const latest = state.jobs.find((j) => j.parent === job.id && activeJob(j))
+  const steps = r?.queue?.length ?? 0
+  const completedSteps = r?.queue?.filter((row) => row.status === '已完成' || row.status === '复用').length ?? 0
+  const episodeName = st.p?.episodes.find((episode) => episode.id === job.target)?.name ?? job.label
+  const moreDecisions = (workspace ? r?.decisions.slice(0, -6) : r?.decisions.slice(2)) ?? []
+  const liveActions = live && (
+    <div className="vp-wrap">
+      <button className="outline" onClick={() => void st.perform('pause', { id: job.id })}>
+        <Pause />
+        暂停制作
+      </button>
+      <button title="取消并丢弃剩余步骤" onClick={() => void st.perform('cancel', { id: job.id })}>
+        取消制作
+      </button>
+    </div>
+  )
   const stranded = state.jobs.find(
     (j) =>
       j.parent &&
@@ -465,17 +528,20 @@ function Request({
   )
   return (
     <div className="dd-exchange studioTaskCard">
-      <div className="dd-by">
-        <Sparkles />
-        {st.p?.episodes.find((episode) => episode.id === job.target)?.name ?? job.label}{' '}
-        <small>
-          R{job.base} ·{' '}
-          {job.recipe?.request?.mode === 'plan'
-            ? '制作方案'
-            : job.recipe?.request?.mode === 'draft'
-              ? '有声草片'
-              : '自动制作'}
-        </small>
+      <div className="dd-task-heading">
+        <div className="dd-by" tabIndex={workspace ? -1 : undefined}>
+          <Sparkles />
+          {episodeName}{' '}
+          <small>
+            R{job.base} ·{' '}
+            {job.recipe?.request?.mode === 'plan'
+              ? '制作方案'
+              : job.recipe?.request?.mode === 'draft'
+                ? job.recipe.request.picture === 'assets' && workspace ? '有声占位预览' : '有声草片'
+                : '自动制作'}
+          </small>
+        </div>
+        {workspace && liveActions}
       </div>
       <p role="status" className={job.phase === 'failed' ? 'vp-error' : ''}>
         {job.adoptedRevision
@@ -484,20 +550,22 @@ function Request({
             ? '已放弃这份候选。'
             : job.detail || '等待执行…'}
       </p>
-      {live && (
+      {live && (workspace ? (
+        <div className="dd-task-meter">
+          {!!steps && <small>已完成 {completedSteps} / {steps} 步</small>}
+          <progress
+            aria-label="制作进度"
+            aria-valuetext={steps ? `已完成 ${completedSteps} / ${steps} 步` : undefined}
+            value={steps ? completedSteps : undefined}
+            max={steps || 1}
+          />
+        </div>
+      ) : (
         <>
           <progress aria-label="制作进度" value={latest?.progress ?? job.progress} max="100" />
-          <div className="vp-wrap">
-            <button className="outline" onClick={() => void st.perform('pause', { id: job.id })}>
-              <Pause />
-              暂停制作
-            </button>
-            <button title="取消并丢弃剩余步骤" onClick={() => void st.perform('cancel', { id: job.id })}>
-              取消制作
-            </button>
-          </div>
+          {liveActions}
         </>
-      )}
+      ))}
       {stranded && (stranded.method !== 'generate' || stranded.phase === 'cancelled') && (
         <p className="vp-error">
           服务未确认结果。请凭原任务号 {stranded.external} 核对，暂不重发。
@@ -559,8 +627,7 @@ function Request({
           {!!r.queue?.length && (
             <details className="vp-criteria">
               <summary>
-                制作计划 · {r.queue.filter((x) => ['已完成', '复用'].includes(x.status)).length} /{' '}
-                {r.queue.length}
+                {workspace ? '完整制作计划' : `制作计划 · ${completedSteps} / ${steps}`}
               </summary>
               {r.queue.map((x, index) => (
                 <p key={x.key}>
@@ -582,13 +649,13 @@ function Request({
               ))}
             </details>
           )}
-          {r.decisions.slice(0, 2).map((l, i) => (
+          {!workspace && r.decisions.slice(0, 2).map((l, i) => (
             <p key={i}>{l}</p>
           ))}
-          {r.decisions.length > 2 && (
+          {!!moreDecisions.length && (
             <details>
-              <summary>其余 {r.decisions.length - 2} 项制作决定</summary>
-              {r.decisions.slice(2).map((l, i) => (
+              <summary>其余 {moreDecisions.length} 项制作决定</summary>
+              {moreDecisions.map((l, i) => (
                 <p key={i}>{l}</p>
               ))}
             </details>
@@ -675,7 +742,7 @@ function Request({
               ))}
             </details>
           )}
-          {!!r.trace.length && (
+          {!workspace && !!r.trace.length && (
             <details>
               <summary>制作记录 · {r.trace.length} 步</summary>
               {r.trace.map((x, i) => (
@@ -774,6 +841,7 @@ function Request({
           </div>
         )
       )}
+      {workspace && r && <ProductionActivity record={r} episode={episodeName} />}
     </div>
   )
 }
@@ -981,7 +1049,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
     setTaskId(id)
     page('任务')
     conversation?.revealWorkspace?.()
-    requestAnimationFrame(() => taskStage.current?.focus({ preventScroll: true }))
+    requestAnimationFrame(() => taskStage.current?.querySelector<HTMLElement>('.dd-by')?.focus({ preventScroll: true }))
   }
   const upgradingPreview = wanReady && currentProduction?.phase === 'ready' &&
     currentProduction.recipe?.request?.picture === 'assets'
@@ -1043,7 +1111,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
   function taskPanel(job: StudioJob, history = false) {
     return (
       <section className="dd-task-stage" aria-label="本集草片任务">
-        <div className="dd-task-panel" tabIndex={-1} ref={taskStage}>
+        <div className="dd-task-panel" ref={taskStage}>
           {history && roughJobs.length > 1 && (
             <select aria-label="选择草片任务" value={job.id} onChange={(event) => setTaskId(event.target.value)}>
               {roughJobs.map((entry) => (
@@ -1053,7 +1121,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
               ))}
             </select>
           )}
-          <Request key={job.id} job={job} st={st} onWatch={pick} onContinue={showRoughTask} locked={locked || textOnly} />
+          <Request workspace key={job.id} job={job} st={st} onWatch={pick} onContinue={showRoughTask} locked={locked || textOnly} />
         </div>
       </section>
     )

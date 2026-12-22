@@ -110,19 +110,16 @@
   color: var(--sub);
 }
 .dd-task-stage {
-  display: flex;
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: clamp(10px, 3%, 24px);
+  container-type: inline-size;
+  padding: 16px clamp(12px, 3%, 28px);
 }
 .dd-task-panel {
   display: grid;
-  align-content: start;
-  gap: 8px;
-  width: min(100%, 540px);
+  gap: 12px;
   min-width: 0;
-  margin: auto;
   font-variant-numeric: tabular-nums;
 }
 .dd-task-panel > select {
@@ -131,10 +128,102 @@
 }
 .dd-task-panel .studioTaskCard {
   margin: 0;
-  padding: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.dd-task-panel .dd-task-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.dd-task-panel .dd-by {
+  margin: 0;
+  font-size: 16px;
+}
+.dd-task-panel .dd-by:focus-visible {
+  outline: none;
+  box-shadow: 0 2px var(--accent);
 }
 .dd-task-panel .studioTaskCard > p {
   text-wrap: pretty;
+}
+.dd-task-meter {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0 14px;
+}
+.dd .dd-task-meter progress {
+  height: 6px;
+  margin: 0;
+}
+.dd-task-meter progress[value] {
+  appearance: none;
+  border: 0;
+}
+.dd-task-meter progress[value]::-webkit-progress-bar {
+  border-radius: var(--radius);
+  background: var(--line);
+}
+.dd-task-meter progress[value]::-webkit-progress-value {
+  border-radius: var(--radius);
+  background: var(--accent);
+}
+.dd-task-activity {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 22px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.dd-task-activity > :only-child {
+  grid-column: 1 / -1;
+}
+.dd-task-activity h3 {
+  margin: 0 0 5px;
+  font-size: 14px;
+}
+.dd-task-activity ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dd-task-activity li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.dd-task-activity li[data-status='执行中'] {
+  background: var(--chosen);
+}
+.dd-task-activity li[data-status='执行中'] > small {
+  color: var(--accent);
+}
+.dd-task-activity .dd-task-reason {
+  grid-column: 1 / -1;
+}
+.dd-task-trace li {
+  grid-template-columns: minmax(0, 1fr);
+  text-wrap: pretty;
+}
+.dd-task-receipts li {
+  font-family: ui-monospace, monospace;
+}
+.dd-task-trace summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+@container (width < 560px) {
+  .dd-task-activity {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
 }
 .studioConversationHistory > summary,
 .studioTaskDetails > summary {
