@@ -1019,7 +1019,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
       (j.method === 'produce' || (j.method === 'direct' && j.recipe?.request?.chat === 'desk')),
   )
   const roughJobs = jobs.filter(isRoughTask)
-  const selectedTask = roughJobs.find((job) => job.id === taskId) ?? roughJobs[0]
+  const selectedTask = roughJobs.find((job) => job.id === taskId)
   const live = state.jobs.find((j) => j.method === 'produce' && activeJob(j))
   const currentProduction = live?.target === e.id ? live : roughJobs.find((j) =>
     (j.base === state.revision || j.adoptedRevision === state.revision) && j.stop !== 'cancel' &&
@@ -1145,19 +1145,23 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
     setSettings(false)
     setPanel('预览')
     if (view === '清单') open('导演台')
+    setTaskId(undefined)
     setWatch(undefined)
     return true
   }
   useEffect(() => {
     setWatch(undefined)
+    setTaskId(undefined)
   }, [state.revision])
   const page = (key: string) => {
     if (view !== '导演台') open('导演台')
     setPanel(key)
   }
   const pick = (w: ReviewChoice) => {
+    setTaskId(undefined)
     setWatch(w)
     page('预览')
+    conversation?.revealWorkspace?.()
   }
   const select = (i: number) => {
     const row = rows[i]
@@ -1178,7 +1182,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
   }
   function showRoughTask(id: string) {
     setTaskId(id)
-    page('任务')
+    page('预览')
     conversation?.revealWorkspace?.()
     requestAnimationFrame(() => taskStage.current?.querySelector<HTMLElement>('.dd-by')?.focus({ preventScroll: true }))
   }
@@ -1186,6 +1190,9 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
     currentProduction.recipe?.request?.picture === 'assets'
   const pendingProduction = upgradingPreview ? undefined : currentProduction
   const inlineTask = !media && pendingProduction && isRoughTask(pendingProduction) ? pendingProduction : undefined
+  const previewTask = selectedTask ?? inlineTask
+  const showingTask = panel === '预览' && !!previewTask
+  const recentRough = live?.target === e.id && isRoughTask(live) ? live : roughJobs[0]
   const roughBlocked = !canMakeRough || locked || !!st.draft || textOnly || !!pendingProduction
   async function makeRough(picture: 'wan' | 'assets', ref = conversation?.reference?.()) {
     if (roughBlocked || (picture === 'wan' ? !wanReady : upgradingPreview)) return false
@@ -1240,23 +1247,31 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
       </>
     )
   }
-  function taskPanel(job: StudioJob, history = false) {
+  function taskPanel(job: StudioJob) {
     const saved = job.base === state.revision && savedEpisode?.id === job.target ? savedEpisode : undefined
     const shots = roughShots(job, productionRecord(job), state, saved)
     const index = shotPreview?.job === job.id ? shots.findIndex((entry) => entry.shot.id === shotPreview.shot) : -1
     const shot = shots[index]
+    const canReturn = !!selectedTask && selectedTask.id !== inlineTask?.id
     return (
       <>
         <section className="dd-task-stage" aria-label="本集草片任务">
           <div className="dd-task-panel" ref={taskStage}>
-            {history && roughJobs.length > 1 && (
-              <select aria-label="选择草片任务" value={job.id} onChange={(event) => setTaskId(event.target.value)}>
-                {roughJobs.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    R{entry.base} · {new Date(entry.created).toLocaleTimeString()} · {roughTaskState(entry)}
-                  </option>
-                ))}
-              </select>
+            {(roughJobs.length > 1 || canReturn) && (
+              <div className="vp-toolbar dd-task-navigation">
+                {roughJobs.length > 1 && (
+                  <select aria-label="选择草片任务" value={job.id} onChange={(event) => setTaskId(event.target.value)}>
+                    {roughJobs.map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        R{entry.base} · {new Date(entry.created).toLocaleTimeString()} · {roughTaskState(entry)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {canReturn && (
+                  <button className="outline" onClick={() => setTaskId(undefined)}>返回当前</button>
+                )}
+              </div>
             )}
             <Request
               workspace key={job.id} job={job} st={st} shots={shots}
@@ -1276,6 +1291,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
               shots={shots.map((entry) => entry.shot)} production={shots} active={shot?.shot.id} st={st}
               onSelect={(i, button) => {
                 shotButton.current = button
+                setTaskId(job.id)
                 setShotPreview({ job: job.id, shot: shots[i].shot.id })
               }}
             />
@@ -1414,7 +1430,6 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
             <div className="vp-tabs" role="group" aria-label="导演台视图">
               {[
                 ['预览', '预览'],
-                ...(selectedTask ? [['任务', '草片任务']] : []),
                 ['剧本', '剧本速览'],
                 ['资产', '资产'],
                 ['审片', '审片记录'],
@@ -1426,9 +1441,12 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
               ))}
             </div>
             <div className="vp-toolbar">
+              {panel === '预览' && !previewTask && recentRough && (
+                <button onClick={() => showRoughTask(recentRough.id)}>任务记录</button>
+              )}
               {actual?.media && (
                 <button
-                  aria-pressed={choice === 'original'}
+                  aria-pressed={!showingTask && choice === 'original'}
                   onClick={() => pick({ job: chosen?.id ?? '', cut: 'original' })}
                 >
                   原版
@@ -1436,7 +1454,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
               )}
               {result?.preview && (
                 <button
-                  aria-pressed={choice === 'preview'}
+                  aria-pressed={!showingTask && choice === 'preview'}
                   onClick={() => pick({ job: chosen!.id, cut: 'preview' })}
                 >
                   草片
@@ -1444,7 +1462,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
               )}
               {result?.previous && (
                 <button
-                  aria-pressed={choice === 'previous'}
+                  aria-pressed={!showingTask && choice === 'previous'}
                   onClick={() => pick({ job: chosen!.id, cut: 'previous' })}
                 >
                   返工前
@@ -1452,13 +1470,13 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
               )}
               {result?.final && (
                 <button
-                  aria-pressed={choice === 'final'}
+                  aria-pressed={!showingTask && choice === 'final'}
                   onClick={() => pick({ job: chosen!.id, cut: 'final' })}
                 >
                   {result.previous ? '返工后' : '候选'}
                 </button>
               )}
-              {panel === '预览' && canAdopt && chosen && (
+              {panel === '预览' && !previewTask && canAdopt && chosen && (
                 <button className="primary" onClick={() => void st.perform('adopt', { job: chosen.id })}>
                   <Check />
                   采用此版
@@ -1467,19 +1485,19 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
               <button
                 aria-label={'另存' + versionLabel}
                 title={'另存' + versionLabel}
-                disabled={locked || choice === 'rejected'}
+                disabled={locked || showingTask || choice === 'rejected'}
                 onClick={() => (media ? void st.perform('deliver', { id: media }) : open('审片'))}
               >
                 <Download />
               </button>
             </div>
           </div>
-          {choice === 'original' &&
+          {!showingTask && choice === 'original' &&
             actual &&
             frameThreads(state, e, actual).some((x) => !x.closed) && (
               <small className="vp-review-note">有未关闭的逐帧意见，请在审片页核对。</small>
             )}
-          {choice === 'rejected' && (
+          {!showingTask && choice === 'rejected' && (
             <small className="vp-error">复审未通过，仅供对照。采用按钮保留初版。</small>
           )}
           {panel === '需求' ? (
@@ -1503,11 +1521,12 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
               open={open}
               done={() => {
                 setWatch(undefined)
+                setTaskId(undefined)
                 setPanel('预览')
               }}
             />
-          ) : panel === '任务' && selectedTask ? (
-            taskPanel(selectedTask, true)
+          ) : panel === '预览' && previewTask ? (
+            taskPanel(previewTask)
           ) : panel === '预览' ? (
             <>
               {(upgradingPreview || hasPreviousCut) && media && !pendingProduction && (
@@ -1519,7 +1538,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
               {media && live?.target === e.id && (
                 <div className="vp-toolbar dd-upgrade">
                   <small role="status">{live.detail || '草片制作中'}</small>
-                  <button className="outline" onClick={() => isRoughTask(live) ? showRoughTask(live.id) : openTasks()}>查看制作任务</button>
+                  {!isRoughTask(live) && <button className="outline" onClick={openTasks}>查看制作任务</button>}
                 </div>
               )}
               {media && visible ? (
@@ -1530,8 +1549,6 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
                   frame={frame}
                   setFrame={setFrame}
                 />
-              ) : inlineTask ? (
-                taskPanel(inlineTask)
               ) : current?.shot.media ? (
                 <div className="dd-stage">
                   <Thumb studio={st} file={state.assets.find((a) => a.id === current.shot.media)} />
@@ -1597,7 +1614,7 @@ export function DirectorDesk({ studio: st, open, view, children, conversation }:
                   </div>
                 </div>
               )}
-              {!!rows.length && (!inlineTask || inlineTask.recipe?.request?.picture !== 'wan') && (
+              {!!rows.length && (
                 <div className="dd-strip">
                   {!canEdit && (
                     <small className="dd-context-note">

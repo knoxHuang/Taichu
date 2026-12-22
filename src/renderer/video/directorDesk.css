@@ -122,8 +122,10 @@
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
-.dd-task-panel > select {
-  justify-self: start;
+.dd-task-navigation {
+  flex-wrap: wrap;
+}
+.dd-task-navigation select {
   max-width: 100%;
 }
 .dd-task-panel .studioTaskCard {
