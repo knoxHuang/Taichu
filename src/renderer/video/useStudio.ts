@@ -15,6 +15,7 @@ import {
   type Project,
   type Shot,
   type Aspect,
+  type WorkbenchLibrary,
 } from '../../shared/video.ts'
 import type { StudioProps } from '../ui/StudioSlot.tsx'
 export type { StudioProps }
@@ -25,7 +26,7 @@ type Draft = {
   beforeAdjustment?: Project
   recent?: { target: string; property: 'duration' | 'gain' }
 }
-export function useStudio({ s, provider, projectId, online, dirty, visible, report, openVideoSettings }: StudioProps) {
+export function useStudio({ s, provider, projectId, online, dirty, visible, active, report, openVideoSettings }: StudioProps) {
   const approval = useApproval()
   const { workspaceId, epoch } = s
   const { generation, id } = provider
@@ -306,6 +307,32 @@ export function useStudio({ s, provider, projectId, online, dirty, visible, repo
       }
     }
   }
+  async function saveWorkbench(library: WorkbenchLibrary, base: number) {
+    const opened = current.current
+    if (!opened || !online || !(active ?? visible) || !provider.ready || writing.current)
+      throw Error('工作区当前不可保存。请核对连接后重试。')
+    if (opened.revision !== base)
+      throw Error('工作区已有更新版本。请先备份当前草稿，再重新打开工程。')
+    const workbenchProject = library.projects[0]
+    const data = structuredClone((opened.project as Project | undefined) ?? project(workbenchProject.name))
+    data.workbench = library
+    data.name = workbenchProject.name
+    writing.current = true
+    pending(true)
+    try {
+      const result = await call('save', data, base)
+      if (!result) throw Error('保存请求已失效。')
+      const next = await refresh()
+      if (next?.revision !== base + 1)
+        throw Error('尚未核对到刚保存的工程版本。')
+      return next.revision
+    } finally {
+      if (bound.current === scope) {
+        writing.current = false
+        if (alive.current) pending(false)
+      }
+    }
+  }
   async function create(
     name: string,
     idea: string,
@@ -354,6 +381,7 @@ export function useStudio({ s, provider, projectId, online, dirty, visible, repo
     resize,
     shotEdit,
     perform,
+    saveWorkbench,
     create,
     addEpisode,
     changeEpisode,

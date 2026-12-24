@@ -52,6 +52,7 @@ export type StudioProps = {
   provider: StudioProvider
   projectId?: string
   visible: boolean
+  active?: boolean
   online: boolean
   dirty: (changed: boolean) => void
   report: (state?: StudioState) => void
@@ -102,7 +103,7 @@ export const StudioSlot = memo(function StudioSlot({
   prefill,
   opened,
   update,
-}: Omit<StudioProps, 'dirty' | 'report' | 'registerSelection' | 'conversation'> & {
+}: Omit<StudioProps, 'dirty' | 'report' | 'registerSelection' | 'conversation' | 'active'> & {
   active: boolean
   register?: (
     key: string,
@@ -212,6 +213,7 @@ export const StudioSlot = memo(function StudioSlot({
         provider={provider}
         projectId={projectId}
         visible={visible}
+        active={active}
         online={online}
         dirty={dirty}
         report={report}

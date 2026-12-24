@@ -1051,6 +1051,9 @@ function App() {
           </>
         )}
         {inStudio && (
+          <button className="future-workspace-back" onClick={home}>返回工作台</button>
+        )}
+        {inStudio && (
           <button
             className="studioFocus"
             title={focused ? '退出专注' : '专注模式'}

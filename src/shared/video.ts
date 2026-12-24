@@ -136,7 +136,13 @@ export function dimensions(aspect: Aspect = '9:16', shortSide = 1080, multiple =
   const step = shortSide / Math.min(x, y) / multiple
   return { width: multiple * Math.round(step * x), height: multiple * Math.round(step * y) }
 }
+// The workbench snapshot is validated by VideoPack before a revision is written.
+export type WorkbenchLibrary = {
+  projects: { id: string; name: string; ratio: Aspect; [field: string]: unknown }[]
+  episodeId: string | null
+}
 export type Project = {
+  workbench?: WorkbenchLibrary
   memory?: StoryMemory
   palette?: Palette
   aspect?: Aspect

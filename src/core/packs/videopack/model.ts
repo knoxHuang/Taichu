@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { workbench } from './workbench.ts'
 import { createHash } from 'node:crypto'
 import {
   roleNames,
@@ -151,6 +152,7 @@ export const episodeSchema = z.strictObject({
 })
 export const schema = z.strictObject({
   format: z.literal(1),
+  workbench: workbench.optional(),
   palette: z.enum(Object.keys(palettes) as (keyof typeof palettes)[]).optional(),
   memory: z
     .strictObject({

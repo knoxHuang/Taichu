@@ -28,6 +28,7 @@ import { Setup } from './Setup.tsx'
 import { Library, Jobs } from './Library.tsx'
 import { Review } from './Review.tsx'
 import './video.css'
+import { FutureWorkbench } from './FutureWorkbench.tsx'
 import { DirectorDesk, useDelegation } from './DirectorDesk.tsx'
 function Start({ studio, open }: { studio: Studio; open: (view: string) => void }) {
   const compose = useDelegation(studio)
@@ -119,7 +120,22 @@ function Start({ studio, open }: { studio: Studio; open: (view: string) => void 
   )
 }
 export function VideoStudio(props: StudioProps) {
-  const st = useStudio(props)
+  const studio = useStudio(props)
+  const [mediaTools, setMediaTools] = useState<boolean>()
+  // Existing production projects keep their media surface. New projects open the canvas.
+  const oldProject = useRef(false)
+  if (studio.state) oldProject.current = !!studio.state.project && !studio.p?.workbench
+  if (mediaTools ?? oldProject.current)
+    return <MediaStudio props={props} st={studio} />
+  return <FutureWorkbench
+    studio={studio}
+    dirty={props.dirty}
+    active={props.active ?? props.visible}
+    openMediaTools={() => setMediaTools(true)}
+  />
+}
+
+function MediaStudio({ props, st }: { props: StudioProps; st: Studio }) {
   const { p, e, state, selected, shotSelect, edit, perform, notice, warn, busy } = st
   const [chosenView, changeView] = useState('')
   const origin = useRef('分镜')
